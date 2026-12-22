@@ -78,6 +78,7 @@ public static class Archives
 internal static class SevenZip
 {
     private const string Release = "https://github.com/ip7z/7zip/releases/download/26.06/";
+    private const string LinuxProgramHash = "F94066E93F9A807547A3BFF1021B3EC79D5EA4F57DFEAD018E9698182AD283B5";
     private static readonly SemaphoreSlim Gate = new(1, 1);
 
     public static async Task<string> Locate(CancellationToken token)
@@ -92,17 +93,20 @@ internal static class SevenZip
             if (windows) return download;
 
             var program = Path.Combine(AppPaths.Cache, "7zip-26.06-7zz");
-            if (File.Exists(program)) return program;
-            using (var reader = ReaderFactory.Open(download, new ReaderOptions()))
-                while (reader.MoveToNextEntry())
-                {
-                    if (reader.Entry.Key?.TrimStart('.', '/') != "7zz") continue;
-                    using (var output = File.Create(program + ".tmp")) reader.WriteEntryTo(output);
-                    File.SetUnixFileMode(program + ".tmp", UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-                    File.Move(program + ".tmp", program, true);
-                    return program;
-                }
-            throw new HideoutException("7-Zip für Linux konnte nicht eingerichtet werden");
+            if (File.Exists(program) && Hashes.IsSha256(program, LinuxProgramHash)) return program;
+            // SharpCompress 1.0.0 liest diese xz-Datei fehlerhaft, das Programm stürzt danach ab. tar gehört zu jedem Linux.
+            var folder = Directory.CreateTempSubdirectory("hideout-7zip-").FullName;
+            try
+            {
+                using var tar = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("tar") { ArgumentList = { "-xJf", download, "-C", folder, "7zz" }, UseShellExecute = false })!;
+                await tar.WaitForExitAsync(token);
+                var unpacked = Path.Combine(folder, "7zz");
+                if (tar.ExitCode != 0 || !Hashes.IsSha256(unpacked, LinuxProgramHash)) throw new HideoutException("7-Zip konnte nicht eingerichtet werden. Sind tar und xz installiert?");
+                File.SetUnixFileMode(unpacked, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+                File.Move(unpacked, program, true);
+                return program;
+            }
+            finally { Directory.Delete(folder, true); }
         }
         finally { Gate.Release(); }
     }
