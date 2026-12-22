@@ -28,12 +28,16 @@ public static partial class LogAnalyzer
 
     private static readonly (string Pattern, string Title, string Advice)[] Known =
     [
-        (@"AddressAlreadyInUse|address already in use|Only one usage of each socket", "Der Port ist belegt", "Es läuft vermutlich schon ein SPT-Server. Bitte zuerst beenden."),
-        (@"You must install( or update)? \.NET|framework.*was not found", ".NET fehlt oder ist zu alt", "Unter „System“ die Laufzeiten installieren."),
-        (@"(targets?|built for|requires?).{0,60}SPT.{0,40}|not compatible|incompatible|nicht kompatibel", "Eine Mod passt nicht zur SPT-Version", "SPT lädt dann gar keine Mods. Die genannte Mod aktualisieren oder deaktivieren."),
-        (@"Could not load file or assembly|FileNotFoundException.*\.dll", "Einer Mod fehlt eine Datei", "Meist fehlt eine Abhängigkeit. Mod neu installieren."),
-        (@"Unexpected (token|character)|JsonException|invalid (JSON|start of)", "Eine Einstellungsdatei ist beschädigt", "Die genannte Datei prüfen oder ein Backup zurückspielen."),
-        (@"requested address is not valid|EADDRNOTAVAIL|Cannot assign requested address", "Die Server-IP gibt es auf diesem Rechner nicht", "Ist ZeroTier verbunden? Als Server-IP am besten 0.0.0.0 verwenden."),
+        (@"AddressAlreadyInUse|address already in use|Port \S+ (is already in use|wird bereits verwendet)", "Der Port ist belegt", "Es läuft vermutlich schon ein SPT-Server. Bitte zuerst beenden."),
+        (@"You must install( or update)? \.NET", ".NET fehlt oder ist zu alt", "Unter „System“ die Laufzeiten installieren."),
+        (@"was built for a different version of SPT|is not compatible with the current version of SPT|ist nicht mit der aktuellen|pre-4\.0\.0 server mod|Server-Mod für Versionen vor 4", "Eine Mod passt nicht zur SPT-Version", "Die genannte Mod aktualisieren oder deaktivieren. SPT lädt sonst gar keine Mods."),
+        (@"requires: .+ (to be installed|version:)|erfordert die ", "Einer Mod fehlt eine andere Mod", "Die genannte Mod unter „Mods“ installieren oder aktualisieren."),
+        (@"is incompatible with: |ist nicht kompatibel mit ", "Zwei Mods vertragen sich nicht", "Eine der beiden genannten Mods deaktivieren."),
+        (@"NO MODS WILL BE LOADED|Es werden keine Mods geladen", "Es wurde keine Mod geladen", "SPT bricht bei Mod-Fehlern komplett ab. Der Grund steht darüber im Log."),
+        (@"more than one version of|mehr als eine Version des", "Eine Mod ist doppelt installiert", "Den von Hand kopierten Ordner in user/mods löschen."),
+        (@"Could not load file or assembly", "Einer Mod fehlt eine Datei", "Mod neu installieren."),
+        (@"JsonException|JsonReaderException", "Eine Einstellungsdatei ist beschädigt", "Die genannte Datei prüfen oder ein Backup zurückspielen."),
+        (@"requested address is not valid|Cannot assign requested address|angeforderte Adresse ist in diesem Kontext ungültig", "Die Server-IP gibt es auf diesem Rechner nicht", "Als Server-IP am besten 0.0.0.0 verwenden."),
     ];
 
     public static List<LogFinding> Analyze(IEnumerable<LogLine> lines)

@@ -26,31 +26,19 @@ public sealed class RoundService(Storage storage, SaveServer saveServer, Profile
 
     public RoundState State
     {
-        get { lock (_gate) return _state ??= EnsureMap(storage.Read<RoundState>(StatePath) ?? new RoundState()); }
+        get { lock (_gate) return _state ??= RoundLogic.EnsureMap(storage.Read<RoundState>(StatePath) ?? new RoundState()); }
     }
 
     public RoundState Configure(RoundSettings settings)
     {
-        settings = settings with
-        {
-            TeamSize = Math.Clamp(settings.TeamSize, 2, 5),
-            MapPool = settings.MapPool.Where(map => Maps.Names.ContainsKey(map)).Distinct().ToList(),
-        };
-        lock (_gate)
-        {
-            var old = State;
-            var regroup = old.Settings.Mode != settings.Mode || old.Settings.TeamSize != settings.TeamSize;
-            var next = old with { Settings = settings, NextTeams = regroup ? null : old.NextTeams };
-            if (!settings.RandomMap || (next.NextMap is not null && !settings.MapPool.Contains(next.NextMap))) next = next with { NextMap = null };
-            Save(EnsureMap(next));
-        }
+        lock (_gate) Save(RoundLogic.Configure(State, settings));
         ApplyWorld();
         return State;
     }
 
     public RoundState DrawMap()
     {
-        lock (_gate) Save(EnsureMap(State with { NextMap = null }, State.NextMap));
+        lock (_gate) Save(RoundLogic.DrawMap(State));
         return State;
     }
 
@@ -58,9 +46,8 @@ public sealed class RoundService(Storage storage, SaveServer saveServer, Profile
     {
         lock (_gate)
         {
-            var settings = State.Settings;
             var known = Players().Select(player => player.Id).ToHashSet();
-            Save(State with { NextTeams = TeamDraw.Draw(participants.Where(known.Contains), settings.Mode, settings.TeamSize, Random.Shared.Next()) });
+            Save(RoundLogic.DrawTeams(State, participants.Where(known.Contains)));
         }
         ApplyWorld();
         return State;
@@ -217,7 +204,7 @@ public sealed class RoundService(Storage storage, SaveServer saveServer, Profile
             UnrankedReason = settings.Ranked && wrongMap ? $"Ausgelost war {Maps.Display(state.NextMap)}" : null,
         };
         // Nächste Runde sofort vorbereiten. Bei falscher Karte bleibt die Auslosung stehen.
-        Save(wrongMap ? state with { NextTeams = null } : EnsureMap(state with { NextTeams = null, NextMap = null }, state.NextMap));
+        Save(wrongMap ? state with { NextTeams = null } : RoundLogic.EnsureMap(state with { NextTeams = null, NextMap = null }, state.NextMap));
         logger.Info($"[Hideout] Raid auf {Maps.Display(map)}, {settings.Mode}, {(raid.Ranked ? "gewertet" : "ungewertet")}");
         return raid;
     }
@@ -229,14 +216,6 @@ public sealed class RoundService(Storage storage, SaveServer saveServer, Profile
             _active.Remove(raid.Id);
             if (raid.Players.Count > 0) SaveRaid(raid with { Ended = DateTimeOffset.UtcNow });
         }
-    }
-
-    private static RoundState EnsureMap(RoundState state, string? avoid = null)
-    {
-        if (!state.Settings.RandomMap || state.NextMap is not null || state.Settings.MapPool.Count == 0) return state;
-        var pool = state.Settings.MapPool.Where(map => map != avoid).ToList();
-        if (pool.Count == 0) pool = state.Settings.MapPool;
-        return state with { NextMap = pool[Random.Shared.Next(pool.Count)] };
     }
 
     /// <summary>PMC- und Scav-ID jedes Spielers auf seine Profil-ID.</summary>

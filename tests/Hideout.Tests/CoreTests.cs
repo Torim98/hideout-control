@@ -261,7 +261,10 @@ public class LogTests
     {
         Assert.True(LogAnalyzer.IsStarted("Der Server ist gestartet, viel Spaß beim Spielen"));
         Assert.Equal("Alles gut", LogAnalyzer.Parse("\u001b[32mAlles gut\u001b[0m").Text);
-        Assert.Contains("Port", LogAnalyzer.Analyze([LogAnalyzer.Parse("Failed to bind: address already in use")]).Single().Title);
+        Assert.Contains("Port", LogAnalyzer.Analyze([LogAnalyzer.Parse("Failed to bind to address https://0.0.0.0:6969: address already in use.")]).Single().Title);
+        Assert.Contains("passt nicht", LogAnalyzer.Analyze([LogAnalyzer.Parse("Mod `X` was built for a different version of SPT and was not loaded. Reason: alt")]).Single().Title);
+        Assert.Contains("fehlt eine andere", LogAnalyzer.Analyze([LogAnalyzer.Parse("Mod Questing Bots erfordert die Installation von BigBrain.")]).Single().Title);
+        Assert.Empty(LogAnalyzer.Analyze([LogAnalyzer.Parse("Mod: Fika - Server Version: 3.0.0 von: Fika geladen (targets SPT: ~5.0.0)")]));
         Assert.Empty(LogAnalyzer.Analyze([LogAnalyzer.Parse("Server: Startprozesse werden ausgeführt...")]));
     }
 }
