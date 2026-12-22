@@ -1,0 +1,125 @@
+using System.Runtime.InteropServices;
+using Hideout.Core;
+using Hideout.Shared;
+
+namespace Hideout.App;
+
+/// <summary>Bedienung ohne Oberfläche, gedacht für einen Linux-Server.</summary>
+internal static class Cli
+{
+    private const string Help = """
+        Hideout Control ohne Oberfläche
+
+          install <ordner> [version]     Server mit Fika installieren (ohne Spiel)
+          run <ordner>                   Server starten, Strg+C beendet ihn sauber
+          mods <ordner>                  Installierte Mods und Updates zeigen
+          add <ordner> <forge-id|datei>  Mod installieren
+          remove <ordner> <forge-id>     Mod entfernen
+          update-mods <ordner>           Alle Mods aktualisieren
+          round <ordner> <modus> [größe] ein-team, teams oder ffa; --ungewertet für ohne Wertung
+          invite <ordner> <adresse>      Einladungscode ausgeben
+          backup <ordner>                Backup anlegen
+          ready [version]                Mod-Ampel anzeigen
+        """;
+
+    public static async Task<int> Run(string[] args)
+    {
+        var options = args.Where(arg => arg.StartsWith("--")).ToHashSet();
+        args = args.Where(arg => !arg.StartsWith("--")).ToArray();
+        try
+        {
+            var command = args.FirstOrDefault() ?? "help";
+            if (command == "ready") { await Ready(args.ElementAtOrDefault(1) ?? AppSettings.Load().TargetSpt); return 0; }
+            if (args.Length < 2) { Console.WriteLine(Help); return command == "help" || options.Contains("--help") ? 0 : 1; }
+            var install = new SptInstall(Path.GetFullPath(args[1]));
+            if (command != "install" && !install.HasServer) throw new HideoutException($"In {install.Root} liegt kein SPT-Server");
+            var port = FikaConfigFile.Load(install.FikaConfig).Port;
+            var mods = new ModManager(install);
+            var spt = install.Version()?.Spt ?? "";
+            string Arg(int index) => args.ElementAtOrDefault(index) ?? throw new HideoutException("Es fehlt eine Angabe, siehe --help");
+            using var stop = new CancellationTokenSource();
+            using var interrupt = PosixSignalRegistration.Create(PosixSignal.SIGINT, context => { context.Cancel = true; stop.Cancel(); });
+            using var terminate = PosixSignalRegistration.Create(PosixSignal.SIGTERM, context => { context.Cancel = true; stop.Cancel(); });
+
+            switch (command)
+            {
+                case "install":
+                    var releases = await ReleaseService.Releases(stop.Token);
+                    var release = args.Length > 2 ? releases.Find(entry => entry.FullVersion == args[2]) ?? throw new HideoutException($"SPT {args[2]} wird nicht angeboten") : releases[0];
+                    await SptInstaller.Install(new InstallRequest(install.Root, release, null), new ConsoleProgress(), stop.Token);
+                    Companion(mods);
+                    foreach (var id in new[] { 2357, 2326 }) await mods.InstallFromForge(id, release.FullVersion, new ConsoleProgress(), stop.Token);
+                    FikaConfigFile.Save(install.FikaConfig, new FikaOptions());
+                    Console.WriteLine($"\nSPT {release.FullVersion} mit Fika liegt in {install.Root}");
+                    break;
+                case "run": return await Serve(install, port, mods, stop.Token);
+                case "mods":
+                    var updates = (await mods.Updates(spt, stop.Token)).ToDictionary(update => update.Current.ModId, update => update.Recommended.Version);
+                    foreach (var mod in mods.List()) Console.WriteLine($"{mod.ForgeId,6}  {mod.Name} {mod.Version}{(mod.Enabled ? "" : " (aus)")}{(mod.ForgeId is { } id && updates.TryGetValue(id, out var next) ? $"  -> {next}" : "")}");
+                    break;
+                case "add":
+                    var added = int.TryParse(Arg(2), out var forge) ? await mods.InstallFromForge(forge, spt, new ConsoleProgress(), stop.Token) : await mods.InstallLocal(Path.GetFullPath(Arg(2)), stop.Token);
+                    Console.WriteLine($"\n{added.Mod.Name} {added.Mod.Version} installiert");
+                    break;
+                case "remove": mods.Remove($"forge:{Arg(2)}"); Console.WriteLine("Entfernt"); break;
+                case "update-mods":
+                    foreach (var update in await mods.Updates(spt, stop.Token)) await mods.InstallFromForge(update.Current.ModId, spt, new ConsoleProgress(), stop.Token);
+                    Console.WriteLine("\nMods sind aktuell");
+                    break;
+                case "round":
+                    var mode = Arg(2) switch { "ein-team" => TeamMode.OneTeam, "teams" => TeamMode.Teams, "ffa" => TeamMode.FreeForAll, _ => throw new HideoutException("Modus: ein-team, teams oder ffa") };
+                    var control = new RoundControl(install, port);
+                    var state = await control.Configure((await control.Load()).Settings with { Mode = mode, TeamSize = int.TryParse(args.ElementAtOrDefault(3), out var size) ? size : 2, Ranked = !options.Contains("--ungewertet") });
+                    Console.WriteLine($"{state.Settings.Mode}, {(state.Settings.Ranked ? "gewertet" : "ohne Wertung")}, Karte {Maps.Display(state.NextMap)}");
+                    break;
+                case "invite": Console.WriteLine((HideoutClient.CreateInvite(install, "SPT-Server", Arg(2), port) ?? throw new HideoutException("Bitte den Server einmal starten")).Encode()); break;
+                case "backup": Console.WriteLine((await Backups(install).Create("cli", stop.Token)).Path); break;
+                default: Console.WriteLine(Help); return 1;
+            }
+            return 0;
+        }
+        catch (HideoutException ex) { Console.Error.WriteLine($"Fehler: {ex.Message}"); return 1; }
+        catch (OperationCanceledException) { Console.Error.WriteLine("Abgebrochen"); return 130; }
+    }
+
+    private static BackupService Backups(SptInstall install) => new(install, Path.Combine(AppPaths.Root, "backups"), AppSettings.Load().KeepBackups);
+
+    private static async Task<int> Serve(SptInstall install, int port, ModManager mods, CancellationToken stop)
+    {
+        Companion(mods);
+        if (Directory.Exists(install.Profiles) && Directory.EnumerateFiles(install.Profiles, "*.json").Any()) await Backups(install).Create("Serverstart", stop);
+        var server = new ServerController(install, port);
+        server.LineReceived += line => Console.WriteLine(line.Text);
+        await server.Start();
+        try { while (server.IsRunning) await Task.Delay(500, stop); }
+        catch (OperationCanceledException) { Console.WriteLine("Server wird beendet"); await server.Stop(); return 0; }
+        foreach (var finding in LogAnalyzer.Analyze(server.Lines)) Console.Error.WriteLine($"{finding.Title}: {finding.Advice}");
+        return 1;
+    }
+
+    private static async Task Ready(string spt)
+    {
+        var result = await ReadinessService.Check(spt);
+        foreach (var item in result.Items) Console.WriteLine($"{item.State,-12}{item.Mod.Name} - {item.Detail}");
+        Console.WriteLine($"\nSPT {spt}: {result.Verdict} ({result.Ready} bereit, {result.Alternative} Ersatz, {result.Total} gesamt)");
+    }
+
+    private static void Companion(ModManager mods)
+    {
+        using var server = typeof(Cli).Assembly.GetManifestResourceStream("server.dll")!;
+        using var client = typeof(Cli).Assembly.GetManifestResourceStream("client.dll")!;
+        mods.InstallCompanion(server, client);
+    }
+
+    private sealed class ConsoleProgress : IProgress<StepProgress>
+    {
+        private string _last = "";
+        public void Report(StepProgress value)
+        {
+            var text = $"{value.Step}{(value.Percent is { } percent ? $" {Math.Floor(percent / 10) * 10:0} %" : "")}";
+            if (text == _last) return;
+            _last = text;
+            Console.WriteLine(text);
+        }
+    }
+}

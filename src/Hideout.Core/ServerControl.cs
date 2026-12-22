@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Net.Sockets;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -67,18 +66,15 @@ public sealed class ServerController(SptInstall install, int port)
     public DateTime? StartedAt { get; private set; }
     public List<LogLine> Lines { get { lock (_gate) return [.. _lines]; } }
 
-    public static async Task<bool> PortInUse(int port)
-    {
-        using var client = new TcpClient();
-        try { await client.ConnectAsync("127.0.0.1", port).WaitAsync(TimeSpan.FromSeconds(1)); return true; }
-        catch (Exception ex) when (ex is SocketException or TimeoutException) { return false; }
-    }
+    /// <summary>Fragt das System statt zu verbinden: Windows wartet bei geschlossenem Port sonst über eine Sekunde.</summary>
+    public static bool PortInUse(int port) =>
+        System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Any(listener => listener.Port == port);
 
     public async Task Start()
     {
         if (IsRunning) return;
         if (!install.HasServer) throw new HideoutException("Der Server ist noch nicht installiert");
-        if (await PortInUse(port)) throw new HideoutException($"Port {port} ist belegt. Läuft schon ein anderer SPT-Server?");
+        if (PortInUse(port)) throw new HideoutException($"Port {port} ist belegt. Läuft schon ein anderer SPT-Server?");
         lock (_gate) _lines.Clear();
         IsReady = false;
         var process = new Process

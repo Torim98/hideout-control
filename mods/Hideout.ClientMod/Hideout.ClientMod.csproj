@@ -15,8 +15,8 @@
     <PackageReference Include="SPTushonka.Modules" Version="5.0.0" IncludeAssets="compile" PrivateAssets="all" />
     <Reference Include="Fika.Core" HintPath="$(FikaDll)" Private="false" />
   </ItemGroup>
-  <!-- Fika steht unter CC BY-NC-SA und liegt deshalb nicht im Repo: tools/fetch-fika.ps1 bzw. .sh lädt die DLL -->
+  <!-- Fika steht unter CC BY-NC-SA und liegt deshalb nicht im Repo: tools/build.sh lädt die DLL -->
   <Target Name="CheckFika" BeforeTargets="ResolveAssemblyReferences" Condition="!Exists('$(FikaDll)')">
-    <Error Text="lib/fika/Fika.Core.dll fehlt. Bitte zuerst tools/fetch-fika.sh ausführen." />
+    <Error Text="lib/fika/Fika.Core.dll fehlt. Bitte zuerst tools/build.sh ausführen." />
   </Target>
 </Project>

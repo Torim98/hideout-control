@@ -24,13 +24,24 @@ internal sealed record ForgeUpdateData(List<ForgeUpdate>? Updates);
 public static class Forge
 {
     private const string Base = "https://sp-mod.com/api/v0";
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime Time, object Value)> Cache = new();
+
+    /// <summary>Die Mod-Seite begrenzt Anfragen je Minute. Beim Hin- und Herklicken reicht der Stand von eben.</summary>
+    private static async Task<T> Get<T>(string url, CancellationToken token) where T : class
+    {
+        if (Cache.TryGetValue(url, out var hit) && DateTime.UtcNow - hit.Time < TimeSpan.FromMinutes(5)) return (T)hit.Value;
+        var value = await Net.GetJson<T>(url, token);
+        Cache[url] = (DateTime.UtcNow, value);
+        return value;
+    }
+
     private static string Q(string text) => Uri.EscapeDataString(text);
 
     public static async Task<List<ForgeMod>> Search(string text, string? spt, CancellationToken token = default)
     {
         var filter = spt is null ? "" : $"&{Q("filter[spt_version]")}={Q(spt)}";
         var query = string.IsNullOrWhiteSpace(text) ? "&sort=-downloads" : $"&query={Q(text)}";
-        return (await Net.GetJson<ForgePage<ForgeMod>>($"{Base}/mods?per_page=30&include=versions{filter}{query}", token)).Data;
+        return (await Get<ForgePage<ForgeMod>>($"{Base}/mods?per_page=30&include=versions{filter}{query}", token)).Data;
     }
 
     /// <summary>Mods nach ID. Mit <paramref name="spt"/> nur jene, die es für diese Version gibt.</summary>
@@ -40,17 +51,17 @@ public static class Forge
         foreach (var chunk in ids.Distinct().Chunk(40))
         {
             var filter = spt is null ? "" : $"&{Q("filter[spt_version]")}={Q(spt)}";
-            result.AddRange((await Net.GetJson<ForgePage<ForgeMod>>($"{Base}/mods?per_page=50&include=versions&{Q("filter[id]")}={string.Join(',', chunk)}{filter}", token)).Data);
+            result.AddRange((await Get<ForgePage<ForgeMod>>($"{Base}/mods?per_page=50&include=versions&{Q("filter[id]")}={string.Join(',', chunk)}{filter}", token)).Data);
         }
         return result;
     }
 
     public static async Task<ForgeVersion?> BestVersion(int modId, string spt, CancellationToken token = default) =>
-        (await Net.GetJson<ForgePage<ForgeVersion>>($"{Base}/mod/{modId}/versions?per_page=1&sort=-version&{Q("filter[spt_version]")}={Q(spt)}", token)).Data.FirstOrDefault();
+        (await Get<ForgePage<ForgeVersion>>($"{Base}/mod/{modId}/versions?per_page=1&sort=-version&{Q("filter[spt_version]")}={Q(spt)}", token)).Data.FirstOrDefault();
 
     public static async Task<List<ForgeDependency>> Dependencies(int modId, string version, string spt, CancellationToken token = default)
     {
-        var data = (await Net.GetJson<ForgeDependencies>($"{Base}/mods/dependencies?mods={modId}:{Q(version)}&spt_version={Q(spt)}", token)).Data;
+        var data = (await Get<ForgeDependencies>($"{Base}/mods/dependencies?mods={modId}:{Q(version)}&spt_version={Q(spt)}", token)).Data;
         if (data.ValueKind != JsonValueKind.Object) return [];
         var flat = new Dictionary<int, ForgeDependency>();
         void Add(IEnumerable<ForgeDependency>? items)
@@ -67,7 +78,7 @@ public static class Forge
         foreach (var chunk in mods.Chunk(40))
         {
             var list = string.Join(',', chunk.Select(mod => $"{mod.Id}:{Q(mod.Version)}"));
-            result.AddRange((await Net.GetJson<ForgeUpdates>($"{Base}/mods/updates?mods={list}&spt_version={Q(spt)}", token)).Data.Updates ?? []);
+            result.AddRange((await Get<ForgeUpdates>($"{Base}/mods/updates?mods={list}&spt_version={Q(spt)}", token)).Data.Updates ?? []);
         }
         return result;
     }

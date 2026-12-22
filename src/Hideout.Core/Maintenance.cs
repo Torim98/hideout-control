@@ -97,6 +97,8 @@ public static class UpdatePlanner
         var inPlace = SptInstaller.SameLine(current.Spt, to) && current.Eft.EndsWith("." + release.ClientVersion);
         var steps = new List<PlanStep>();
         if (current.Spt == to) steps.Add(new PlanStep(PlanState.Blocked, "Schon aktuell", $"SPT {to} ist bereits installiert"));
+        else if (Version.TryParse(current.Spt, out var have) && Version.TryParse(to, out var want) && want < have)
+            steps.Add(new PlanStep(PlanState.Blocked, "Ältere Version", $"SPT {to} ist älter als {current.Spt}. Profile lassen sich nicht zurückstufen, dafür bitte getrennt neu installieren."));
         steps.Add(new PlanStep(PlanState.Ok, "Backup", "Profile, Rangliste und Einstellungen werden vorher gesichert"));
 
         if (inPlace) steps.Add(new PlanStep(PlanState.Ok, "Direktes Update", "Gleiche EFT-Version, die Installation wird an Ort und Stelle aktualisiert"));

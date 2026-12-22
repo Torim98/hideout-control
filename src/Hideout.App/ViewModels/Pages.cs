@@ -1,0 +1,543 @@
+using System.Collections.ObjectModel;
+using System.Diagnostics;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Hideout.Core;
+using Hideout.Shared;
+
+namespace Hideout.App.ViewModels;
+
+public sealed partial class PlayerStep(string title) : ObservableObject
+{
+    public string Title { get; } = title;
+    [ObservableProperty] public partial string Detail { get; set; } = "";
+    [ObservableProperty] public partial bool Done { get; set; }
+}
+
+/// <summary>Für Mitspieler: Code einfügen, ein Knopf erledigt den Rest.</summary>
+public sealed partial class PlayerViewModel : PageViewModel
+{
+    private readonly PlayerStep _invite = new("Einladung"), _system = new("System"), _game = new("Escape from Tarkov"), _spt = new("SPT"), _mods = new("Mods");
+    private SyncPlan? _plan;
+
+    public PlayerViewModel(ShellViewModel shell) : base(shell, "Spielen", Icons.Play)
+    {
+        Steps = shell.IsHost ? [_game, _spt, _mods] : [_invite, _system, _game, _spt, _mods];
+        Folder = shell.Settings.PlayerRoot ?? (OperatingSystem.IsWindows() ? @"C:\Games\SPT-5" : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Games", "SPT-5"));
+    }
+
+    public IReadOnlyList<PlayerStep> Steps { get; }
+    public bool CanForget => !Shell.IsHost && HasInvite;
+    [ObservableProperty] public partial string Code { get; set; } = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanForget))] public partial bool HasInvite { get; set; }
+    [ObservableProperty] public partial string Folder { get; set; }
+    [ObservableProperty] public partial bool NeedsFolder { get; set; }
+    [ObservableProperty] public partial string ActionText { get; set; } = "Einrichten";
+    [ObservableProperty] public partial bool CanAct { get; set; }
+    [ObservableProperty] public partial string Headline { get; set; } = "";
+    [ObservableProperty] public partial string RoundText { get; set; } = "";
+    [ObservableProperty] public partial string? ForeignText { get; set; }
+
+    public override async Task Load()
+    {
+        HasInvite = Shell.IsHost || Shell.Settings.Invite is not null;
+        var install = Shell.PlayerInstall;
+        var game = GameLocator.Find(Shell.Settings.GamePath);
+        Set(_invite, HasInvite, HasInvite && !Shell.IsHost ? $"{Invite.Decode(Shell.Settings.Invite).Name} · {new Uri(Invite.Decode(Shell.Settings.Invite).Url).Host}" : "Code vom Host einfügen");
+        Set(_game, game is not null, game is null ? "Nicht gefunden. Bitte dein gekauftes EFT installieren oder unter „System“ den Ordner wählen." : $"{game.Version} · {game.Source}");
+        Set(_spt, install is { HasGame: true, HasServer: true }, install?.Version() is { } version ? $"SPT {version.Spt} · {install.Root}" : "Wird automatisch installiert");
+        var missing = (await SystemSetup.Check(false, Shell.Settings.Port, Shell.Settings)).Where(check => check is { Ok: false, Required: true } && check.Id != "eft").ToList();
+        Set(_system, missing.Count == 0, missing.Count == 0 ? "Alles vorhanden" : "Fehlt: " + string.Join(", ", missing.Select(check => check.Title)));
+        NeedsFolder = !_spt.Done;
+        if (game is not null && !_spt.Done && await PatchProblem(game) is { } problem) Set(_game, false, problem);
+
+        _plan = null;
+        (RoundText, ForeignText) = ("", null);
+        if (_spt.Done && HasInvite) await CheckServer(install!);
+        else Set(_mods, false, "Folgt nach der Installation");
+        UpdateAction();
+    }
+
+    /// <summary>Sagt vor dem langen Download, ob sich dieses EFT überhaupt auf den nötigen Stand bringen lässt.</summary>
+    private async Task<string?> PatchProblem(GameInstall game)
+    {
+        try
+        {
+            var release = (await ReleaseService.Releases()).Find(entry => entry.FullVersion == Shell.Settings.TargetSpt);
+            if (release is not null) ReleaseService.Route(await ReleaseService.Patches(), game.Build, release.Build);
+            return null;
+        }
+        catch (HideoutException ex) { return ex.Message; }
+    }
+
+    private async Task CheckServer(SptInstall install)
+    {
+        try
+        {
+            using var client = Connect();
+            var status = await client.Status();
+            if (install.Version() is { } mine && !SptInstaller.SameLine(mine.Spt, status.SptVersion)) { Set(_spt, false, $"Du hast SPT {mine.Spt}, der Server {status.SptVersion}. Bitte in einen neuen Ordner installieren."); NeedsFolder = true; }
+            _plan = await new SyncClient(install, client).Plan();
+            Set(_mods, _plan.UpToDate, _plan.UpToDate ? $"{_plan.Manifest.Files.Count} Dateien aktuell" : $"{_plan.Download.Count} neu ({Text.Size(_plan.Bytes)}), {_plan.Delete.Count} entfernen");
+            ForeignText = _plan.Foreign.Count == 0 ? null : "Nicht vom Server: " + string.Join(", ", _plan.Foreign.Select(Path.GetFileName)) + ". Damit kann der Beitritt scheitern.";
+            var round = status.Round;
+            RoundText = $"{(round.Settings.Ranked ? "Gewertete Runde" : "Runde ohne Wertung")} · {round.Settings.Mode switch { TeamMode.FreeForAll => "alle gegen alle", TeamMode.Teams => $"{round.Settings.TeamSize}er-Teams", _ => "ein Team" }} · {(round.Settings.RandomMap ? "Karte: " + Maps.Display(round.NextMap) : "freie Kartenwahl")} · {status.PlayersOnline} online";
+        }
+        catch (HideoutException ex) { Set(_mods, false, ex.Message); }
+    }
+
+    private HideoutClient Connect() => Shell.IsHost
+        ? HideoutClient.Local(Shell.HostInstall ?? throw new HideoutException("Bitte zuerst den Server installieren"), Shell.Settings.Port) ?? throw new HideoutException("Bitte zuerst den Server starten")
+        : HideoutClient.From(Invite.Decode(Shell.Settings.Invite));
+
+    private static void Set(PlayerStep step, bool done, string detail) => (step.Done, step.Detail) = (done, detail);
+
+    private void UpdateAction()
+    {
+        var ready = Steps.All(step => step.Done);
+        var online = _plan is not null;
+        CanAct = HasInvite && _game.Done && (online || !_spt.Done);
+        ActionText = !_spt.Done ? "Alles einrichten" : !online ? "Server offline" : ready ? "Spielen" : "Aktualisieren und spielen";
+        Headline = !HasInvite ? "Einladungscode einfügen" : !_game.Done ? "Dein EFT ist noch nicht bereit" : !_spt.Done ? "Bereit zum Einrichten" : !online ? "Der Server ist gerade nicht erreichbar" : ready ? "Alles bereit" : "Es gibt Neues vom Server";
+    }
+
+    [RelayCommand] private Task AcceptInvite() => Shell.Guard(async () =>
+    {
+        var invite = Invite.Decode(Code);
+        Shell.Update(settings => settings with { Invite = invite.Encode() });
+        Code = "";
+        await Load();
+    });
+    [RelayCommand] private void ForgetInvite() { Shell.Update(settings => settings with { Invite = null }); _ = Shell.Guard(Load); }
+    [RelayCommand] private async Task Browse() { if (await Shell.Desktop.PickFolder("Leeren Ordner für SPT wählen") is { } folder) Folder = folder; }
+    [RelayCommand] private Task Refresh() => Shell.Guard(Load);
+
+    [RelayCommand] private async Task Act()
+    {
+        if (!_spt.Done)
+        {
+            if (!await Shell.Run("Einrichten", Setup)) { await Shell.Guard(Load); return; }
+            await Load();
+            if (_plan is null) return;
+        }
+        await Shell.Run("Spiel starten", async (progress, token) =>
+        {
+            var install = Shell.PlayerInstall!;
+            using var client = Connect();
+            var sync = new SyncClient(install, client);
+            await sync.Apply(await sync.Plan(token), progress, token);
+            var address = new Uri(client.Url).Authority;
+            LauncherConfig.SetServer(install, Shell.IsHost ? "Mein Server" : Invite.Decode(Shell.Settings.Invite).Name, address, OperatingSystem.IsLinux());
+            Process.Start(new ProcessStartInfo(install.LauncherExe) { WorkingDirectory = install.Runtime, UseShellExecute = false });
+            Shell.Show("Der SPT-Launcher öffnet sich. Dort dein Profil wählen und „Start Game“ klicken.");
+        });
+        await Shell.Guard(Load);
+    }
+
+    private async Task Setup(IProgress<StepProgress> progress, CancellationToken token)
+    {
+        foreach (var check in (await SystemSetup.Check(false, Shell.Settings.Port, Shell.Settings)).Where(check => check is { Ok: false, CanFix: true, Required: true }))
+        {
+            progress.Report(new StepProgress(check.Title + " einrichten"));
+            await SystemSetup.Fix(check.Id, Shell.Settings.Port, Shell.Settings, progress, token);
+        }
+        var game = GameLocator.Find(Shell.Settings.GamePath) ?? throw new HideoutException("Kein EFT gefunden");
+        // Der Server gibt die Version vor. Ist er offline, gilt die geplante Version.
+        var wanted = Shell.Settings.TargetSpt;
+        try { using var client = Connect(); wanted = (await client.Status(token)).SptVersion; } catch (HideoutException) { }
+        var releases = await ReleaseService.Releases(token);
+        var release = releases.Find(entry => entry.FullVersion == wanted) ?? releases.Find(entry => SptInstaller.SameLine(entry.FullVersion, wanted)) ?? throw new HideoutException($"SPT {wanted} wird nicht mehr zum Download angeboten");
+        await SptInstaller.Install(new InstallRequest(Folder, release, game), progress, token);
+        Shell.Update(settings => settings with { PlayerRoot = Folder, TargetSpt = release.FullVersion });
+    }
+}
+
+public sealed partial class ModRow(InstalledMod mod, string? update) : ObservableObject
+{
+    public InstalledMod Mod { get; } = mod;
+    public string? Update { get; } = update;
+    public bool HasUpdate => Update is not null;
+    public string Info => $"{Mod.Version} · {(Mod.HasServer && Mod.HasClient ? "Server + Client" : Mod.HasServer ? "Server" : "Client")}{(Mod.ForgeId is null ? " · von Hand" : "")}";
+    public string ToggleText => Mod.Enabled ? "Deaktivieren" : "Aktivieren";
+    public double Opacity => Mod.Enabled ? 1 : 0.5;
+}
+
+public sealed record SearchRow(ForgeMod Mod, bool Installed)
+{
+    public string Info => $"{Mod.Owner?.Name} · {Mod.Latest?.Version} · {Mod.Downloads:N0} Downloads";
+    public bool CanInstall => !Installed;
+}
+
+public sealed partial class ModsViewModel(ShellViewModel shell) : PageViewModel(shell, "Mods", Icons.Mods)
+{
+    public ObservableCollection<ModRow> Installed { get; } = [];
+    public ObservableCollection<SearchRow> Results { get; } = [];
+    [ObservableProperty] public partial string Query { get; set; } = "";
+    [ObservableProperty] public partial string? Unmanaged { get; set; }
+    [ObservableProperty] public partial bool HasUpdates { get; set; }
+    [ObservableProperty] public partial bool Available { get; set; }
+    [ObservableProperty] public partial string Spt { get; set; } = "";
+    [ObservableProperty] public partial string? SearchState { get; set; }
+
+    private ModManager Manager => new(Shell.HostInstall ?? throw new HideoutException("Bitte zuerst den Server installieren"));
+
+    public override async Task Load()
+    {
+        Available = Shell.HostInstall is { HasServer: true };
+        if (!Available) return;
+        Spt = Shell.HostInstall!.Version()?.Spt ?? Shell.Settings.TargetSpt;
+        Refresh([]);
+        await Search();
+        Refresh(await Manager.Updates(Spt));
+    }
+
+    private void Refresh(List<ForgeUpdate> updates)
+    {
+        Installed.Clear();
+        foreach (var mod in Manager.List()) Installed.Add(new ModRow(mod, updates.Find(update => update.Current.ModId == mod.ForgeId)?.Recommended.Version));
+        HasUpdates = Installed.Any(row => row.HasUpdate);
+        Unmanaged = Manager.Unmanaged() is { Count: > 0 } names ? "Von Hand kopiert, ohne Updates: " + string.Join(", ", names) : null;
+    }
+
+    [RelayCommand] private Task Search() => Shell.Guard(async () =>
+    {
+        SearchState = "Mods werden geladen …";
+        List<ForgeMod> found;
+        try { found = await Forge.Search(Query, Spt); }
+        catch { SearchState = null; throw; }
+        SearchState = found.Count == 0 ? $"Nichts gefunden, das es schon für SPT {Spt} gibt" : null;
+        var known = Manager.List().Select(mod => mod.ForgeId).ToHashSet();
+        Results.Clear();
+        foreach (var mod in found) Results.Add(new SearchRow(mod, known.Contains(mod.Id)));
+    });
+
+    [RelayCommand] private Task Install(SearchRow row) => Change($"{row.Mod.Name} installieren", async (progress, token) => Report(await Manager.InstallFromForge(row.Mod.Id, Spt, progress, token)));
+    [RelayCommand] private Task Upgrade(ModRow row) => Change($"{row.Mod.Name} aktualisieren", async (progress, token) => Report(await Manager.InstallFromForge(row.Mod.ForgeId!.Value, Spt, progress, token)));
+    [RelayCommand] private Task UpgradeAll() => Change("Alle Mods aktualisieren", async (progress, token) =>
+    {
+        await HostViewModel.Backups(Shell).Create("Mod-Update", token);
+        foreach (var update in await Manager.Updates(Spt, token)) await Manager.InstallFromForge(update.Current.ModId, Spt, progress, token);
+    });
+    [RelayCommand] private Task Toggle(ModRow row) => Change("Mod umschalten", (_, _) => { Manager.SetEnabled(row.Mod.Key, !row.Mod.Enabled); return Task.CompletedTask; });
+    [RelayCommand] private async Task Remove(ModRow row)
+    {
+        if (await Shell.Desktop.Confirm("Mod entfernen", $"{row.Mod.Name} samt seinen Dateien vom Server entfernen? Deine Mitspieler verlieren sie beim nächsten Abgleich ebenfalls.", "Entfernen"))
+            await Change("Mod entfernen", (_, _) => { Manager.Remove(row.Mod.Key); return Task.CompletedTask; });
+    }
+    [RelayCommand] private async Task AddLocal()
+    {
+        var files = await Shell.Desktop.PickArchives();
+        if (files.Count > 0) await Change("Mods hinzufügen", async (_, token) => { foreach (var file in files) Report(await Manager.InstallLocal(file, token)); });
+    }
+    [RelayCommand] private void OpenPage(SearchRow row) { if (row.Mod.DetailUrl is { } url && url.StartsWith("https://")) Shell.Desktop.Open(url); }
+
+    private void Report(ModInstallResult result)
+    {
+        if (result.KeptConfigs.Count > 0) Shell.Show($"{result.Mod.Name}: Deine Einstellungen in {string.Join(", ", result.KeptConfigs.Select(Path.GetFileName))} bleiben erhalten");
+    }
+
+    private async Task Change(string label, Func<IProgress<StepProgress>, CancellationToken, Task> action)
+    {
+        if (Shell.Server is { IsRunning: true }) { Shell.Show("Bitte erst den Server beenden, laufende Mods sind gesperrt", true); return; }
+        if (await Shell.Run(label, action) && Shell.Message is null) Shell.Show("Erledigt. Mitspieler bekommen die Änderung beim nächsten Start.");
+        await Shell.Guard(Load);
+    }
+}
+
+public sealed record ReadinessRow(ReadinessItem Item)
+{
+    public string State => Item.State switch { ReadyState.Ready => "Bereit", ReadyState.Alternative => "Ersatz", ReadyState.Missing => "Fehlt", _ => "Nicht nötig" };
+    public string Color => Item.State switch { ReadyState.Ready => "#7FB069", ReadyState.Alternative => "#D9A441", ReadyState.Missing => "#C8553D", _ => "#6B756E" };
+    public string Old => Item.Mod.Old is null ? "" : $"3.9.8: {Item.Mod.Old}";
+    public bool CanInstall { get; init; }
+}
+
+public sealed partial class ReadinessViewModel(ShellViewModel shell) : PageViewModel(shell, "Mod-Ampel", Icons.Check)
+{
+    public ObservableCollection<ReadinessRow> Rows { get; } = [];
+    public ObservableCollection<string> Versions { get; } = [];
+    [ObservableProperty] public partial string? Selected { get; set; }
+    [ObservableProperty] public partial string Verdict { get; set; } = "Wird geprüft …";
+    [ObservableProperty] public partial string Summary { get; set; } = "";
+    [ObservableProperty] public partial double Percent { get; set; }
+    [ObservableProperty] public partial bool CanInstallAll { get; set; }
+
+    public override async Task Load()
+    {
+        if (Versions.Count == 0)
+        {
+            foreach (var release in await ReleaseService.Releases()) if (!Versions.Contains(release.FullVersion)) Versions.Add(release.FullVersion);
+            // Löst über OnSelectedChanged die Prüfung aus
+            Selected = Versions.Contains(Shell.Settings.TargetSpt) ? Shell.Settings.TargetSpt : Versions.FirstOrDefault();
+        }
+        else await Check();
+    }
+
+    partial void OnSelectedChanged(string? value) => _ = Shell.Guard(Check);
+    [RelayCommand] private Task Refresh() => Shell.Guard(Check);
+
+    private async Task Check()
+    {
+        if (Selected is not { } spt) return;
+        var result = await ReadinessService.Check(spt);
+        if (spt != Selected) return;
+        var installed = Shell.HostInstall is { HasServer: true } install && install.Version()?.Spt == spt ? new ModManager(install).List().Select(mod => mod.ForgeId).ToHashSet() : null;
+        Rows.Clear();
+        foreach (var item in result.Items.OrderBy(item => item.State)) Rows.Add(new ReadinessRow(item) { CanInstall = installed is not null && item.InstallId is { } id && !installed.Contains(id) });
+        (Verdict, Percent) = (result.Verdict, result.Percent);
+        Summary = $"{result.Ready} bereit, {result.Alternative} als Ersatz, {result.Total - result.Ready - result.Alternative} fehlen von {result.Total} Mods";
+        CanInstallAll = Rows.Any(row => row.CanInstall);
+    }
+
+    [RelayCommand] private async Task InstallAll()
+    {
+        if (Shell.Server is { IsRunning: true }) { Shell.Show("Bitte erst den Server beenden", true); return; }
+        var ids = Rows.Where(row => row.CanInstall).Select(row => row.Item.InstallId!.Value).Distinct().ToList();
+        await Shell.Run("Verfügbare Mods installieren", async (progress, token) => { foreach (var id in ids) await new ModManager(Shell.HostInstall!).InstallFromForge(id, Selected!, progress, token); });
+        await Shell.Guard(Check);
+    }
+}
+
+public sealed record BoardRow(PlayerStats Stats, double Bar)
+{
+    private static string P(double? value) => value is { } v ? $"{v:P0}" : "–";
+    public string Average => $"{Stats.PointsPerRaid:0.0}";
+    public string Survival => P(Stats.SurvivalRate);
+    public string Kd => $"{Stats.KillsPerDeath:0.0}";
+    public string Detail => $"Scavs {Stats.ScavKills} · Elite {Stats.EliteKills} · KI-PMCs {Stats.PmcBotKills} · Spieler {Stats.HumanKills} · Bosse {Stats.BossKills}";
+    public string Combat => $"Kopfschüsse {P(Stats.HeadshotRate)} · weitester Kill {Stats.LongestKill:0} m · Lieblingswaffe {Stats.FavouriteWeapon} · bester Raid {Stats.BestRaid} · Run Through {Stats.RunThroughs}";
+    public string Team => $"Anteil an Teampunkten {P(Stats.CarryShare)} · Abstand zum Team {(Stats.AverageTeamDistance is { } d ? $"{d:0} m" : "–")} · zusammen unterwegs {P(Stats.TogetherShare)} · Teamkills {Stats.TeamKills} · vom Team erwischt {Stats.KilledByTeammate} · Erzfeind {Stats.Nemesis}";
+}
+
+public sealed record DuoRow(DuoStats Duo)
+{
+    public string Names => $"{Duo.PlayerA} + {Duo.PlayerB}";
+    public string Info => $"{Duo.PointsPerRaid:0.0} Punkte je Raid · {Duo.Raids} Raids · beide überlebt {Duo.BothSurvivedRate:P0}{(Duo.TeamKills > 0 ? $" · {Duo.TeamKills} Teamkills" : "")}{(Duo.AverageDistance is { } d ? $" · Ø {d:0} m Abstand" : "")}";
+}
+
+public sealed record RaidRow(RaidRecord Raid)
+{
+    public string Title => $"{Raid.Started.LocalDateTime:dd.MM. HH:mm} · {Maps.Display(Raid.Map)} · {Raid.Mode switch { TeamMode.FreeForAll => "alle gegen alle", TeamMode.Teams => $"{Raid.TeamSize}er-Teams", _ => "ein Team" }}";
+    public string Tag => Raid.Ranked ? "Gewertet" : Raid.UnrankedReason ?? "Ohne Wertung";
+    public string Result => string.Join("   ", Raid.Players.OrderByDescending(p => Scorer.Points(p, Raid.Rules)).Select(p => $"{p.Name} {Scorer.Points(p, Raid.Rules)}"));
+}
+
+public sealed partial class LeaderboardViewModel(ShellViewModel shell) : PageViewModel(shell, "Rangliste", Icons.Trophy)
+{
+    private List<RaidRecord> _raids = [];
+    public ObservableCollection<BoardRow> Board { get; } = [];
+    public ObservableCollection<DuoRow> Duos { get; } = [];
+    public ObservableCollection<RaidRow> Raids { get; } = [];
+    [ObservableProperty] public partial bool IncludeUnranked { get; set; }
+    [ObservableProperty] public partial bool Empty { get; set; } = true;
+
+    public override async Task Load()
+    {
+        if (Shell.IsHost) _raids = Shell.HostInstall is { HasServer: true } install ? await new RoundControl(install, Shell.Settings.Port).Raids() : [];
+        else if (Shell.Settings.Invite is { } code) { using var client = HideoutClient.From(Invite.Decode(code)); _raids = await client.Raids(); }
+        Build();
+    }
+
+    partial void OnIncludeUnrankedChanged(bool value) => Build();
+    [RelayCommand] private Task Refresh() => Shell.Guard(Load);
+
+    private void Build()
+    {
+        var board = Statistics.Leaderboard(_raids, !IncludeUnranked);
+        var best = Math.Max(1, board.Select(stats => stats.Points).DefaultIfEmpty().Max());
+        Board.Clear(); Duos.Clear(); Raids.Clear();
+        foreach (var stats in board) Board.Add(new BoardRow(stats, stats.Points * 100.0 / best));
+        foreach (var duo in Statistics.Duos(_raids, !IncludeUnranked).Take(10)) Duos.Add(new DuoRow(duo));
+        foreach (var raid in _raids.Where(raid => raid.Ranked || IncludeUnranked).Take(30)) Raids.Add(new RaidRow(raid));
+        Empty = Board.Count == 0;
+    }
+}
+
+/// <summary>Punkte, Regeln und Servereinstellungen.</summary>
+public sealed partial class RulesViewModel(ShellViewModel shell) : PageViewModel(shell, "Regeln", Icons.Rules)
+{
+    [ObservableProperty] public partial bool Available { get; set; }
+    [ObservableProperty] public partial decimal Scav { get; set; }
+    [ObservableProperty] public partial decimal Elite { get; set; }
+    [ObservableProperty] public partial decimal PmcBot { get; set; }
+    [ObservableProperty] public partial decimal Human { get; set; }
+    [ObservableProperty] public partial decimal Boss { get; set; }
+    [ObservableProperty] public partial decimal Extract { get; set; }
+    [ObservableProperty] public partial decimal RunThrough { get; set; }
+    [ObservableProperty] public partial bool EnforceMap { get; set; }
+    [ObservableProperty] public partial bool ScaleBots { get; set; }
+    [ObservableProperty] public partial bool TeamPlates { get; set; }
+    [ObservableProperty] public partial bool CustomStash { get; set; }
+    [ObservableProperty] public partial bool ZeroToHero { get; set; }
+    [ObservableProperty] public partial decimal Stash1 { get; set; }
+    [ObservableProperty] public partial decimal Stash2 { get; set; }
+    [ObservableProperty] public partial decimal Stash3 { get; set; }
+    [ObservableProperty] public partial decimal Stash4 { get; set; }
+    [ObservableProperty] public partial bool FriendlyFire { get; set; }
+    [ObservableProperty] public partial bool Transits { get; set; }
+    [ObservableProperty] public partial bool SharedQuests { get; set; }
+    [ObservableProperty] public partial bool ItemSending { get; set; }
+    [ObservableProperty] public partial bool FreeCam { get; set; }
+    [ObservableProperty] public partial bool AnyoneStarts { get; set; }
+    [ObservableProperty] public partial bool Revive { get; set; }
+
+    public override async Task Load()
+    {
+        Available = Shell.HostInstall is { HasServer: true };
+        if (!Available) return;
+        var settings = (await new RoundControl(Shell.HostInstall!, Shell.Settings.Port).Load()).Settings;
+        var rules = settings.Rules;
+        (Scav, Elite, PmcBot, Human, Boss, Extract, RunThrough) = (rules.Scav, rules.Elite, rules.PmcBot, rules.Human, rules.Boss, rules.Extract, rules.RunThrough);
+        (EnforceMap, ScaleBots, TeamPlates, CustomStash, ZeroToHero) = (settings.EnforceMap, settings.ScaleBotGroups, settings.TeamOnlyNamePlates, settings.CustomStash, settings.ZeroToHeroOnly);
+        var rows = settings.StashRows.Concat(new[] { 10, 20, 30, 40 }.Skip(settings.StashRows.Length)).ToArray();
+        (Stash1, Stash2, Stash3, Stash4) = (rows[0], rows[1], rows[2], rows[3]);
+        var fika = FikaConfigFile.Load(Shell.HostInstall!.FikaConfig);
+        (FriendlyFire, Transits, SharedQuests, ItemSending, FreeCam, AnyoneStarts, Revive) = (fika.FriendlyFire, fika.Transits, fika.SharedQuests, fika.ItemSending, fika.FreeCam, fika.AnyoneCanStart, fika.Revive);
+    }
+
+    [RelayCommand] private Task Save() => Shell.Guard(async () =>
+    {
+        var install = Shell.HostInstall!;
+        var control = new RoundControl(install, Shell.Settings.Port);
+        var settings = (await control.Load()).Settings;
+        await control.Configure(settings with
+        {
+            Rules = settings.Rules with { Scav = (int)Scav, Elite = (int)Elite, PmcBot = (int)PmcBot, Human = (int)Human, Boss = (int)Boss, Extract = (int)Extract, RunThrough = (int)RunThrough },
+            EnforceMap = EnforceMap, ScaleBotGroups = ScaleBots, TeamOnlyNamePlates = TeamPlates, CustomStash = CustomStash, ZeroToHeroOnly = ZeroToHero,
+            StashRows = [(int)Stash1, (int)Stash2, (int)Stash3, (int)Stash4],
+        });
+        FikaConfigFile.Save(install.FikaConfig, FikaConfigFile.Load(install.FikaConfig) with { FriendlyFire = FriendlyFire, Transits = Transits, SharedQuests = SharedQuests, ItemSending = ItemSending, FreeCam = FreeCam, AnyoneCanStart = AnyoneStarts, Revive = Revive });
+        Shell.Show(Shell.Server is { IsRunning: true } ? "Gespeichert. Punkte und Bots gelten ab dem nächsten Raid, Fika- und Stash-Einstellungen nach einem Neustart des Servers." : "Gespeichert");
+    });
+
+    [RelayCommand] private void OpenMods() => Shell.Desktop.Open(Shell.HostInstall!.ServerMods);
+    [RelayCommand] private void OpenConfigs() => Shell.Desktop.Open(Path.Combine(Shell.HostInstall!.SyncRoot, "BepInEx"));
+}
+
+public sealed record StepRow(PlanStep Step)
+{
+    public string Color => Step.State switch { PlanState.Ok => "#7FB069", PlanState.Warning => "#D9A441", _ => "#C8553D" };
+}
+
+public sealed partial class UpdateViewModel(ShellViewModel shell) : PageViewModel(shell, "Updates", Icons.Update)
+{
+    private List<SptRelease> _releases = [];
+    private UpdatePlan? _plan;
+    public ObservableCollection<string> Versions { get; } = [];
+    public ObservableCollection<StepRow> Steps { get; } = [];
+    [ObservableProperty] public partial string? Selected { get; set; }
+    [ObservableProperty] public partial string CurrentText { get; set; } = "Noch nichts installiert";
+    [ObservableProperty] public partial string NewFolder { get; set; } = "";
+    [ObservableProperty] public partial bool NeedsFolder { get; set; }
+    [ObservableProperty] public partial bool CanRun { get; set; }
+
+    public override async Task Load()
+    {
+        if (Shell.HostInstall is not { HasServer: true } install) return;
+        CurrentText = $"Installiert: SPT {install.Version()?.Spt} für EFT {install.Version()?.Eft}";
+        _releases = await ReleaseService.Releases();
+        Versions.Clear();
+        foreach (var version in _releases.Select(release => release.FullVersion).Distinct()) Versions.Add(version);
+        Selected ??= Versions.FirstOrDefault();
+    }
+
+    [RelayCommand] private Task Plan() => Shell.Guard(async () =>
+    {
+        if (Shell.HostInstall is not { HasServer: true } install) throw new HideoutException("Bitte zuerst den Server installieren");
+        var release = _releases.Find(entry => entry.FullVersion == Selected) ?? throw new HideoutException("Bitte eine Version wählen");
+        _plan = await UpdatePlanner.Create(install, release, GameLocator.Find(Shell.Settings.GamePath));
+        Steps.Clear();
+        foreach (var step in _plan.Steps) Steps.Add(new StepRow(step));
+        (CanRun, NeedsFolder) = (_plan.CanRun, !_plan.InPlace);
+        NewFolder = Path.Combine(Path.GetDirectoryName(install.Root) ?? install.Root, $"SPT-{release.FullVersion}");
+    });
+
+    [RelayCommand] private async Task Execute()
+    {
+        if (_plan is not { } plan || Shell.HostInstall is not { } install) return;
+        if (Shell.Server is { IsRunning: true }) { Shell.Show("Bitte erst den Server beenden", true); return; }
+        if (!await Shell.Desktop.Confirm($"Auf SPT {plan.To} wechseln", plan.InPlace ? "Die Installation wird direkt aktualisiert, vorher entsteht ein Backup." : $"Die neue Version kommt nach {NewFolder}. Die alte bleibt unverändert.", "Starten")) return;
+        var done = await Shell.Run($"Update auf {plan.To}", async (progress, token) =>
+        {
+            var next = await UpdatePlanner.Execute(plan, install, NewFolder, GameLocator.Find(Shell.Settings.GamePath), HostViewModel.Backups(Shell), Shell.InstallCompanion, progress, token);
+            Shell.Update(settings => settings with { HostRoot = next.Root, PlayerRoot = next.HasGame ? next.Root : settings.PlayerRoot, TargetSpt = plan.To });
+        });
+        if (!done) return;
+        Steps.Clear();
+        CanRun = false;
+        Shell.Show($"SPT {plan.To} ist bereit{(plan.MissingMods.Count > 0 ? ". Noch ohne: " + string.Join(", ", plan.MissingMods) : "")}");
+        await Shell.Guard(Load);
+    }
+}
+
+public sealed record BackupRow(BackupInfo Backup) { public string Info => $"{Backup.Created:dd.MM.yyyy HH:mm} · {Text.Size(Backup.Size)}"; }
+
+public sealed partial class BackupViewModel(ShellViewModel shell) : PageViewModel(shell, "Backups", Icons.Backup)
+{
+    public ObservableCollection<BackupRow> Rows { get; } = [];
+    [ObservableProperty] public partial string Folder { get; set; } = "";
+
+    public override Task Load()
+    {
+        Rows.Clear();
+        Folder = Shell.Settings.BackupRoot ?? Path.Combine(AppPaths.Root, "backups");
+        if (Shell.HostInstall is not null) foreach (var backup in HostViewModel.Backups(Shell).List()) Rows.Add(new BackupRow(backup));
+        return Task.CompletedTask;
+    }
+
+    [RelayCommand] private async Task Create()
+    {
+        if (Shell.HostInstall is not { HasServer: true }) { Shell.Show("Es gibt noch keinen Server zum Sichern", true); return; }
+        await Shell.Run("Backup anlegen", async (_, token) => await HostViewModel.Backups(Shell).Create("manuell", token));
+        await Load();
+    }
+    [RelayCommand] private async Task Browse() { if (await Shell.Desktop.PickFolder("Ordner für Backups") is { } folder) { Shell.Update(settings => settings with { BackupRoot = folder }); await Load(); } }
+    [RelayCommand] private Task RestoreProfiles(BackupRow row) => Restore(row, true);
+    [RelayCommand] private Task RestoreAll(BackupRow row) => Restore(row, false);
+
+    private async Task Restore(BackupRow row, bool profilesOnly)
+    {
+        if (Shell.Server is { IsRunning: true }) { Shell.Show("Bitte erst den Server beenden", true); return; }
+        if (!await Shell.Desktop.Confirm("Backup zurückspielen", $"{(profilesOnly ? "Alle Profile" : "Profile, Rangliste und Einstellungen")} auf den Stand vom {row.Backup.Created:dd.MM. HH:mm} setzen? Der jetzige Stand wird vorher gesichert.", "Zurückspielen")) return;
+        if (await Shell.Run("Backup zurückspielen", async (_, token) => await HostViewModel.Backups(Shell).Restore(row.Backup, profilesOnly, token))) Shell.Show("Zurückgespielt");
+        await Load();
+    }
+}
+
+public sealed record CheckRow(SystemCheck Check)
+{
+    public string Color => Check.Ok ? "#7FB069" : Check.Required ? "#C8553D" : "#D9A441";
+    public bool ShowFix => !Check.Ok && Check.CanFix;
+}
+
+public sealed partial class SystemViewModel(ShellViewModel shell) : PageViewModel(shell, "System", Icons.System)
+{
+    public ObservableCollection<CheckRow> Checks { get; } = [];
+    [ObservableProperty] public partial string GameText { get; set; } = "";
+
+    public override async Task Load()
+    {
+        var checks = await SystemSetup.Check(Shell.IsHost, Shell.Settings.Port, Shell.Settings);
+        Checks.Clear();
+        foreach (var check in checks) Checks.Add(new CheckRow(check));
+        GameText = GameLocator.Find(Shell.Settings.GamePath)?.Path ?? "Kein EFT gefunden";
+    }
+
+    [RelayCommand] private async Task Fix(CheckRow row)
+    {
+        await Shell.Run(row.Check.Title, (progress, token) => SystemSetup.Fix(row.Check.Id, Shell.Settings.Port, Shell.Settings, progress, token));
+        await Shell.Guard(Load);
+    }
+    [RelayCommand] private async Task PickGame()
+    {
+        if (await Shell.Desktop.PickFolder("Ordner deiner EFT-Installation") is not { } folder) return;
+        await Shell.Guard(async () =>
+        {
+            if (GameLocator.Inspect(folder, "Ausgewählt") is null) throw new HideoutException("In diesem Ordner liegt kein vollständiges EFT");
+            Shell.Update(settings => settings with { GamePath = folder });
+            await Load();
+        });
+    }
+    [RelayCommand] private Task Refresh() => Shell.Guard(Load);
+    [RelayCommand] private void OpenData() { Directory.CreateDirectory(AppPaths.Root); Shell.Desktop.Open(AppPaths.Root); }
+}

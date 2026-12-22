@@ -33,7 +33,7 @@ public class SafetyTests
     [Fact]
     public void Einladung_uebersteht_Zeilenumbrueche_und_lehnt_Unsinn_ab()
     {
-        var invite = new Invite("Torims Server", "https://10.0.0.5:6969", "ABC", new string('A', 64));
+        var invite = new Invite("Testserver", "https://10.0.0.5:6969", "ABC", new string('A', 64));
         var code = invite.Encode();
         Assert.Equal(invite, Invite.Decode("  " + code.Insert(20, "\r\n ") + "\n"));
         foreach (var bad in new[] { "", null, "HC1-", "HC1-!!!", code[..^9], new Invite("x", "http://1.2.3.4", "k", new string('A', 64)).Encode() }) Assert.Throws<HideoutException>(() => Invite.Decode(bad));
@@ -232,6 +232,7 @@ public class PlannerTests
         Assert.True(UpdatePlanner.Build(("5.0.0", "1.3.5.1.48982"), Release("5.0.1", "48982"), null, false, [], [], []).InPlace);
         var big = UpdatePlanner.Build(("5.0.0", "1.3.5.1.48982"), Release("5.1.0", "50000"), new GameInstall("x", 50000, "", ""), true, [], [], []);
         Assert.False(big.InPlace); Assert.True(big.CanRun);
+        Assert.False(UpdatePlanner.Build(("5.0.0", "1.3.5.1.48982"), Release("4.1.7", "40743"), null, false, [], [], []).CanRun);
     }
 
     [Fact]

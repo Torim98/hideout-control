@@ -1,0 +1,45 @@
+<Application xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="Hideout.App.App" RequestedThemeVariant="Dark"
+             xmlns:local="using:Hideout.App" xmlns:vm="using:Hideout.App.ViewModels" xmlns:v="using:Hideout.App.Views">
+  <Application.Resources>
+    <SolidColorBrush x:Key="Bg" Color="#111412"/><SolidColorBrush x:Key="Panel" Color="#191D1A"/><SolidColorBrush x:Key="Raised" Color="#222823"/>
+    <SolidColorBrush x:Key="Line" Color="#2D352F"/><SolidColorBrush x:Key="Fg" Color="#E6EAE3"/><SolidColorBrush x:Key="Muted" Color="#97A39A"/>
+    <SolidColorBrush x:Key="Accent" Color="#D0A84C"/><SolidColorBrush x:Key="OnAccent" Color="#17140A"/><SolidColorBrush x:Key="Good" Color="#7FB069"/><SolidColorBrush x:Key="Bad" Color="#C8553D"/>
+    <SolidColorBrush x:Key="ExpanderHeaderBackground" Color="#222823"/><SolidColorBrush x:Key="ExpanderContentBackground" Color="#191D1A"/>
+    <local:GeometryConverter x:Key="Geo"/><local:BrushConverter x:Key="Hex"/><local:LogBrushConverter x:Key="LogBrush"/>
+  </Application.Resources>
+  <Application.DataTemplates>
+    <DataTemplate DataType="vm:HostViewModel"><v:HostView/></DataTemplate>
+    <DataTemplate DataType="vm:PlayerViewModel"><v:PlayerView/></DataTemplate>
+    <DataTemplate DataType="vm:ModsViewModel"><v:ModsView/></DataTemplate>
+    <DataTemplate DataType="vm:ReadinessViewModel"><v:ReadinessView/></DataTemplate>
+    <DataTemplate DataType="vm:LeaderboardViewModel"><v:LeaderboardView/></DataTemplate>
+    <DataTemplate DataType="vm:RulesViewModel"><v:RulesView/></DataTemplate>
+    <DataTemplate DataType="vm:UpdateViewModel"><v:UpdateView/></DataTemplate>
+    <DataTemplate DataType="vm:BackupViewModel"><v:BackupView/></DataTemplate>
+    <DataTemplate DataType="vm:SystemViewModel"><v:SystemView/></DataTemplate>
+  </Application.DataTemplates>
+  <Application.Styles>
+    <FluentTheme>
+      <FluentTheme.Palettes>
+        <ColorPaletteResources x:Key="Dark" Accent="#D0A84C" RegionColor="#111412"/>
+      </FluentTheme.Palettes>
+    </FluentTheme>
+    <Style Selector="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style>
+    <Style Selector="TextBlock.h1"><Setter Property="FontSize" Value="26"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Margin" Value="0,0,0,4"/></Style>
+    <Style Selector="TextBlock.h2"><Setter Property="FontSize" Value="16"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+    <Style Selector="TextBlock.muted"><Setter Property="Foreground" Value="{StaticResource Muted}"/></Style>
+    <Style Selector="TextBlock.small"><Setter Property="FontSize" Value="12"/></Style>
+    <Style Selector="Border.card"><Setter Property="Background" Value="{StaticResource Panel}"/><Setter Property="BorderBrush" Value="{StaticResource Line}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="10"/><Setter Property="Padding" Value="18"/></Style>
+    <Style Selector="Border.row"><Setter Property="Background" Value="{StaticResource Panel}"/><Setter Property="CornerRadius" Value="8"/><Setter Property="Padding" Value="14,10"/><Setter Property="Margin" Value="0,0,0,6"/></Style>
+    <Style Selector="Button"><Setter Property="CornerRadius" Value="7"/><Setter Property="Padding" Value="14,8"/><Setter Property="Background" Value="{StaticResource Raised}"/></Style>
+    <Style Selector="ToggleButton"><Setter Property="CornerRadius" Value="7"/><Setter Property="Padding" Value="14,8"/><Setter Property="Background" Value="{StaticResource Raised}"/></Style>
+    <Style Selector="Button.primary"><Setter Property="Background" Value="{StaticResource Accent}"/><Setter Property="Foreground" Value="{StaticResource OnAccent}"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+    <Style Selector="Button.primary:pointerover /template/ ContentPresenter"><Setter Property="Background" Value="#E0BC66"/><Setter Property="Foreground" Value="{StaticResource OnAccent}"/></Style>
+    <Style Selector="Button.primary:disabled /template/ ContentPresenter"><Setter Property="Background" Value="{StaticResource Raised}"/><Setter Property="Foreground" Value="{StaticResource Muted}"/></Style>
+    <Style Selector="Button.big"><Setter Property="FontSize" Value="17"/><Setter Property="Padding" Value="28,13"/></Style>
+    <Style Selector="Button.link"><Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="{StaticResource Muted}"/><Setter Property="Padding" Value="8,4"/></Style>
+    <Style Selector="Button.nav"><Setter Property="Background" Value="Transparent"/><Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="HorizontalContentAlignment" Value="Left"/><Setter Property="Padding" Value="12,10"/><Setter Property="Foreground" Value="{StaticResource Muted}"/></Style>
+    <Style Selector="Button.nav.on"><Setter Property="Background" Value="{StaticResource Raised}"/><Setter Property="Foreground" Value="{StaticResource Fg}"/></Style>
+    <Style Selector="ScrollViewer.page"><Setter Property="Padding" Value="30,26"/></Style>
+  </Application.Styles>
+</Application>

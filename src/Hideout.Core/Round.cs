@@ -29,7 +29,7 @@ public sealed class RoundControl(SptInstall install, int port)
 
     private async Task<T?> Online<T>(Func<HideoutClient, Task<T>> action) where T : class
     {
-        if (!await ServerController.PortInUse(port)) return null;
+        if (!ServerController.PortInUse(port)) return null;
         using var client = HideoutClient.Local(install, port);
         return client is null ? null : await action(client);
     }

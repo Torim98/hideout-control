@@ -1,0 +1,52 @@
+# Hideout Control
+
+Ein Programm für den ganzen SPT-Abend mit Freunden: Server und Client einrichten, Mods verwalten und abgleichen, Teams und Karte auslosen, Rangliste führen. Für **SPT 5.0** mit **Fika 3.0**, unter Windows und Linux (CachyOS).
+
+> Jeder Spieler braucht ein eigenes, gekauftes und installiertes Escape from Tarkov. Hideout Control kopiert nur daraus und verteilt keine Spieldateien. Kein offizielles Projekt von Battlestate Games, SPT oder Fika.
+
+## Mitspielen
+1. `HideoutControl` aus den [Releases](../../releases/latest) laden und starten (Linux: vorher `chmod +x`).
+2. „Mitspielen“ wählen und den Einladungscode vom Host einfügen.
+3. „Alles einrichten“ klicken, später nur noch „Spielen“. Mods gleichen sich vor jedem Start ab, eigene Tasten- und Grafikeinstellungen bleiben.
+
+## Hosten
+1. „Server hosten“ wählen und installieren. SPT und Fika kommen automatisch.
+2. Unter „System“ fehlende Laufzeiten und die Firewall beheben.
+3. Unter „Server“ die Runde einstellen, starten und den Einladungscode verschicken.
+
+| Seite | Wofür |
+|---|---|
+| Server | Start, Stopp, Log-Auswertung, Wertung, Teams, Karte, Einladung |
+| Mods | Installieren samt Abhängigkeiten, aktualisieren, deaktivieren, aus Datei hinzufügen |
+| Mod-Ampel | Welche Mods des alten 3.9.8-Setups gibt es für eine SPT-Version schon? |
+| Rangliste | Punkte, Kampf- und Teamstatistiken, beste Duos, letzte Raids |
+| Regeln | Punktetabelle, Stash-Größe, Bot-Gruppen, Fika-Optionen |
+| Updates | Prüft einen Versionswechsel vorab und führt ihn mit Backup durch |
+
+### Punkte
+| Scav | Rogue, Raider, Wache | KI-PMC | Echter Spieler | Boss | Extract | Run Through | Teamkill |
+|---|---|---|---|---|---|---|---|
+| 1 | 2 | 3 | 5 | 10 | 5 | 1 | 0 |
+
+Scav-Kills als Scav zählen nicht. Ist die Kartenauslosung an, zählt ein Raid nur auf der ausgelosten Karte.
+
+### Server ohne Oberfläche (Linux)
+```bash
+./HideoutControl-linux-x64 install ~/spt
+./HideoutControl-linux-x64 round ~/spt teams 2
+./HideoutControl-linux-x64 run ~/spt
+./HideoutControl-linux-x64 invite ~/spt 10.147.0.5
+```
+Eine vollständige Liste zeigt `--help`. Offen sein müssen TCP 6969 (Server) und beim Raid-Host UDP 25565. Der Server gehört in ein VPN wie ZeroTier, nicht offen ins Internet.
+
+## Wie es funktioniert
+- **`mods/Hideout.ServerMod`** läuft im SPT-Server: lost Teams, wertet das Raid-Ende aus, verteilt Client-Mods und passt Bot-Gruppen und Stash an.
+- **`mods/Hideout.ClientMod`** läuft im Spiel: setzt Team-Spawns und zeigt Namen und Pings nur vom eigenen Team.
+- **`src/Hideout.App`** ist das Programm, **`src/Hideout.Core`** die Logik, **`src/Hideout.Shared`** Wertung und Auslosung.
+- Der Einladungscode enthält den Fingerabdruck des Serverzertifikats. Mods nimmt ein Client nur von genau diesem Server an, und nur in den BepInEx-Ordner.
+
+## Bauen
+.NET 10 SDK, dann `bash tools/build.sh` (mit `publish` für fertige Programme). Der Servertest `tests/integration/server-test.mjs` braucht einen Wegwerf-SPT-Ordner, er löscht dort die Profile.
+
+## Lizenz
+MIT. Fika steht unter CC BY-NC-SA 4.0 und wird beim Bauen nur geladen, nicht mitgeliefert.

@@ -1,0 +1,64 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:Hideout.App.ViewModels" xmlns:core="using:Hideout.Core" x:Class="Hideout.App.Views.MainWindow" x:DataType="vm:ShellViewModel" Title="Hideout Control" Icon="/Assets/icon.ico" Width="1180" Height="800" MinWidth="860" MinHeight="600" Background="{StaticResource Bg}">
+  <Panel>
+    <Grid ColumnDefinitions="210,*" IsVisible="{Binding !NeedsRole}">
+      <Border Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
+        <DockPanel Margin="12,18">
+          <StackPanel DockPanel.Dock="Top" Margin="12,0,0,18">
+            <TextBlock Text="Hideout Control" FontSize="17" FontWeight="SemiBold"/>
+            <TextBlock Classes="muted small" Text="{Binding RoleName}"/>
+          </StackPanel>
+          <StackPanel DockPanel.Dock="Bottom" Spacing="4">
+            <Button Classes="primary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding InstallUpdateCommand}" IsVisible="{Binding NewVersion, Converter={x:Static ObjectConverters.IsNotNull}}">
+              <TextBlock Text="{Binding NewVersion, StringFormat='{}{0} installieren'}"/>
+            </Button>
+            <Button Classes="link" Command="{Binding SwitchRoleCommand}" Content="Rolle wechseln"/>
+            <TextBlock Classes="muted small" Margin="8,0" Text="{Binding Version}"/>
+          </StackPanel>
+          <ItemsControl ItemsSource="{Binding Pages}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:PageViewModel">
+                <Button Classes="nav" Classes.on="{Binding IsSelected}" Command="{Binding Shell.SelectCommand}" CommandParameter="{Binding}" Margin="0,1">
+                  <StackPanel Orientation="Horizontal" Spacing="11">
+                    <Viewbox Width="18" Height="18"><Canvas Width="24" Height="24"><Path Data="{Binding Icon, Converter={StaticResource Geo}}" Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round"/></Canvas></Viewbox>
+                    <TextBlock Text="{Binding Title}" VerticalAlignment="Center"/>
+                  </StackPanel>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </DockPanel>
+      </Border>
+      <Grid Grid.Column="1" RowDefinitions="*,Auto">
+        <ContentControl Content="{Binding Current}"/>
+        <StackPanel Grid.Row="1" Margin="24,0,24,18" Spacing="8">
+          <Border Classes="card" Padding="16,12" IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+              <Border Width="4" CornerRadius="2" Background="{StaticResource Good}" IsVisible="{Binding !MessageIsError}"/>
+              <Border Width="4" CornerRadius="2" Background="{StaticResource Bad}" IsVisible="{Binding MessageIsError}"/>
+              <SelectableTextBlock Grid.Column="1" Margin="14,0" Text="{Binding Message}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+              <Button Grid.Column="2" Classes="link" Command="{Binding DismissCommand}" Content="Schließen"/>
+            </Grid>
+          </Border>
+          <Border Classes="card" Padding="16,12" IsVisible="{Binding IsBusy}">
+            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
+              <StackPanel Orientation="Horizontal" Spacing="12"><TextBlock FontWeight="SemiBold" Text="{Binding BusyText}"/><TextBlock Classes="muted" Text="{Binding BusyDetail}"/></StackPanel>
+              <Button Grid.Column="1" Classes="link" Command="{Binding CancelCommand}" Content="Abbrechen"/>
+              <ProgressBar Grid.Row="1" Grid.ColumnSpan="2" Margin="0,8,0,0" Value="{Binding BusyPercent}" IsIndeterminate="{Binding BusyIndeterminate}"/>
+            </Grid>
+          </Border>
+        </StackPanel>
+      </Grid>
+    </Grid>
+    <StackPanel IsVisible="{Binding NeedsRole}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="24" MaxWidth="760">
+      <StackPanel><TextBlock Classes="h1" HorizontalAlignment="Center" Text="Was möchtest du tun?"/><TextBlock Classes="muted" HorizontalAlignment="Center" Text="Das lässt sich später jederzeit ändern."/></StackPanel>
+      <Grid ColumnDefinitions="*,20,*">
+        <Button Padding="26" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Command="{Binding ChooseRoleCommand}" CommandParameter="player">
+          <StackPanel Spacing="8"><TextBlock Classes="h1" Text="Mitspielen"/><TextBlock Classes="muted" Text="Du hast einen Einladungscode bekommen. Spiel, Mods und Einstellungen richten sich von selbst ein."/></StackPanel>
+        </Button>
+        <Button Grid.Column="2" Padding="26" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Command="{Binding ChooseRoleCommand}" CommandParameter="host">
+          <StackPanel Spacing="8"><TextBlock Classes="h1" Text="Server hosten"/><TextBlock Classes="muted" Text="Du betreibst den Server, verwaltest Mods und Runden und kannst selbst mitspielen."/></StackPanel>
+        </Button>
+      </Grid>
+    </StackPanel>
+  </Panel>
+</Window>
