@@ -20,6 +20,14 @@ await session.Dispatch<int>(async () =>
     if (Directory.Exists(raids)) Directory.Delete(raids, true);
     foreach (var raid in Demo.Raids(await new RoundControl(install, 6999).Players())) CoreJson.Save(Path.Combine(raids, raid.Id + ".json"), raid);
 
+    var first = new ShellViewModel(new MainWindow(), new AppSettings { Role = "host", Port = 6999 });
+    var chosen = Path.Combine(Path.GetTempPath(), "hideout-gewaehlt");
+    first.Pages.OfType<PlayerViewModel>().Single().Folder = chosen;
+    var second = new ShellViewModel(new MainWindow(), AppSettings.Load());
+    await second.Pages.OfType<HostViewModel>().Single().Load();
+    if (second.Pages.OfType<PlayerViewModel>().Single().Folder != chosen || second.Pages.OfType<HostViewModel>().Single().NewFolder != chosen) throw new InvalidOperationException("Der gewählte Zielordner ging beim Neustart verloren");
+    Console.WriteLine("Zielordner übersteht den Neustart");
+
     foreach (var (role, settings) in new[] { ("neu", new AppSettings()), ("leer", new AppSettings { Role = "host", Port = 6999 }), ("host", new AppSettings { Role = "host", HostRoot = root, PlayerRoot = root, Port = 6999, PublicAddress = "10.0.0.5" }), ("player", new AppSettings { Role = "player", Port = 6999 }) })
     {
         var window = new MainWindow { Width = 1180, Height = 900 };

@@ -23,7 +23,7 @@ public sealed partial class PlayerViewModel : PageViewModel
     public PlayerViewModel(ShellViewModel shell) : base(shell, "Spielen", Icons.Play)
     {
         Steps = shell.IsHost ? [_game, _spt, _mods] : [_invite, _system, _game, _spt, _mods];
-        Folder = shell.Settings.PlayerRoot ?? SptInstaller.SuggestTarget();
+        Folder = shell.Settings.TargetFolder ?? shell.Settings.PlayerRoot ?? SptInstaller.SuggestTarget();
         UseMarker = shell.Settings.UseClientMarker;
     }
 
@@ -32,6 +32,8 @@ public sealed partial class PlayerViewModel : PageViewModel
     [ObservableProperty] public partial string Code { get; set; } = "";
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CanForget))] public partial bool HasInvite { get; set; }
     [ObservableProperty] public partial string Folder { get; set; }
+    // Der erste Wert ist nur der Vorschlag, gemerkt wird erst eine Änderung
+    partial void OnFolderChanged(string? oldValue, string newValue) { if (oldValue is not null) Shell.RememberTarget(newValue); }
     [ObservableProperty] public partial bool NeedsFolder { get; set; }
     [ObservableProperty] public partial string ActionText { get; set; } = "Einrichten";
     [ObservableProperty] public partial bool CanAct { get; set; }
@@ -45,6 +47,7 @@ public sealed partial class PlayerViewModel : PageViewModel
 
     public override async Task Load()
     {
+        if (Shell.Settings.TargetFolder is { } target) Folder = target;
         HasInvite = Shell.IsHost || Shell.Settings.Invite is not null;
         var install = Shell.PlayerInstall ?? Shell.HostInstall;
         var game = GameLocator.Find(Shell.Settings.GamePath);
@@ -175,6 +178,7 @@ public sealed partial class PlayerViewModel : PageViewModel
 
     private async Task Setup(IProgress<StepProgress> progress, CancellationToken token)
     {
+        Shell.RememberTarget(Folder);
         await SystemSetup.FixMissing(false, true, Shell.Settings.Port, Shell.Settings, progress, token);
         // Der Server gibt die Version vor. Ist er offline, gilt die geplante Version.
         var wanted = Shell.Settings.TargetSpt;
@@ -185,7 +189,7 @@ public sealed partial class PlayerViewModel : PageViewModel
         SptInstaller.CheckTarget(new InstallRequest(Folder, release, GameLocator.Find(Shell.Settings.GamePath)), withGame: true);
         var game = await GameUpdater.Ensure(Shell.Settings.GamePath, release.Build, progress, token);
         await SptInstaller.Install(new InstallRequest(Folder, release, game), progress, token);
-        Shell.Update(settings => settings with { PlayerRoot = Folder, TargetSpt = release.FullVersion });
+        Shell.Update(settings => settings with { PlayerRoot = Folder, TargetFolder = null, TargetSpt = release.FullVersion });
         if (Shell.Settings.UseClientMarker) await ClientMarker.Apply(Folder, Shell.Settings, progress, token);
     }
 }

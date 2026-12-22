@@ -36,6 +36,7 @@ public sealed partial class HostViewModel : PageViewModel
     [ObservableProperty] public partial bool Installed { get; set; }
     [ObservableProperty] public partial string InstallText { get; set; } = "";
     [ObservableProperty] public partial string NewFolder { get; set; } = SptInstaller.SuggestTarget();
+    partial void OnNewFolderChanged(string value) => Shell.RememberTarget(value);
     [ObservableProperty] public partial bool WithGame { get; set; } = true;
     /// <summary>Optional: Nach der Installation genügt ein Platzhalter-Marker, das Original-EFT ist dann nicht mehr nötig.</summary>
     [ObservableProperty] public partial bool WithMarker { get; set; }
@@ -57,6 +58,7 @@ public sealed partial class HostViewModel : PageViewModel
 
     public override async Task Load()
     {
+        if (Shell.Settings.TargetFolder is { } target) NewFolder = target;
         var install = Shell.HostInstall;
         Installed = install is { HasServer: true };
         if (install is null || !Installed) return;
@@ -153,12 +155,13 @@ public sealed partial class HostViewModel : PageViewModel
         var done = await Shell.Run("SPT installieren", async (progress, token) =>
         {
             var release = (await ReleaseService.Releases(token)).FirstOrDefault(entry => entry.FullVersion == Shell.Settings.TargetSpt) ?? (await ReleaseService.Releases(token)).First();
+            Shell.RememberTarget(NewFolder);
             SptInstaller.CheckTarget(new InstallRequest(NewFolder, release, WithGame ? GameLocator.Find(Shell.Settings.GamePath) : null), WithGame);
             await SystemSetup.FixMissing(true, WithGame, Shell.Settings.Port, Shell.Settings, progress, token);
             var game = WithGame ? await GameUpdater.Ensure(Shell.Settings.GamePath, release.Build, progress, token) : null;
             await SptInstaller.Install(new InstallRequest(NewFolder, release, game), progress, token);
             var install = new SptInstall(NewFolder);
-            Shell.Update(settings => settings with { HostRoot = NewFolder, PlayerRoot = WithGame ? NewFolder : settings.PlayerRoot, TargetSpt = release.FullVersion, UseClientMarker = WithGame && WithMarker });
+            Shell.Update(settings => settings with { HostRoot = NewFolder, TargetFolder = null, PlayerRoot = WithGame ? NewFolder : settings.PlayerRoot, TargetSpt = release.FullVersion, UseClientMarker = WithGame && WithMarker });
             var mods = new ModManager(install);
             Shell.InstallCompanion(mods);
             foreach (var fika in new[] { 2357, 2326 }) await mods.InstallFromForge(fika, release.FullVersion, progress, token);

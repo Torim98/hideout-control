@@ -45,6 +45,8 @@ public sealed record AppSettings
     public string? HostRoot { get; init; }
     public string? PlayerRoot { get; init; }
     public string? GamePath { get; init; }
+    /// <summary>Gewählter Zielordner einer noch nicht fertigen Installation. Danach gelten HostRoot und PlayerRoot.</summary>
+    public string? TargetFolder { get; init; }
     /// <summary>Optionale Client-Präsenz-Marker: Der SPT-Launcher sieht ein lokales EFT, ohne dass eine Originalinstallation nötig ist.</summary>
     public bool UseClientMarker { get; init; }
     /// <summary>Marker-Ordner, Standard: %ProgramData%\HideoutControl\ClientMarker.</summary>

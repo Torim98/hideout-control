@@ -72,6 +72,12 @@ public sealed partial class ShellViewModel : ObservableObject
         OnPropertyChanged(nameof(PlayerInstall));
     }
 
+    /// <summary>Merkt sich den Zielordner sofort, damit er Neustart und Abbruch übersteht.</summary>
+    public void RememberTarget(string folder)
+    {
+        if (!string.IsNullOrWhiteSpace(folder) && folder != Settings.TargetFolder) Update(settings => settings with { TargetFolder = folder });
+    }
+
     private void CreateServer() => Server = HostInstall is { } install ? new ServerController(install, Settings.Port) : null;
 
     private void Rebuild()
