@@ -184,6 +184,70 @@ public class GameTests
     }
 }
 
+public class ClientMarkerTests
+{
+    [Fact]
+    public void Markerdateien_werden_idempotent_angelegt_und_nicht_ueberschrieben()
+    {
+        using var temp = new TempFolder();
+        var dir = Path.Combine(temp.Path, "marker");
+        var echte = Path.Combine(dir, "ConsistencyInfo");
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(echte, "ECHTE DATEI");
+        ClientMarker.EnsureFiles(dir);
+        ClientMarker.EnsureFiles(dir);
+        foreach (var file in ClientMarker.Files) Assert.True(File.Exists(Path.Combine(dir, file)), file);
+        Assert.True(File.Exists(Path.Combine(dir, ClientMarker.ManifestName)));
+        Assert.Equal("ECHTE DATEI", File.ReadAllText(echte));
+        Assert.True(ClientMarker.IsOwnPlaceholder(Path.Combine(dir, "Uninstall.exe")));
+        Assert.False(ClientMarker.IsOwnPlaceholder(echte));
+    }
+
+    [Fact]
+    public void Erkennt_die_Zustaende_ohne_Registry()
+    {
+        using var temp = new TempFolder();
+        var install = Path.Combine(temp.Path, "spt");
+        Directory.CreateDirectory(install);
+        Assert.Equal(ClientMarkerKind.Missing, ClientMarker.Inspect(install, "").Kind); // "" = kein Eintrag, ohne die echte Registry zu lesen
+        Assert.Equal(ClientMarkerKind.Danger, ClientMarker.Inspect(install, install).Kind);
+        Assert.Equal(ClientMarkerKind.Danger, ClientMarker.Inspect(install, Path.Combine(install, "nested")).Kind);
+        var marker = Path.Combine(temp.Path, "marker");
+        Assert.Equal(ClientMarkerKind.Incomplete, ClientMarker.Inspect(install, marker).Kind);
+        ClientMarker.EnsureFiles(marker);
+        Assert.Equal(ClientMarkerKind.Marker, ClientMarker.Inspect(install, marker).Kind);
+        File.Delete(Path.Combine(marker, "build"));
+        var incomplete = ClientMarker.Inspect(install, marker);
+        Assert.Equal(ClientMarkerKind.Incomplete, incomplete.Kind);
+        Assert.Equal(["build"], incomplete.MissingFiles);
+        ClientMarker.EnsureFiles(marker);
+        Directory.CreateDirectory(Path.Combine(marker, "EscapeFromTarkov_Data"));
+        Assert.Equal(ClientMarkerKind.Official, ClientMarker.Inspect(install, marker).Kind);
+    }
+
+    [Fact]
+    public void Entfernen_loescht_nur_eigene_Platzhalter()
+    {
+        using var temp = new TempFolder();
+        var dir = Path.Combine(temp.Path, "marker");
+        ClientMarker.EnsureFiles(dir);
+        var fremd = Path.Combine(dir, "fremd.txt"); File.WriteAllText(fremd, "fremd");
+        var gross = Path.Combine(dir, "gross.dll"); File.WriteAllBytes(gross, new byte[(4 << 10) + 1]);
+        Assert.Equal(7, ClientMarker.StripOwnPlaceholders(dir)); // 6 Dateien + Manifest
+        Assert.True(File.Exists(fremd) && File.Exists(gross));
+    }
+
+    [Fact]
+    public void Ueberlappung_beinhaltet_gleich_und_drin()
+    {
+        Assert.True(ClientMarker.Overlaps(@"C:\\Games\\SPT", @"C:\\Games\\SPT"));
+        Assert.True(ClientMarker.Overlaps(@"C:\\Games\\SPT", @"C:\\Games\\SPT\\user"));
+        Assert.True(ClientMarker.Overlaps(@"C:\\Games", @"C:\\Games\\SPT"));
+        Assert.False(ClientMarker.Overlaps(@"C:\\Games\\SPT", @"C:\\Games\\SPT-2"));
+        Assert.False(ClientMarker.Overlaps(@"C:\\Games\\SPT", @"D:\\Games\\SPT"));
+    }
+}
+
 public class ModTests
 {
     [Theory]

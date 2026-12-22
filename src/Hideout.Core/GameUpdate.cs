@@ -111,6 +111,8 @@ public static class GameUpdater
     private static async Task Register(GameInstall game)
     {
         if (!OperatingSystem.IsWindows() || IsSteam(game.Path)) return;
+        // Aktiver Client-Marker ist eine bewusste Wahl: Er wird nicht durch den echten Eintrag ersetzt.
+        if (ClientMarker.Inspect(game.Path).Kind == ClientMarkerKind.Marker) return;
         if (GameLocator.RegisteredPath() is { } path && GameLocator.Inspect(path, "") is not null) return;
         await GameLocator.RepairRegistry(game);
     }

@@ -201,8 +201,22 @@ public static class SystemSetup
         {
             var game = GameLocator.Find(settings.GamePath);
             checks.Add(new SystemCheck("eft", "Escape from Tarkov", game is not null, game is null ? "nicht gefunden. Bitte über BSG-Launcher oder Steam installieren oder den Ordner auswählen." : $"{game.Version} ({game.Source})", false));
-            if (OperatingSystem.IsWindows() && game is { Source: not "Steam" } && !string.Equals(GameLocator.RegisteredPath()?.TrimEnd('\\'), game.Path.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
+            var marker = OperatingSystem.IsWindows() ? ClientMarker.Inspect(settings.PlayerRoot ?? settings.HostRoot) : null;
+            if (OperatingSystem.IsWindows() && game is { Source: not "Steam" } && marker?.Kind != ClientMarkerKind.Marker && !string.Equals(GameLocator.RegisteredPath()?.TrimEnd('\\'), game.Path.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
                 checks.Add(new SystemCheck("registry", "Registry-Eintrag von EFT", false, "zeigt nicht auf deine Installation", true, false));
+        }
+        // Optional: ohne lokales EFT genügt ein Platzhalter-Marker für die Launcher-Prüfung.
+        if (OperatingSystem.IsWindows() && settings.PlayerRoot is { } playRoot)
+        {
+            var status = ClientMarker.Inspect(playRoot);
+            checks.Add(status.Kind switch
+            {
+                ClientMarkerKind.Official => new SystemCheck("client-marker", "Client-Präsenz für den SPT-Launcher", true, $"offizieller Client: {status.InstallLocation}", false, false),
+                ClientMarkerKind.Marker => new SystemCheck("client-marker", "Client-Präsenz für den SPT-Launcher", true, $"Platzhalter-Marker aktiv: {status.InstallLocation}", false, false),
+                ClientMarkerKind.Danger => new SystemCheck("client-marker", "Client-Präsenz für den SPT-Launcher", false, $"zeigt in den SPT-Ordner ({status.InstallLocation}) – bitte Marker entfernen", false),
+                ClientMarkerKind.Incomplete => new SystemCheck("client-marker", "Client-Präsenz für den SPT-Launcher", false, $"fehlt: {string.Join(", ", status.MissingFiles)}", true, false),
+                _ => new SystemCheck("client-marker", "Client-Präsenz für den SPT-Launcher", false, "kein lokales EFT und kein Marker – der Launcher verweigert den Start. Optional anlegen?", true, false),
+            });
         }
         return checks;
     }
@@ -236,6 +250,9 @@ public static class SystemSetup
                 await Elevated.Run([["powershell.exe", "-NoProfile", "-EncodedCommand", Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(script))]]);
                 break;
             case "registry": await GameLocator.RepairRegistry(GameLocator.Find(settings.GamePath) ?? throw new HideoutException("EFT nicht gefunden")); break;
+            case "client-marker":
+                var root = settings.PlayerRoot ?? settings.HostRoot ?? throw new HideoutException("Bitte zuerst eine Installation einrichten");
+                await ClientMarker.Apply(root, settings, progress, token); break;
             default: throw new HideoutException("Dafür gibt es keine automatische Lösung");
         }
     }

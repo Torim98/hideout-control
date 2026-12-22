@@ -25,7 +25,7 @@ public sealed partial class HostViewModel : PageViewModel
     private bool _loading;
     private ServerController? _attached;
 
-    public HostViewModel(ShellViewModel shell) : base(shell, "Server", Icons.Server) { }
+    public HostViewModel(ShellViewModel shell) : base(shell, "Server", Icons.Server) => WithMarker = shell.Settings.UseClientMarker;
 
     public ObservableCollection<Choice> Players { get; } = [];
     public ObservableCollection<Choice> MapPool { get; } = [];
@@ -37,6 +37,8 @@ public sealed partial class HostViewModel : PageViewModel
     [ObservableProperty] public partial string InstallText { get; set; } = "";
     [ObservableProperty] public partial string NewFolder { get; set; } = SptInstaller.SuggestTarget();
     [ObservableProperty] public partial bool WithGame { get; set; } = true;
+    /// <summary>Optional: Nach der Installation genügt ein Platzhalter-Marker, das Original-EFT ist dann nicht mehr nötig.</summary>
+    [ObservableProperty] public partial bool WithMarker { get; set; }
     [ObservableProperty] public partial string State { get; set; } = "Aus";
     [ObservableProperty] public partial bool Running { get; set; }
     [ObservableProperty] public partial bool Ready { get; set; }
@@ -139,6 +141,9 @@ public sealed partial class HostViewModel : PageViewModel
             if (!install.HasServer) throw new HideoutException("In diesem Ordner liegt kein SPT 5 (SPT_Runtime fehlt)");
             Shell.InstallCompanion(new ModManager(install));
             Shell.Update(settings => settings with { HostRoot = folder, PlayerRoot = install.HasGame ? folder : settings.PlayerRoot });
+            if (Shell.Settings.UseClientMarker)
+                try { await ClientMarker.Apply(folder, Shell.Settings); }
+                catch (HideoutException ex) { Shell.Show($"Installation übernommen, aber Marker nicht angelegt: {ex.Message}", true); }
             await Load();
         });
     }
@@ -153,7 +158,7 @@ public sealed partial class HostViewModel : PageViewModel
             var game = WithGame ? await GameUpdater.Ensure(Shell.Settings.GamePath, release.Build, progress, token) : null;
             await SptInstaller.Install(new InstallRequest(NewFolder, release, game), progress, token);
             var install = new SptInstall(NewFolder);
-            Shell.Update(settings => settings with { HostRoot = NewFolder, PlayerRoot = WithGame ? NewFolder : settings.PlayerRoot, TargetSpt = release.FullVersion });
+            Shell.Update(settings => settings with { HostRoot = NewFolder, PlayerRoot = WithGame ? NewFolder : settings.PlayerRoot, TargetSpt = release.FullVersion, UseClientMarker = WithGame && WithMarker });
             var mods = new ModManager(install);
             Shell.InstallCompanion(mods);
             foreach (var fika in new[] { 2357, 2326 }) await mods.InstallFromForge(fika, release.FullVersion, progress, token);
@@ -161,6 +166,8 @@ public sealed partial class HostViewModel : PageViewModel
         });
         if (!done) return;
         await Load();
+        // Eigener Schritt, damit eine abgelehnte UAC-Aufforderung die fertige Installation nicht als Fehlschlag erscheinen lässt
+        if (WithGame && WithMarker && !await Shell.Run("Client-Marker anlegen", async (progress, token) => await ClientMarker.Apply(NewFolder, Shell.Settings, progress, token))) { await Load(); return; }
         Shell.Show("Server ist installiert, Fika ist dabei. Du kannst ihn jetzt starten.");
     }
 

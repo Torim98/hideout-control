@@ -45,6 +45,10 @@ public sealed record AppSettings
     public string? HostRoot { get; init; }
     public string? PlayerRoot { get; init; }
     public string? GamePath { get; init; }
+    /// <summary>Optionale Client-Präsenz-Marker: Der SPT-Launcher sieht ein lokales EFT, ohne dass eine Originalinstallation nötig ist.</summary>
+    public bool UseClientMarker { get; init; }
+    /// <summary>Marker-Ordner, Standard: %ProgramData%\HideoutControl\ClientMarker.</summary>
+    public string? ClientMarkerPath { get; init; }
     public string? BackupRoot { get; init; }
     public string? Invite { get; init; }
     /// <summary>Adresse, unter der Mitspieler den Server erreichen, etwa die ZeroTier-IP.</summary>

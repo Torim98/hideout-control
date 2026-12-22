@@ -12,6 +12,13 @@
         <TextBlock Grid.Column="1" FontWeight="SemiBold" Text="{Binding Title}" VerticalAlignment="Center"/><TextBlock Grid.Column="2" Classes="muted" TextWrapping="Wrap" Text="{Binding Detail}" VerticalAlignment="Center"/>
       </Grid></Border>
     </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+    <Border Classes="card" IsVisible="{Binding ShowMarker}"><StackPanel Spacing="8">
+      <TextBlock Classes="h2" Text="Client-Prüfung des SPT-Lauchers"/>
+      <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding MarkerText}"/>
+      <CheckBox IsChecked="{Binding UseMarker}" Content="Ohne lokale EFT-Installation spielen (Client-Marker anlegen)"/>
+      <TextBlock Classes="muted" TextWrapping="Wrap" Text="Der Marker legt nur leere Platzhalterdateien an (kein Spielinhalt) und zeigt die Registry darauf. Er ersetzt keine Lizenz: Du brauchst einen gekauften EFT-Account. Die Installation selbst wird wie bisher aus dem Original kopiert; danach ist das Original nicht mehr nötig."/>
+      <StackPanel Orientation="Horizontal" Spacing="10"><Button Command="{Binding InstallMarkerCommand}" Content="Marker anlegen"/><Button Command="{Binding RemoveMarkerCommand}" Content="Marker entfernen"/></StackPanel>
+    </StackPanel></Border>
     <StackPanel Spacing="6" IsVisible="{Binding NeedsFolder}"><TextBlock Classes="muted" Text="Installationsordner für SPT (rund 85 GB, dein Original-EFT bleibt unverändert)"/>
       <Grid ColumnDefinitions="*,8,Auto"><TextBox Text="{Binding Folder}"/><Button Grid.Column="2" Command="{Binding BrowseCommand}" Content="Auswählen"/></Grid></StackPanel>
     <TextBlock Foreground="{StaticResource Accent}" Text="{Binding ForeignText}" IsVisible="{Binding ForeignText, Converter={x:Static ObjectConverters.IsNotNull}}"/>

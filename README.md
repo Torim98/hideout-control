@@ -9,9 +9,13 @@ Ein Programm für den ganzen SPT-Abend mit Freunden: Server und Client einrichte
 2. „Mitspielen“ wählen und den Einladungscode vom Host einfügen.
 3. „Alles einrichten“ klicken, später nur noch „Spielen“. Fehlt der BSG-Launcher, wird er installiert. Ist dein EFT zu alt, startet das Update über Steam oder den BSG-Launcher von selbst (beim BSG-Launcher nur anmelden und „Update“ klicken), danach läuft die Einrichtung allein weiter. Mods gleichen sich vor jedem Start ab, eigene Tasten- und Grafikeinstellungen bleiben.
 
+### Ohne lokale EFT-Installation spielen (Windows, optional)
+Der SPT-Launcher prüft vor jedem Spielstart nur die Existenz eines lokalen EFT-Clients (Registry-Eintrag `EscapeFromTarkov` plus fünf Dateien, Inhalt wird nie gelesen). Unter „Spielen“ kann deshalb ein **Client-Marker** aktiviert werden: Hideout Control legt leere Platzhalterdateien in `%ProgramData%\HideoutControl\ClientMarker` an (kein Spielinhalt, mit Manifest zur Nachprüfung) und zeigt die Registry darauf. Die Installation wird wie gehabt aus dem Original kopiert – danach ist das Original nicht mehr nötig, der Schritt läuft in beiden Modi (Host-Installation und Mitspielen) und lässt sich jederzeit wieder entfernen. Voraussetzungen: ein gekaufter EFT-Account (der Marker ersetzt keine Lizenz) und Adminrechte für die Registry. Ein echter, registrierter Client wird nie umgeschrieben, und der Marker-Ordner darf nie mit dem SPT-Ordner überlappen, weil der Launcher sonst SPT-Dateien dort löschen würde. Unter „System“ zeigt ein eigener Check den aktuellen Zustand.
+
 ## Hosten
 1. „Server hosten“ wählen und installieren. SPT, Fika, fehlende Laufzeiten und die Firewall-Freigabe kommen automatisch.
 2. Unter „Server“ die Runde einstellen, starten und den Einladungscode verschicken.
+3. Wer selbst mitspielt, kann beim Installieren den Client-Marker aktivieren (siehe oben) – danach genügt für den Launcher-Start der Platzhalter, kein lokales EFT mehr.
 
 | Seite | Wofür |
 |---|---|

@@ -24,6 +24,7 @@ public sealed partial class PlayerViewModel : PageViewModel
     {
         Steps = shell.IsHost ? [_game, _spt, _mods] : [_invite, _system, _game, _spt, _mods];
         Folder = shell.Settings.PlayerRoot ?? SptInstaller.SuggestTarget();
+        UseMarker = shell.Settings.UseClientMarker;
     }
 
     public IReadOnlyList<PlayerStep> Steps { get; }
@@ -37,14 +38,32 @@ public sealed partial class PlayerViewModel : PageViewModel
     [ObservableProperty] public partial string Headline { get; set; } = "";
     [ObservableProperty] public partial string RoundText { get; set; } = "";
     [ObservableProperty] public partial string? ForeignText { get; set; }
+    /// <summary>Nur unter Windows: Die Client-Prüfung läuft über die Registry.</summary>
+    public bool ShowMarker => OperatingSystem.IsWindows();
+    [ObservableProperty] public partial bool UseMarker { get; set; }
+    [ObservableProperty] public partial string MarkerText { get; set; } = "";
 
     public override async Task Load()
     {
         HasInvite = Shell.IsHost || Shell.Settings.Invite is not null;
-        var install = Shell.PlayerInstall;
+        var install = Shell.PlayerInstall ?? Shell.HostInstall;
         var game = GameLocator.Find(Shell.Settings.GamePath);
+        var marker = ShowMarker && install is not null ? ClientMarker.Inspect(install.Root) : null;
+        MarkerText = marker switch
+        {
+            { Kind: ClientMarkerKind.Marker } => $"Marker aktiv: {marker.InstallLocation}. Das Original-EFT ist nicht nötig.",
+            { Kind: ClientMarkerKind.Official } => $"Offizieller Client registriert: {marker.InstallLocation}.",
+            { Kind: ClientMarkerKind.Danger } => $"Gefährlich: Eintrag zeigt in den SPT-Ordner ({marker.InstallLocation}). Bitte Marker entfernen.",
+            { Kind: ClientMarkerKind.Incomplete } => $"Unvollständig, fehlt: {string.Join(", ", marker.MissingFiles)}.",
+            _ => "Kein Marker. Wird er aktiviert, genügt ein Platzhalter für die Launcher-Prüfung – das Original-EFT muss dann nicht installiert sein.",
+        };
         Set(_invite, HasInvite, HasInvite && !Shell.IsHost ? $"{Invite.Decode(Shell.Settings.Invite).Name} · {new Uri(Invite.Decode(Shell.Settings.Invite).Url).Host}" : "Code vom Host einfügen");
-        Set(_game, game is not null, game is null ? "Nicht gefunden. Beim Einrichten öffnet sich der BSG-Launcher oder Steam. Liegt es woanders, unter „System“ den Ordner wählen." : $"{game.Version} · {game.Source}");
+        // Ein aktiver Marker genügt für den Launcher-Start, auch ohne lokales EFT
+        Set(_game, game is not null || marker is { Kind: ClientMarkerKind.Marker or ClientMarkerKind.Official },
+            game is not null ? $"{game.Version} · {game.Source}"
+            : marker is { Kind: ClientMarkerKind.Marker } ? "Kein lokales EFT – Client-Marker aktiv"
+            : marker is { Kind: ClientMarkerKind.Official } ? "Kein lokales EFT gefunden – registrierter Client vorhanden"
+            : "Nicht gefunden. Beim Einrichten öffnet sich der BSG-Launcher oder Steam. Liegt es woanders, unter „System“ den Ordner wählen.");
         Set(_spt, install is { HasGame: true, HasServer: true }, install?.Version() is { } version ? $"SPT {version.Spt} · {install.Root}" : "Wird automatisch installiert");
         var missing = (await SystemSetup.Check(false, Shell.Settings.Port, Shell.Settings)).Where(check => check is { Ok: false, Required: true } && check.Id != "eft").ToList();
         Set(_system, missing.Count == 0, missing.Count == 0 ? "Alles vorhanden" : "Fehlt: " + string.Join(", ", missing.Select(check => check.Title)));
@@ -103,6 +122,22 @@ public sealed partial class PlayerViewModel : PageViewModel
         Headline = !HasInvite ? "Einladungscode einfügen" : !_spt.Done ? "Bereit zum Einrichten" : !_game.Done ? "Dein EFT wurde nicht gefunden" : !online ? "Der Server ist gerade nicht erreichbar" : ready ? "Alles bereit" : "Es gibt Neues vom Server";
     }
 
+    partial void OnUseMarkerChanged(bool value) => Shell.Update(settings => settings with { UseClientMarker = value });
+
+    [RelayCommand] private async Task InstallMarker()
+    {
+        await Shell.Run("Client-Marker anlegen", async (progress, token) => await ClientMarker.Apply(
+            (Shell.PlayerInstall ?? Shell.HostInstall ?? throw new HideoutException("Bitte zuerst eine SPT-Installation einrichten")).Root, Shell.Settings, progress, token));
+        await Shell.Guard(Load);
+    }
+
+    [RelayCommand] private async Task RemoveMarker()
+    {
+        await Shell.Run("Client-Marker entfernen", async (progress, token) => await ClientMarker.Remove(
+            (Shell.PlayerInstall ?? Shell.HostInstall ?? throw new HideoutException("Bitte zuerst eine SPT-Installation einrichten")).Root, Shell.Settings, progress, token));
+        await Shell.Guard(Load);
+    }
+
     [RelayCommand] private Task AcceptInvite() => Shell.Guard(async () =>
     {
         var invite = Invite.Decode(Code);
@@ -128,6 +163,8 @@ public sealed partial class PlayerViewModel : PageViewModel
             using var client = Connect();
             var sync = new SyncClient(install, client);
             await sync.Apply(await sync.Plan(token), progress, token);
+            // Vor dem Launcher-Start: Die Client-Prüfung darf nicht an einem fehlenden Original scheitern
+            if (Shell.Settings.UseClientMarker) await ClientMarker.Apply(install.Root, Shell.Settings, progress, token);
             var address = new Uri(client.Url).Authority;
             LauncherConfig.SetServer(install, Shell.IsHost ? "Mein Server" : Invite.Decode(Shell.Settings.Invite).Name, address, OperatingSystem.IsLinux());
             Process.Start(new ProcessStartInfo(install.LauncherExe) { WorkingDirectory = install.Runtime, UseShellExecute = false });
@@ -149,6 +186,7 @@ public sealed partial class PlayerViewModel : PageViewModel
         var game = await GameUpdater.Ensure(Shell.Settings.GamePath, release.Build, progress, token);
         await SptInstaller.Install(new InstallRequest(Folder, release, game), progress, token);
         Shell.Update(settings => settings with { PlayerRoot = Folder, TargetSpt = release.FullVersion });
+        if (Shell.Settings.UseClientMarker) await ClientMarker.Apply(Folder, Shell.Settings, progress, token);
     }
 }
 

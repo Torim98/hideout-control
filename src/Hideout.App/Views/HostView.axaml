@@ -7,6 +7,8 @@
           <TextBlock Classes="h2" Text="Installationsordner"/>
           <Grid ColumnDefinitions="*,8,Auto"><TextBox Text="{Binding NewFolder}"/><Button Grid.Column="2" Command="{Binding BrowseNewCommand}" Content="Auswählen"/></Grid>
           <CheckBox IsChecked="{Binding WithGame}" Content="Ich spiele hier auch mit (braucht dein EFT und rund 85 GB)"/>
+          <CheckBox IsChecked="{Binding WithMarker}" IsVisible="{Binding WithGame}" Content="Ohne lokale EFT-Installation spielen (Client-Marker anlegen)"/>
+          <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding WithGame}" Text="Optional: Die Installation kopiert das Original wie gehabt, danach genügen Platzhalterdateien für die Launcher-Prüfung – das Original muss dann nicht mehr installiert sein. Voraussetzung bleibt ein gekaufter EFT-Account."/>
           <StackPanel Orientation="Horizontal" Spacing="10"><Button Classes="primary" Command="{Binding InstallCommand}" Content="Installieren"/><Button Command="{Binding UseExistingCommand}" Content="Vorhandenes SPT 5 übernehmen"/></StackPanel>
         </StackPanel></Border>
       </StackPanel>
