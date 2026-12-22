@@ -25,7 +25,7 @@ Der SPT-Launcher prüft vor jedem Spielstart nur die Existenz eines lokalen EFT-
 | Mod-Einstellungen | Werte von Server- und Client-Mods ändern, aus alten Dateien übernehmen, als Vorgabe verteilen |
 | Spieleinstellungen | Maus, FOV, Leistung, Grafik und Ton von Tarkov, samt Übernahme alter Einstellungen und Tasten |
 | Profile | Spielerprofile ansehen, zurücksetzen (Wipe) und löschen, immer mit Backup |
-| Netzwerk | ZeroTier installieren, beitreten, Geräte freigeben, Verbindung testen |
+| Netzwerk | ZeroTier installieren, starten, beenden, beitreten, Geräte freigeben, Verbindung testen |
 | Rangliste | Punkte, Kampf- und Teamstatistiken, beste Duos, letzte Raids |
 | Regeln | Punktetabelle, Stash-Größe, Bot-Gruppen, Fika-Optionen |
 | Updates | Prüft einen Versionswechsel vorab und führt ihn mit Backup durch |

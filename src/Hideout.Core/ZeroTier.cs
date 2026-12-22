@@ -29,6 +29,30 @@ public static class ZeroTier
     public static string ManageUrl(string id) => $"https://my.zerotier.com/network/{id}";
     public static bool Installed => Program() is not null;
 
+    /// <summary>Läuft der Dienst? Das Symbol im Infobereich ist ein eigenes Programm und zählt nicht.</summary>
+    public static bool Running
+    {
+        get
+        {
+            var all = System.Diagnostics.Process.GetProcesses();
+            var running = all.Any(process => process.ProcessName.StartsWith("zerotier-one", StringComparison.OrdinalIgnoreCase));
+            foreach (var process in all) process.Dispose();
+            return running;
+        }
+    }
+
+    /// <summary>Startet oder beendet den Dienst. Der Autostart bleibt, nach einem Neustart des PCs läuft ZeroTier also wieder.</summary>
+    public static async Task Switch(bool on, IProgress<StepProgress> progress, CancellationToken token = default)
+    {
+        if (!Installed) throw new HideoutException("ZeroTier ist nicht installiert");
+        if (Running == on) return;
+        progress.Report(new StepProgress(on ? "ZeroTier starten" : "ZeroTier beenden"));
+        await Elevated.Run([OperatingSystem.IsWindows() ? ["net.exe", on ? "start" : "stop", "ZeroTierOneService"] : ["systemctl", on ? "start" : "stop", "zerotier-one"]]);
+        // Die Netzwerkkarte erscheint und verschwindet erst kurz nach dem Dienst. Ohne Freigabe bleibt die Adresse aus, deshalb die Obergrenze.
+        for (var wait = 0; wait < 15 && (Running != on || Networks().Any(network => network.Address is not null) != on); wait++) await Task.Delay(1000, token);
+        if (Running != on) throw new HideoutException(on ? "ZeroTier ist nicht gestartet" : "ZeroTier läuft noch");
+    }
+
     private static string? Program() => !OperatingSystem.IsWindows() ? SystemSetup.Which("zerotier-cli")
         : Directory.Exists(DataFolder) ? Directory.GetFiles(DataFolder, "zerotier-one_*.exe").FirstOrDefault() : null;
 
@@ -59,6 +83,7 @@ public static class ZeroTier
     {
         if (!IsNetworkId(id)) throw new HideoutException("Eine ZeroTier-Netzwerk-ID hat 16 Zeichen, nur 0–9 und a–f");
         if (!Installed) await Install(progress, token);
+        if (!Running) await Switch(true, progress, token);
         if (Find(id, host) is null)
         {
             progress.Report(new StepProgress("ZeroTier-Netzwerk beitreten"));

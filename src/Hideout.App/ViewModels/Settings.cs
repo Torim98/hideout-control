@@ -311,6 +311,8 @@ public sealed partial class NetworkViewModel(ShellViewModel shell) : PageViewMod
     [ObservableProperty] public partial string NetworkId { get; set; } = "";
     [ObservableProperty] public partial string? DeviceId { get; set; }
     [ObservableProperty] public partial string? Test { get; set; }
+    [ObservableProperty] public partial bool CanStart { get; set; }
+    [ObservableProperty] public partial bool CanStop { get; set; }
 
     public string Intro => Shell.IsHost ? "Alle spielen über ein gemeinsames ZeroTier-Netzwerk. Deine Netzwerk-ID steckt im Einladungscode, Mitspieler treten damit automatisch bei."
         : "Dein Einladungscode enthält das Netzwerk, der Beitritt passiert unter „Spielen“ von selbst.";
@@ -320,7 +322,9 @@ public sealed partial class NetworkViewModel(ShellViewModel shell) : PageViewMod
         Networks.Clear();
         foreach (var network in ZeroTier.Networks()) Networks.Add(new NetworkRow(network));
         DeviceId = ZeroTier.DeviceId();
-        Status = !ZeroTier.Installed ? "ZeroTier ist nicht installiert. Beim Beitreten passiert das automatisch." : Networks.Count == 0 ? "ZeroTier ist installiert, aber in keinem Netzwerk." : Networks.Any(row => row.Network.Address is not null) ? "Verbunden" : "Wartet auf Freigabe";
+        var (installed, running) = (ZeroTier.Installed, ZeroTier.Running);
+        (CanStart, CanStop, Test) = (installed && !running, installed && running, null);
+        Status = !installed ? "ZeroTier ist nicht installiert. Beim Beitreten passiert das automatisch." : !running ? "ZeroTier ist beendet" : Networks.Count == 0 ? "ZeroTier ist installiert, aber in keinem Netzwerk." : Networks.Any(row => row.Network.Address is not null) ? "Verbunden" : "Wartet auf Freigabe";
         if (NetworkId.Length == 0 && !Shell.IsHost && Shell.Settings.Invite is { } code) NetworkId = Invite.Decode(code).Network ?? "";
         return Task.CompletedTask;
     }
@@ -329,6 +333,18 @@ public sealed partial class NetworkViewModel(ShellViewModel shell) : PageViewMod
     {
         var id = NetworkId.Trim().ToLowerInvariant();
         if (await Shell.Run("ZeroTier verbinden", (progress, token) => ZeroTier.Ensure(id, null, progress, token))) Shell.Show("Mit dem ZeroTier-Netzwerk verbunden");
+        await Shell.Guard(Load);
+    }
+    [RelayCommand] private Task Start() => Switch(true);
+    [RelayCommand] private async Task Stop()
+    {
+        if (Shell.Server is { IsRunning: true } && !await Shell.Desktop.Confirm("Server läuft noch", "Ohne ZeroTier verlieren deine Mitspieler sofort die Verbindung, laufende Raids gehen für sie verloren.", "Trotzdem beenden")) return;
+        await Switch(false);
+    }
+    private async Task Switch(bool on)
+    {
+        if (await Shell.Run(on ? "ZeroTier starten" : "ZeroTier beenden", (progress, token) => ZeroTier.Switch(on, progress, token)))
+            Shell.Show(on ? "ZeroTier läuft" : "ZeroTier ist beendet. Beim nächsten Start des PCs läuft es wieder.");
         await Shell.Guard(Load);
     }
     [RelayCommand] private void Manage(NetworkRow row) { if (row.Network.Id is { } id) Shell.Desktop.Open(ZeroTier.ManageUrl(id)); }
