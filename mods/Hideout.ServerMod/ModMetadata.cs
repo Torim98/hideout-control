@@ -11,7 +11,7 @@ public record ModMetadata : IModMetadata
     public string Author { get; init; } = "Torim98";
     public List<string>? Contributors { get; init; }
     public SemanticVersioning.Version Version { get; init; } = new(VersionText);
-    public SemanticVersioning.Range SptVersion { get; init; } = new("~5.0.0");
+    public SemanticVersioning.Range SptVersion { get; init; } = new($"~{Hideout.Shared.SptSupport.Line}.0");
     public List<string>? Incompatibilities { get; init; }
     public Dictionary<string, SemanticVersioning.Range>? ModDependencies { get; init; }
     public string? Url { get; init; } = "https://github.com/Torim98/hideout-control";

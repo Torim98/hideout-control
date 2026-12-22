@@ -44,11 +44,10 @@ internal static class Cli
             switch (command)
             {
                 case "install":
-                    var releases = await ReleaseService.Releases(stop.Token);
-                    var release = args.Length > 2 ? releases.Find(entry => entry.FullVersion == args[2]) ?? throw new HideoutException($"SPT {args[2]} wird nicht angeboten") : releases[0];
+                    var release = SptVersions.Pick(await SptVersions.Choices(stop.Token), args.ElementAtOrDefault(2)).Release;
                     await SptInstaller.Install(new InstallRequest(install.Root, release, null), new ConsoleProgress(), stop.Token);
                     Companion(mods);
-                    foreach (var id in new[] { 2357, 2326 }) await mods.InstallFromForge(id, release.FullVersion, new ConsoleProgress(), stop.Token);
+                    foreach (var id in SptVersions.FikaMods) await mods.InstallFromForge(id, release.FullVersion, new ConsoleProgress(), stop.Token);
                     FikaConfigFile.Save(install.FikaConfig, new FikaOptions());
                     Console.WriteLine($"\nSPT {release.FullVersion} mit Fika liegt in {install.Root}");
                     break;

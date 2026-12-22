@@ -88,7 +88,9 @@ public static class UpdatePlanner
         var mods = new ModManager(install).List();
         var forge = mods.Where(mod => mod.ForgeId is not null).ToList();
         var compatible = forge.Count == 0 ? [] : (await Forge.ByIds(forge.Select(mod => mod.ForgeId!.Value), release.FullVersion, token)).Select(mod => mod.Id).ToHashSet();
-        return Build(current, release, game, install.HasGame, mods, compatible, install.HasGame && game is not null ? await ReleaseService.Patches(token) : []);
+        var plan = Build(current, release, game, install.HasGame, mods, compatible, install.HasGame && game is not null ? await ReleaseService.Patches(token) : []);
+        return SptVersions.Supported(release.FullVersion) ? plan
+            : plan with { Steps = [new PlanStep(PlanState.Blocked, "Hideout Control", $"Diese Version unterstützt SPT {Hideout.Shared.SptSupport.Line}. Für SPT {release.FullVersion} bitte eine passende Version von Hideout Control verwenden."), .. plan.Steps] };
     }
 
     internal static UpdatePlan Build((string Spt, string Eft) current, SptRelease release, GameInstall? game, bool withGame, List<InstalledMod> mods, HashSet<int> compatible, List<SptPatch> patches)

@@ -13,7 +13,7 @@ Ein Programm für den ganzen SPT-Abend mit Freunden: Server und Client einrichte
 Der SPT-Launcher prüft vor jedem Spielstart nur die Existenz eines lokalen EFT-Clients (Registry-Eintrag `EscapeFromTarkov` plus fünf Dateien, Inhalt wird nie gelesen). Unter „Spielen“ kann deshalb ein **Client-Marker** aktiviert werden: Hideout Control legt leere Platzhalterdateien in `%ProgramData%\HideoutControl\ClientMarker` an (kein Spielinhalt, mit Manifest zur Nachprüfung) und zeigt die Registry darauf. Die Installation wird wie gehabt aus dem Original kopiert – danach ist das Original nicht mehr nötig, der Schritt läuft in beiden Modi (Host-Installation und Mitspielen) und lässt sich jederzeit wieder entfernen. Voraussetzungen: ein gekaufter EFT-Account (der Marker ersetzt keine Lizenz) und Adminrechte für die Registry. Ein echter, registrierter Client wird nie umgeschrieben, und der Marker-Ordner darf nie mit dem SPT-Ordner überlappen, weil der Launcher sonst SPT-Dateien dort löschen würde. Unter „System“ zeigt ein eigener Check den aktuellen Zustand.
 
 ## Hosten
-1. „Server hosten“ wählen und installieren. SPT, Fika, fehlende Laufzeiten und die Firewall-Freigabe kommen automatisch.
+1. „Server hosten“ wählen, SPT-Version prüfen (vorgewählt ist die neueste, die mit Fika läuft) und installieren. SPT, Fika, fehlende Laufzeiten und die Firewall-Freigabe kommen automatisch.
 2. Unter „Server“ die Runde einstellen, starten und den Einladungscode verschicken.
 3. Wer selbst mitspielt, kann beim Installieren den Client-Marker aktivieren (siehe oben) – danach genügt für den Launcher-Start der Platzhalter, kein lokales EFT mehr.
 

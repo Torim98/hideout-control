@@ -350,6 +350,33 @@ public class ConfigTests
     }
 }
 
+public class VersionTests
+{
+    private static SptRelease R(string version) => new(version[..3], "1", null, null, true, [new("Main", $"https://x/SPT-{version}-1-abc.7z", null, "h", null)]);
+
+    [Fact]
+    public void Empfiehlt_die_neueste_spielbare_Version()
+    {
+        var list = SptVersions.Build([R("4.1.7"), R("5.0.1"), R("5.1.0"), R("5.0.0")], new Dictionary<string, bool?> { ["5.0.1"] = true, ["5.0.0"] = true });
+        Assert.Equal(["5.1.0", "5.0.1", "5.0.0"], list.Select(choice => choice.Version));
+        Assert.Equal("5.0.1", SptVersions.Pick(list, null).Version);
+        Assert.Equal("5.0.0", SptVersions.Pick(list, "5.0.0").Version);
+        Assert.Equal("5.0.1", SptVersions.Pick(list, "5.0.7").Version);
+        Assert.Contains("neuere Version von Hideout Control", Assert.Throws<HideoutException>(() => SptVersions.Pick(list, "5.1.0")).Message);
+        Assert.Throws<HideoutException>(() => SptVersions.Pick(list, "4.1.7"));
+    }
+
+    [Fact]
+    public void Ohne_Fika_keine_Empfehlung_unbekannt_blockiert_nicht()
+    {
+        var missing = SptVersions.Build([R("5.0.1"), R("5.0.0")], new Dictionary<string, bool?> { ["5.0.1"] = false, ["5.0.0"] = true });
+        Assert.Equal("5.0.0", SptVersions.Pick(missing, null).Version);
+        Assert.Contains("Fika", Assert.Throws<HideoutException>(() => SptVersions.Pick(missing, "5.0.1")).Message);
+        Assert.Equal("5.0.1", SptVersions.Pick(SptVersions.Build([R("5.0.1")], new Dictionary<string, bool?>()), null).Version);
+        Assert.Throws<HideoutException>(() => SptVersions.Pick([], null));
+    }
+}
+
 public class PlannerTests
 {
     private static SptRelease Release(string version, string build) => new(version[..3], build, null, null, true, [new("Main", $"https://x/SPT-{version}-{build}-abc.7z", null, "h", null)]);

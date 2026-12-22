@@ -71,7 +71,16 @@ public sealed partial class PlayerViewModel : PageViewModel
         var missing = (await SystemSetup.Check(false, Shell.Settings.Port, Shell.Settings)).Where(check => check is { Ok: false, Required: true } && check.Id != "eft").ToList();
         Set(_system, missing.Count == 0, missing.Count == 0 ? "Alles vorhanden" : "Fehlt: " + string.Join(", ", missing.Select(check => check.Title)));
         NeedsFolder = !_spt.Done;
-        if (game is not null && !_spt.Done && await PatchProblem(game) is { } problem) Set(_game, false, problem);
+        if (!_spt.Done && HasInvite)
+        {
+            try
+            {
+                var (release, reason) = await Wanted();
+                Set(_spt, false, $"SPT {release.FullVersion} wird installiert ({reason})");
+                if (game is not null && await PatchProblem(game, release) is { } problem) Set(_game, false, problem);
+            }
+            catch (HideoutException ex) { Set(_spt, false, ex.Message); }
+        }
 
         _plan = null;
         (RoundText, ForeignText) = ("", null);
@@ -81,12 +90,11 @@ public sealed partial class PlayerViewModel : PageViewModel
     }
 
     /// <summary>Sagt vor dem langen Download, ob sich dieses EFT überhaupt auf den nötigen Stand bringen lässt.</summary>
-    private async Task<string?> PatchProblem(GameInstall game)
+    private static async Task<string?> PatchProblem(GameInstall game, SptRelease release)
     {
         try
         {
-            var release = (await ReleaseService.Releases()).Find(entry => entry.FullVersion == Shell.Settings.TargetSpt);
-            if (release is not null) ReleaseService.Route(await ReleaseService.Patches(), game.Build, release.Build);
+            ReleaseService.Route(await ReleaseService.Patches(), game.Build, release.Build);
             return null;
         }
         catch (OutdatedGameException) { return $"Build {game.Build} ist zu alt und wird beim Einrichten über {(GameUpdater.IsSteam(game.Path) ? "Steam" : "den BSG-Launcher")} aktualisiert"; }
@@ -176,20 +184,28 @@ public sealed partial class PlayerViewModel : PageViewModel
         await Shell.Guard(Load);
     }
 
+    /// <summary>Der Server gibt die Version vor. Ist er aus, gilt die Host-Installation, dann die Auswahl des Hosts, sonst die empfohlene.</summary>
+    private async Task<(SptRelease Release, string Reason)> Wanted(CancellationToken token = default)
+    {
+        string? version = null;
+        var reason = "";
+        try { using var client = Connect(); (version, reason) = ((await client.Status(token)).SptVersion, "wie der Server"); } catch (HideoutException) { }
+        if (version is null && Shell.HostInstall?.Version() is { } host) (version, reason) = (host.Spt, "wie dein Server");
+        if (version is null && Shell.IsHost && Shell.Settings.ChosenSpt is { } chosen) (version, reason) = (chosen, "unter „Server“ gewählt");
+        if (version is null) reason = Shell.IsHost ? "empfohlen, änderbar unter „Server“" : "Server offline, daher die empfohlene Version";
+        return (SptVersions.Pick(await SptVersions.Choices(token), version).Release, reason);
+    }
+
     private async Task Setup(IProgress<StepProgress> progress, CancellationToken token)
     {
         Shell.RememberTarget(Folder);
         await SystemSetup.FixMissing(false, true, Shell.Settings.Port, Shell.Settings, progress, token);
-        // Der Server gibt die Version vor. Ist er offline, gilt die geplante Version.
-        var wanted = Shell.Settings.TargetSpt;
-        try { using var client = Connect(); wanted = (await client.Status(token)).SptVersion; } catch (HideoutException) { }
-        var releases = await ReleaseService.Releases(token);
-        var release = releases.Find(entry => entry.FullVersion == wanted) ?? releases.Find(entry => SptInstaller.SameLine(entry.FullVersion, wanted)) ?? throw new HideoutException($"SPT {wanted} wird nicht mehr zum Download angeboten");
+        var (release, _) = await Wanted(token);
         // Platz und Ordner vorher prüfen, das EFT-Update kann Stunden dauern
         SptInstaller.CheckTarget(new InstallRequest(Folder, release, GameLocator.Find(Shell.Settings.GamePath)), withGame: true);
         var game = await GameUpdater.Ensure(Shell.Settings.GamePath, release.Build, progress, token);
         await SptInstaller.Install(new InstallRequest(Folder, release, game), progress, token);
-        Shell.Update(settings => settings with { PlayerRoot = Folder, TargetFolder = null, TargetSpt = release.FullVersion });
+        Shell.Update(settings => settings with { PlayerRoot = Folder, TargetFolder = null, ChosenSpt = null, TargetSpt = release.FullVersion });
         if (Shell.Settings.UseClientMarker) await ClientMarker.Apply(Folder, Shell.Settings, progress, token);
     }
 }

@@ -44,6 +44,7 @@ await session.Dispatch<int>(async () =>
             for (var wait = 0; wait < 60 && page is ModsViewModel { SearchState: not null } or ReadinessViewModel { Rows.Count: 0 } or UpdateViewModel { Versions.Count: 0 } && role == "host"; wait++) await Task.Delay(250);
             await Task.Delay(400);
             if (page is UpdateViewModel update && role == "host") { update.Selected = update.Versions.FirstOrDefault(v => v != "5.0.0"); await update.PlanCommand.ExecuteAsync(null); }
+            if (role == "leer" && page is HostViewModel setup) { for (var wait = 0; wait < 60 && setup.SelectedVersion is null; wait++) await Task.Delay(250); if (setup.SelectedVersion is not { Playable: true }) throw new InvalidOperationException("Keine spielbare SPT-Version vorgewählt"); }
             Shot(window, $"{role}-{page.Title}");
             if (shell.Message is not null) { Console.WriteLine($"  Meldung auf {role}-{page.Title}: {shell.Message}"); shell.Message = null; }
         }

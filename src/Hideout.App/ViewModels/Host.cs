@@ -38,6 +38,15 @@ public sealed partial class HostViewModel : PageViewModel
     [ObservableProperty] public partial string NewFolder { get; set; } = SptInstaller.SuggestTarget();
     partial void OnNewFolderChanged(string value) => Shell.RememberTarget(value);
     [ObservableProperty] public partial bool WithGame { get; set; } = true;
+    public ObservableCollection<SptChoice> Versions { get; } = [];
+    [ObservableProperty] public partial SptChoice? SelectedVersion { get; set; }
+    [ObservableProperty] public partial string VersionHint { get; set; } = "Verfügbare Versionen werden geladen …";
+    partial void OnSelectedVersionChanged(SptChoice? value)
+    {
+        if (value is null) return;
+        VersionHint = value.Problem ?? $"Für EFT-Build {value.Release.ClientVersion}, Fika ist {(value.Fika is null ? "gerade nicht prüfbar" : "verfügbar")}";
+        if (!_loading) Shell.Update(settings => settings with { ChosenSpt = value.Version });
+    }
     /// <summary>Optional: Nach der Installation genügt ein Platzhalter-Marker, das Original-EFT ist dann nicht mehr nötig.</summary>
     [ObservableProperty] public partial bool WithMarker { get; set; }
     [ObservableProperty] public partial string State { get; set; } = "Aus";
@@ -61,13 +70,26 @@ public sealed partial class HostViewModel : PageViewModel
         if (Shell.Settings.TargetFolder is { } target) NewFolder = target;
         var install = Shell.HostInstall;
         Installed = install is { HasServer: true };
-        if (install is null || !Installed) return;
+        if (install is null || !Installed) { await LoadVersions(); return; }
         var version = install.Version();
         InstallText = version is { } v ? $"SPT {v.Spt} für EFT {v.Eft} · {install.Root}" : install.Root;
         Address = Shell.Settings.PublicAddress ?? DetectAddress();
         Attach();
         RefreshState();
         await LoadRound();
+    }
+
+    private async Task LoadVersions()
+    {
+        if (Shell.IsBusy) return;
+        var choices = await SptVersions.Choices();
+        _loading = true;
+        Versions.Clear();
+        foreach (var choice in choices) Versions.Add(choice);
+        // Eine gemerkte Version, die es nicht mehr gibt, fällt auf die empfohlene zurück
+        SelectedVersion = choices.Find(choice => choice.Version == Shell.Settings.ChosenSpt) ?? choices.Find(choice => choice.Recommended) ?? choices.FirstOrDefault();
+        _loading = false;
+        if (SelectedVersion is null) VersionHint = "Gerade wird keine passende SPT-Version angeboten";
     }
 
     private async Task LoadRound()
@@ -154,17 +176,18 @@ public sealed partial class HostViewModel : PageViewModel
     {
         var done = await Shell.Run("SPT installieren", async (progress, token) =>
         {
-            var release = (await ReleaseService.Releases(token)).FirstOrDefault(entry => entry.FullVersion == Shell.Settings.TargetSpt) ?? (await ReleaseService.Releases(token)).First();
+            var release = SptVersions.Pick(await SptVersions.Choices(token), SelectedVersion?.Version ?? Shell.Settings.ChosenSpt).Release;
+            Shell.Update(settings => settings with { ChosenSpt = release.FullVersion });
             Shell.RememberTarget(NewFolder);
             SptInstaller.CheckTarget(new InstallRequest(NewFolder, release, WithGame ? GameLocator.Find(Shell.Settings.GamePath) : null), WithGame);
             await SystemSetup.FixMissing(true, WithGame, Shell.Settings.Port, Shell.Settings, progress, token);
             var game = WithGame ? await GameUpdater.Ensure(Shell.Settings.GamePath, release.Build, progress, token) : null;
             await SptInstaller.Install(new InstallRequest(NewFolder, release, game), progress, token);
             var install = new SptInstall(NewFolder);
-            Shell.Update(settings => settings with { HostRoot = NewFolder, TargetFolder = null, PlayerRoot = WithGame ? NewFolder : settings.PlayerRoot, TargetSpt = release.FullVersion, UseClientMarker = WithGame && WithMarker });
+            Shell.Update(settings => settings with { HostRoot = NewFolder, TargetFolder = null, ChosenSpt = null, PlayerRoot = WithGame ? NewFolder : settings.PlayerRoot, TargetSpt = release.FullVersion, UseClientMarker = WithGame && WithMarker });
             var mods = new ModManager(install);
             Shell.InstallCompanion(mods);
-            foreach (var fika in new[] { 2357, 2326 }) await mods.InstallFromForge(fika, release.FullVersion, progress, token);
+            foreach (var fika in SptVersions.FikaMods) await mods.InstallFromForge(fika, release.FullVersion, progress, token);
             FikaConfigFile.Save(install.FikaConfig, new FikaOptions { Port = Shell.Settings.Port });
         });
         if (!done) return;

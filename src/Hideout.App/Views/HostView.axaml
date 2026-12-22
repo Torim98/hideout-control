@@ -4,6 +4,9 @@
       <StackPanel IsVisible="{Binding !Installed}" Spacing="16" MaxWidth="640" HorizontalAlignment="Left">
         <StackPanel><TextBlock Classes="h1" Text="Server einrichten"/><TextBlock Classes="muted" Text="Lädt SPT und Fika, passt eine Kopie deines EFT an und stellt alles ein."/></StackPanel>
         <Border Classes="card"><StackPanel Spacing="12">
+          <TextBlock Classes="h2" Text="SPT-Version"/>
+          <ComboBox ItemsSource="{Binding Versions}" SelectedItem="{Binding SelectedVersion}" IsEnabled="{Binding !Shell.IsBusy}" MinWidth="260"/>
+          <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding VersionHint}"/>
           <TextBlock Classes="h2" Text="Installationsordner"/>
           <Grid ColumnDefinitions="*,8,Auto"><TextBox Text="{Binding NewFolder}"/><Button Grid.Column="2" Command="{Binding BrowseNewCommand}" Content="Auswählen"/></Grid>
           <CheckBox IsChecked="{Binding WithGame}" Content="Ich spiele hier auch mit (braucht dein EFT und rund 85 GB)"/>
