@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Diagnostics;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -311,6 +310,7 @@ public sealed partial class NetworkViewModel(ShellViewModel shell) : PageViewMod
     [ObservableProperty] public partial string NetworkId { get; set; } = "";
     [ObservableProperty] public partial string? DeviceId { get; set; }
     [ObservableProperty] public partial string? Test { get; set; }
+    [ObservableProperty] public partial bool ServerOff { get; set; }
     [ObservableProperty] public partial bool CanInstall { get; set; }
     [ObservableProperty] public partial bool CanStart { get; set; }
     [ObservableProperty] public partial bool CanStop { get; set; }
@@ -325,6 +325,7 @@ public sealed partial class NetworkViewModel(ShellViewModel shell) : PageViewMod
         DeviceId = ZeroTier.DeviceId();
         var (installed, running) = (ZeroTier.Installed, ZeroTier.Running);
         (CanInstall, CanStart, CanStop, Test) = (!installed, installed && !running, installed && running, null);
+        ServerOff = false;
         Status = !installed ? "ZeroTier ist nicht installiert" : !running ? "ZeroTier ist beendet" : Networks.Count == 0 ? "ZeroTier ist installiert, aber in keinem Netzwerk." : Networks.Any(row => row.Network.Address is not null) ? "Verbunden" : "Wartet auf Freigabe";
         if (NetworkId.Length == 0 && !Shell.IsHost && Shell.Settings.Invite is { } code) NetworkId = Invite.Decode(code).Network ?? "";
         return Task.CompletedTask;
@@ -354,33 +355,21 @@ public sealed partial class NetworkViewModel(ShellViewModel shell) : PageViewMod
             Shell.Show(on ? "ZeroTier läuft" : "ZeroTier ist beendet. Beim nächsten Start des PCs läuft es wieder.");
         await Shell.Guard(Load);
     }
+    [RelayCommand] private void OpenServer() => Shell.Open<HostViewModel>();
     [RelayCommand] private void Manage(NetworkRow row) { if (row.Network.Id is { } id) Shell.Desktop.Open(ZeroTier.ManageUrl(id)); }
     [RelayCommand] private async Task CopyDevice() { if (DeviceId is { } id) { await Shell.Desktop.Copy(id); Shell.Show("Geräte-ID kopiert"); } }
     [RelayCommand] private Task Refresh() => Shell.Guard(Load);
 
     [RelayCommand] private Task TestServer() => Shell.Guard(async () =>
     {
-        Test = "Wird geprüft …";
+        (Test, ServerOff) = ("Wird geprüft …", false);
         try
         {
-            HideoutClient client;
-            if (!Shell.IsHost) client = HideoutClient.From(Invite.Decode(Shell.Settings.Invite));
-            else
-            {
-                // Als Host über die Netzwerkadresse statt 127.0.0.1, sonst bliebe ein falsch gebundener Server unbemerkt
-                var address = Networks.Select(row => row.Network.Address).FirstOrDefault(found => found is not null) ?? throw new HideoutException("Keine ZeroTier-Adresse vorhanden");
-                var invite = Shell.HostInstall is { } install ? HideoutClient.CreateInvite(install, "Test", address, Shell.Settings.Port) : null;
-                client = HideoutClient.From(invite ?? throw new HideoutException("Bitte den Server einmal starten"));
-            }
-            using (client)
-            {
-                var clock = Stopwatch.StartNew();
-                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-                var status = await client.Status(timeout.Token);
-                Test = $"Server erreichbar über {new Uri(client.Url).Host} in {clock.ElapsedMilliseconds} ms · SPT {status.SptVersion} · {status.PlayersOnline} online" + (Shell.IsHost ? ". Ob Firewalls Mitspieler durchlassen, zeigt erst der Test bei ihnen." : "");
-            }
+            var address = ZeroTier.Networks().Select(network => network.Address).FirstOrDefault(found => found is not null);
+            var result = !Shell.IsHost ? await ConnectionTest.Player(Invite.Decode(Shell.Settings.Invite))
+                : await ConnectionTest.Host(Shell.HostInstall ?? throw new HideoutException("Bitte zuerst den Server installieren"), Shell.Settings.Port, address);
+            (Test, ServerOff) = (result.Text, result.ServerOff);
         }
-        catch (OperationCanceledException) { Test = "Keine Antwort innerhalb von 10 Sekunden"; }
         catch (HideoutException ex) { Test = ex.Message; }
     });
 }

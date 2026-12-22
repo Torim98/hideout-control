@@ -117,6 +117,21 @@ public class SettingsTests
     }
 
     [Fact]
+    public async Task Verbindungstest_nennt_die_Stufe()
+    {
+        var invite = new Invite("S", "https://127.0.0.1:6997", "k", new string('A', 64));
+        Assert.Contains("läuft gerade kein Server", (await ConnectionTest.Player(invite)).Text);
+        using var temp = new TempFolder();
+        Assert.True((await ConnectionTest.Host(new SptInstall(temp.Path), 6997, "127.0.0.1")).ServerOff);
+
+        // Nimmt an und schweigt, wie ein Server mitten im Start
+        var silent = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 6997);
+        silent.Start();
+        try { Assert.Contains("antwortet aber nicht", (await ConnectionTest.Player(invite)).Text); }
+        finally { silent.Stop(); }
+    }
+
+    [Fact]
     public void Einladung_traegt_das_Netzwerk_und_alte_Codes_gelten_weiter()
     {
         var invite = new Invite("S", "https://10.147.18.2:6969", "k", new string('A', 64), "0123456789abcdef");

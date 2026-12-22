@@ -52,6 +52,7 @@ public class LiveTests(ITestOutputHelper output)
         Assert.True(manager.List().Single(m => m.ForgeId == 2326).HasClient);
         FikaConfigFile.Save(host.FikaConfig, new FikaOptions { ServerIp = "127.0.0.1", Port = 6971 });
 
+        Assert.True((await ConnectionTest.Host(host, 6971, "10.0.0.1")).ServerOff);
         var control = new ServerController(host, 6971);
         await control.Start();
         try
@@ -63,6 +64,11 @@ public class LiveTests(ITestOutputHelper output)
             Assert.Equal(TeamMode.FreeForAll, (await admin.Configure(new RoundSettings { Mode = TeamMode.FreeForAll })).Settings.Mode);
 
             var invite = Invite.Decode(HideoutClient.CreateInvite(host, "Test", "127.0.0.1", 6971)!.Encode());
+            var reached = await ConnectionTest.Player(invite);
+            output.WriteLine(reached.Text);
+            Assert.True(reached.Ok);
+            Assert.Contains("Zertifikat", (await ConnectionTest.Player(invite with { Fingerprint = new string('0', 64) })).Text);
+            Assert.Contains("nur Verbindungen von diesem PC", (await ConnectionTest.Host(host, 6971, "10.0.0.1")).Text);
             using var friend = HideoutClient.From(invite);
             Assert.False((await friend.Status()).IsAdmin);
             await Assert.ThrowsAsync<HideoutException>(() => friend.DrawMap());
