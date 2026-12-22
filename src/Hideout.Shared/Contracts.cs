@@ -1,0 +1,141 @@
+namespace Hideout.Shared;
+
+/// <summary>Wie die Spieler eines Raids aufgeteilt werden.</summary>
+public enum TeamMode { OneTeam, Teams, FreeForAll }
+
+public enum VictimKind { Ignored, Scav, Elite, PmcBot, Boss, Human, Teammate }
+
+public enum RaidExit { Unknown, Survived, RunThrough, Killed, MissingInAction, Left, Transit }
+
+/// <summary>Punktetabelle. Jeder Raid speichert seine eigene Kopie, spätere Änderungen wirken also nie rückwirkend.</summary>
+public sealed record ScoringRules
+{
+    public int Scav { get; init; } = 1;
+    public int Elite { get; init; } = 2;
+    public int PmcBot { get; init; } = 3;
+    public int Human { get; init; } = 5;
+    public int Boss { get; init; } = 10;
+    public int Teammate { get; init; } = 0;
+    public int Extract { get; init; } = 5;
+    public int RunThrough { get; init; } = 1;
+    /// <summary>Scav-Kills als Spieler-Scav zählen nicht.</summary>
+    public bool ScavKillsCountAsScav { get; init; }
+}
+
+/// <summary>Einstellungen für den nächsten Raid.</summary>
+public sealed record RoundSettings
+{
+    public bool Ranked { get; init; } = true;
+    public TeamMode Mode { get; init; } = TeamMode.OneTeam;
+    public int TeamSize { get; init; } = 2;
+    public bool RandomMap { get; init; } = true;
+    /// <summary>Gewertet wird nur, wenn die ausgeloste Karte gespielt wurde.</summary>
+    public bool EnforceMap { get; init; } = true;
+    public List<string> MapPool { get; init; } = [.. Maps.DefaultPool];
+    public bool ScaleBotGroups { get; init; } = true;
+    public bool TeamOnlyNamePlates { get; init; } = true;
+    public ScoringRules Rules { get; init; } = new();
+    /// <summary>Zeilen des Stashs je Ausbaustufe (10 Felder breit).</summary>
+    public int[] StashRows { get; init; } = [10, 20, 30, 40];
+    public bool CustomStash { get; init; } = true;
+    /// <summary>Nur „Zero to hero“ anbieten: Andere Editionen starten mit mehr Items, als in einen kleinen Stash passen.</summary>
+    public bool ZeroToHeroOnly { get; init; } = true;
+}
+
+public sealed record TeamInfo(int Index, string Name, List<string> Members);
+
+public sealed record RoundState
+{
+    public RoundSettings Settings { get; init; } = new();
+    public string? NextMap { get; init; }
+    /// <summary>Bereits ausgeloste Teams für den nächsten Raid, sonst wird beim Raidstart gelost.</summary>
+    public List<TeamInfo>? NextTeams { get; init; }
+}
+
+public sealed record PlayerInfo(string Id, string Name, int Level, bool Online);
+
+public sealed record ServerStatus(string SptVersion, string ModVersion, int PlayersOnline, int ManifestFiles, RoundState Round, bool IsAdmin);
+
+public sealed record SyncFile(string Path, long Size, string Sha256);
+
+public sealed record SyncManifest(string Revision, List<SyncFile> Files);
+
+public sealed record RosterEntry(string Id, string Name, int Team);
+
+/// <summary>Antwort an die Client-Mod beim Laden in den Raid.</summary>
+public sealed record RaidPlan(string RaidId, TeamMode Mode, int Team, string TeamName, int Seed, bool TeamOnlyNamePlates,
+    bool Ranked, string? Map, List<RosterEntry> Roster);
+
+/// <summary>Teamverhalten, das nur der Client messen kann.</summary>
+public sealed record TeamTelemetry(string RaidId, double AverageTeamDistance, double SecondsTogether, double SecondsMeasured);
+
+public sealed record KillRecord
+{
+    public VictimKind Kind { get; init; }
+    public string Name { get; init; } = "";
+    public string Role { get; init; } = "";
+    public string? VictimId { get; init; }
+    public string Weapon { get; init; } = "";
+    public string BodyPart { get; init; } = "";
+    public double Distance { get; init; }
+    public string Time { get; init; } = "";
+}
+
+public sealed record PlayerRaid
+{
+    public string PlayerId { get; init; } = "";
+    public string Name { get; init; } = "";
+    public int Team { get; init; }
+    public bool AsScav { get; init; }
+    public RaidExit Exit { get; init; }
+    public string ExitName { get; init; } = "";
+    public double PlayTimeSeconds { get; init; }
+    public List<KillRecord> Kills { get; init; } = [];
+    public string? KilledByPlayerId { get; init; }
+    public double? AverageTeamDistance { get; init; }
+    public double? SecondsTogether { get; init; }
+    public double? SecondsMeasured { get; init; }
+}
+
+public sealed record RaidRecord
+{
+    public string Id { get; init; } = "";
+    public string Map { get; init; } = "";
+    public DateTimeOffset Started { get; init; }
+    public DateTimeOffset? Ended { get; init; }
+    public bool Ranked { get; init; }
+    /// <summary>Warum ein eigentlich gewerteter Raid nicht zählt.</summary>
+    public string? UnrankedReason { get; init; }
+    public TeamMode Mode { get; init; }
+    public int TeamSize { get; init; }
+    public int Seed { get; init; }
+    public ScoringRules Rules { get; init; } = new();
+    public List<TeamInfo> Teams { get; init; } = [];
+    public List<PlayerRaid> Players { get; init; } = [];
+}
+
+public static class Maps
+{
+    public static readonly IReadOnlyDictionary<string, string> Names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["bigmap"] = "Customs", ["factory4_day"] = "Factory (Tag)", ["factory4_night"] = "Factory (Nacht)",
+        ["interchange"] = "Interchange", ["laboratory"] = "The Lab", ["lighthouse"] = "Lighthouse",
+        ["rezervbase"] = "Reserve", ["shoreline"] = "Shoreline", ["tarkovstreets"] = "Streets of Tarkov",
+        ["woods"] = "Woods", ["sandbox"] = "Ground Zero", ["sandbox_high"] = "Ground Zero (21+)",
+        ["icebreaker"] = "Icebreaker", ["labyrinth"] = "The Labyrinth", ["terminal"] = "Terminal",
+    };
+
+    public static readonly IReadOnlyList<string> DefaultPool =
+        ["bigmap", "factory4_day", "interchange", "lighthouse", "rezervbase", "shoreline", "tarkovstreets", "woods", "sandbox"];
+
+    public static string Display(string? id) => id is null ? "–" : Names.GetValueOrDefault(id, id);
+
+    /// <summary>Tag/Nacht und Level-Varianten gelten als dieselbe Karte.</summary>
+    public static bool Same(string? a, string? b) => a is not null && b is not null && Family(a) == Family(b);
+
+    private static string Family(string id)
+    {
+        id = id.ToLowerInvariant();
+        return id.StartsWith("factory4") ? "factory4" : id.StartsWith("sandbox") ? "sandbox" : id;
+    }
+}

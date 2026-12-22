@@ -1,0 +1,53 @@
+using System.Reflection;
+using Hideout.Shared;
+using SPTarkov.Common.Models.Logging;
+using SPTarkov.DI.Annotations;
+using SPTarkov.Reflection.Patching;
+using SPTarkov.Server.Core.DI;
+using SPTarkov.Server.Core.Models.Common;
+using SPTarkov.Server.Core.Models.Eft.Match;
+using SPTarkov.Server.Core.Services.InRaid;
+
+namespace Hideout.ServerMod;
+
+[Injectable(TypePriority = OnLoadOrder.PostLoad + 100)]
+public sealed class Startup(RoundService rounds, Storage storage, RaidEndPatch patch, ISptLogger<Startup> logger) : IOnLoad
+{
+    public Task OnLoadAsync(CancellationToken cancellationToken)
+    {
+        patch.Enable();
+        rounds.ApplyWorld();
+        var state = rounds.State;
+        logger.Success($"[Hideout] Bereit: {(state.Settings.Ranked ? "gewertet" : "ungewertet")}, {state.Settings.Mode}, nächste Karte {Maps.Display(state.NextMap)}. Schlüssel: {Path.Combine(storage.Data, "keys.json")}");
+        return Task.CompletedTask;
+    }
+}
+
+[Injectable(InjectionType.Singleton)]
+public sealed class RaidEndPatch : AbstractPatch
+{
+    private static RoundService _rounds = null!;
+    private static ISptLogger<RaidEndPatch> _logger = null!;
+
+    public RaidEndPatch(RoundService rounds, ISptLogger<RaidEndPatch> logger) => (_rounds, _logger) = (rounds, logger);
+
+    protected override MethodBase GetTargetMethod() =>
+        typeof(LocationLifecycleService).GetMethod(nameof(LocationLifecycleService.EndLocalRaidAsync))!;
+
+    [PatchPrefix]
+    public static void Prefix(MongoId sessionId, EndLocalRaidRequestData request, out (PlayerRaid Player, string Map)? __state)
+    {
+        __state = null;
+        try { __state = _rounds.Capture(sessionId, request); }
+        catch (Exception ex) { _logger.Error($"[Hideout] Raid-Ergebnis nicht lesbar: {ex.Message}", ex); }
+    }
+
+    /// <summary>Fika überspringt das Original bei reinen Zuschauern, die dürfen keine Extract-Punkte bekommen.</summary>
+    [PatchPostfix]
+    public static void Postfix((PlayerRaid Player, string Map)? __state, bool __runOriginal)
+    {
+        if (__state is not { } result || !__runOriginal) return;
+        try { _rounds.Commit(result.Player, result.Map); }
+        catch (Exception ex) { _logger.Error($"[Hideout] Raid-Ergebnis nicht gespeichert: {ex.Message}", ex); }
+    }
+}

@@ -1,0 +1,13 @@
+bin/
+obj/
+artifacts/
+lib/
+*.user
+.vs/
+.idea/
+# Nie veröffentlichen: Profile, Schlüssel, Einladungscodes, Spieldateien
+profiles/
+keys.json
+*.hideout-invite
+*.7z
+*.log
