@@ -62,6 +62,7 @@ public class LiveTests(ITestOutputHelper output)
             using var admin = HideoutClient.Local(host, 6971)!;
             Assert.True((await admin.Status()).IsAdmin);
             Assert.Equal(TeamMode.FreeForAll, (await admin.Configure(new RoundSettings { Mode = TeamMode.FreeForAll })).Settings.Mode);
+            Assert.Equal(100, (await admin.Configure(new RoundSettings { BotGroupShares = [[0, 0, 0, 0, 0, 0, 0, 0, 0, 100]] })).Settings.BotGroupShares[0][9]);
 
             var invite = Invite.Decode(HideoutClient.CreateInvite(host, "Test", "127.0.0.1", 6971)!.Encode());
             var reached = await ConnectionTest.Player(invite);

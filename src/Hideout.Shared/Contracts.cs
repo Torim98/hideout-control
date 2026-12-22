@@ -33,6 +33,8 @@ public sealed record RoundSettings
     public bool EnforceMap { get; init; } = true;
     public List<string> MapPool { get; init; } = [.. Maps.DefaultPool];
     public bool ScaleBotGroups { get; init; } = true;
+    /// <summary>Anteile der KI-PMC-Gruppengrößen je eigener Teamgröße, siehe <see cref="BotGroups"/>.</summary>
+    public int[][] BotGroupShares { get; init; } = BotGroups.DefaultShares();
     public bool TeamOnlyNamePlates { get; init; } = true;
     public ScoringRules Rules { get; init; } = new();
     /// <summary>Zeilen des Stashs je Ausbaustufe (10 Felder breit).</summary>

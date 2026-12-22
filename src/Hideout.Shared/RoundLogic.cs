@@ -5,7 +5,7 @@ public static class RoundLogic
 {
     public static RoundState Configure(RoundState old, RoundSettings settings)
     {
-        settings = settings with { TeamSize = Math.Clamp(settings.TeamSize, 2, 5), MapPool = settings.MapPool.Where(Maps.Names.ContainsKey).Distinct().ToList() };
+        settings = settings with { TeamSize = Math.Clamp(settings.TeamSize, 2, 5), BotGroupShares = BotGroups.Clean(settings.BotGroupShares), MapPool = settings.MapPool.Where(Maps.Names.ContainsKey).Distinct().ToList() };
         var regroup = old.Settings.Mode != settings.Mode || old.Settings.TeamSize != settings.TeamSize;
         var keepMap = settings.RandomMap && old.NextMap is not null && settings.MapPool.Contains(old.NextMap);
         return EnsureMap(new RoundState { Settings = settings, NextTeams = regroup ? null : old.NextTeams, NextMap = keepMap ? old.NextMap : null });

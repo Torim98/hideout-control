@@ -51,24 +51,47 @@ public static class TeamDraw
 /// <summary>Passt die Gruppengrößen der KI-PMCs an die Teamgröße der Spieler an.</summary>
 public static class BotGroups
 {
-    private const int LargestGroup = 5;
+    public const int LargestTeam = 5, LargestGroup = 10;
+    private const int MaxEntries = 50;
 
     /// <summary>
-    /// EFT zieht für jede Gruppe zufällig einen Eintrag der Liste als Zahl der Begleiter, mehrfache Einträge kommen öfter.
-    /// Die Größen streuen um das Spielerteam: am häufigsten gleich groß, oft um eins daneben, selten um zwei.
-    /// Einzelkämpfer treffen meist auf Einzelne und ab und zu auf ein Duo.
+    /// Vorgabe in Prozent, Zeile = eigene Teamgröße ab 1, Spalte = Gruppengröße ab 1. Streut um das eigene Team:
+    /// am häufigsten gleich groß, oft um eins daneben, selten um zwei. Einzelkämpfer treffen ab und zu auf ein Duo.
     /// </summary>
-    public static string EscortAmount(TeamMode mode, int teamSize, int playerCount)
+    public static int[][] DefaultShares() =>
+    [
+        [80, 20, 0, 0, 0, 0, 0, 0, 0, 0],
+        [22, 45, 22, 11, 0, 0, 0, 0, 0, 0],
+        [10, 20, 40, 20, 10, 0, 0, 0, 0, 0],
+        [0, 11, 22, 45, 22, 0, 0, 0, 0, 0],
+        [0, 0, 14, 29, 57, 0, 0, 0, 0, 0],
+    ];
+
+    /// <summary>Bringt die Tabelle auf volle Größe. Fehlende oder leere Zeilen bekommen die Vorgabe.</summary>
+    public static int[][] Clean(int[][]? shares) => DefaultShares().Select((standard, index) =>
     {
-        var size = mode switch
+        var row = shares is not null && index < shares.Length && shares[index] is { } own ? Enumerable.Range(0, LargestGroup).Select(i => i < own.Length ? Math.Clamp(own[i], 0, 100) : 0).ToArray() : standard;
+        return row.Sum() > 0 ? row : standard;
+    }).ToArray();
+
+    /// <summary>EFT zieht für jede Gruppe zufällig einen Eintrag der Liste als Zahl der Begleiter, mehrfache Einträge kommen entsprechend öfter.</summary>
+    public static string EscortAmount(RoundSettings settings, int playerCount)
+    {
+        var size = settings.Mode switch
         {
             TeamMode.FreeForAll => 1,
-            TeamMode.OneTeam => Math.Clamp(playerCount, 1, LargestGroup),
-            _ => Math.Clamp(teamSize, 2, LargestGroup),
+            TeamMode.OneTeam => Math.Clamp(playerCount, 1, LargestTeam),
+            _ => Math.Clamp(settings.TeamSize, 2, LargestTeam),
         };
-        (int Offset, int Weight)[] spread = size == 1 ? [(0, 4), (1, 1)] : [(-2, 1), (-1, 2), (0, 4), (1, 2), (2, 1)];
-        return string.Join(',', spread.Where(entry => size + entry.Offset is >= 1 and <= LargestGroup).SelectMany(entry => Enumerable.Repeat(size + entry.Offset - 1, entry.Weight)));
+        var row = Clean(settings.BotGroupShares)[size - 1];
+        var divisor = row.Aggregate(Divisor);
+        double sum = row.Sum();
+        // Kurz halten, aber keine gewünschte Größe ganz verlieren
+        var counts = sum / divisor <= MaxEntries ? row.Select(share => share / divisor) : row.Select(share => share == 0 ? 0 : Math.Max(1, (int)Math.Round(share * MaxEntries / sum)));
+        return string.Join(',', counts.SelectMany((count, escorts) => Enumerable.Repeat(escorts, count)));
     }
+
+    private static int Divisor(int a, int b) => b == 0 ? a : Divisor(b, a % b);
 
     public static double AverageSize(string? escorts)
     {

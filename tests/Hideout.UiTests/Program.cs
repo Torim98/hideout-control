@@ -57,6 +57,15 @@ await session.Dispatch<int>(async () =>
             var rows = page switch { ConfigViewModel config => config.Rows, GameSettingsViewModel game => game.Rows, _ => null };
             if (rows?.FirstOrDefault(row => row.IsChanged) is { } touched) throw new InvalidOperationException($"{touched.Title} änderte sich beim Anzeigen von {touched.Entry.Value} auf {touched.Value}");
             Shot(window, $"{role}-{page.Title}");
+            if (page is RulesViewModel rules && role == "host")
+            {
+                rules.Shares[1].Cells[9].Text = "30";
+                await rules.SaveCommand.ExecuteAsync(null);
+                await rules.Load();
+                if (rules.Shares[1].Cells[9].Value != 30 || rules.Shares[1].Sum != "130 %") throw new InvalidOperationException("Gruppentabelle wurde nicht gespeichert");
+                rules.ResetSharesCommand.Execute(null);
+                await rules.SaveCommand.ExecuteAsync(null);
+            }
             if (page is ConfigViewModel files && role == "host")
             {
                 files.Selected = files.Files.Single(file => file.Path.EndsWith("fov.cfg"));

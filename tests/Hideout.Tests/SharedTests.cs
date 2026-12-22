@@ -65,8 +65,25 @@ public class TeamDrawTests
     }
 
     [Theory]
-    [InlineData(TeamMode.FreeForAll, 2, 5, "0,0,0,0,1"), InlineData(TeamMode.Teams, 2, 6, "0,0,1,1,1,1,2,2,3"), InlineData(TeamMode.Teams, 4, 8, "1,2,2,3,3,3,3,4,4"), InlineData(TeamMode.OneTeam, 2, 3, "0,1,1,2,2,2,2,3,3,4"), InlineData(TeamMode.OneTeam, 2, 9, "2,3,3,4,4,4,4")]
-    public void Botgruppen_streuen_um_die_Teamgroesse(TeamMode mode, int size, int players, string expected) => Assert.Equal(expected, BotGroups.EscortAmount(mode, size, players));
+    [InlineData(TeamMode.FreeForAll, 2, 5, 1.2), InlineData(TeamMode.Teams, 2, 6, 2.2), InlineData(TeamMode.Teams, 3, 6, 3), InlineData(TeamMode.OneTeam, 2, 4, 3.8), InlineData(TeamMode.OneTeam, 2, 9, 4.4)]
+    public void Botgruppen_streuen_um_die_Teamgroesse(TeamMode mode, int size, int players, double average) =>
+        Assert.Equal(average, BotGroups.AverageSize(BotGroups.EscortAmount(new RoundSettings { Mode = mode, TeamSize = size }, players)), 0.1);
+
+    [Fact]
+    public void Eigene_Gruppentabelle_bis_zehn()
+    {
+        int[] Row(params (int Size, int Share)[] shares) { var row = new int[10]; foreach (var (size, share) in shares) row[size - 1] = share; return row; }
+        string Escorts(int[] row) => BotGroups.EscortAmount(new RoundSettings { Mode = TeamMode.FreeForAll, BotGroupShares = [row] }, 1);
+        Assert.Equal("9", Escorts(Row((10, 100))));
+        Assert.Equal("0,0,0,9", Escorts(Row((1, 75), (10, 25))));
+        var odd = Escorts(Row((1, 98), (2, 1), (10, 1))).Split(',');
+        Assert.InRange(odd.Length, 40, 55);
+        Assert.Contains("1", odd); Assert.Contains("9", odd);
+        Assert.Equal(BotGroups.DefaultShares()[0], BotGroups.Clean([new int[10]])[0]);
+        Assert.Equal(BotGroups.DefaultShares(), BotGroups.Clean(null));
+        Assert.All(BotGroups.DefaultShares(), row => Assert.Equal((10, 100), (row.Length, row.Sum())));
+        Assert.Equal(5, RoundLogic.Configure(new RoundState(), new RoundSettings { BotGroupShares = [[500, -3]] }).Settings.BotGroupShares.Length);
+    }
 
     [Fact]
     public void Botzahl_waechst_hoechstens_um_die_Haelfte()

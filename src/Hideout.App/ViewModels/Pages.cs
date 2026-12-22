@@ -458,6 +458,26 @@ public sealed partial class LeaderboardViewModel(ShellViewModel shell) : PageVie
     }
 }
 
+/// <summary>Ein Feld der Gruppentabelle.</summary>
+public sealed partial class ShareCell(int value, Action changed) : ObservableObject
+{
+    [ObservableProperty] public partial string Text { get; set; } = value.ToString();
+    partial void OnTextChanged(string value) => changed();
+    public int? Value => string.IsNullOrWhiteSpace(Text) ? 0 : int.TryParse(Text, System.Globalization.NumberStyles.None, null, out var number) && number <= 100 ? number : null;
+}
+
+public sealed partial class ShareRow : ObservableObject
+{
+    public ShareRow(string title, int[] shares)
+    {
+        Title = title;
+        Cells = shares.Select(share => new ShareCell(share, () => OnPropertyChanged(nameof(Sum)))).ToList();
+    }
+    public string Title { get; }
+    public List<ShareCell> Cells { get; }
+    public string Sum => Cells.Any(cell => cell.Value is null) ? "nur 0–100" : Cells.Sum(cell => cell.Value!.Value) is var sum && sum == 0 ? "Vorgabe" : $"{sum} %";
+}
+
 /// <summary>Punkte, Regeln und Servereinstellungen.</summary>
 public sealed partial class RulesViewModel(ShellViewModel shell) : PageViewModel(shell, "Regeln", Icons.Rules)
 {
@@ -471,6 +491,14 @@ public sealed partial class RulesViewModel(ShellViewModel shell) : PageViewModel
     [ObservableProperty] public partial decimal RunThrough { get; set; }
     [ObservableProperty] public partial bool EnforceMap { get; set; }
     [ObservableProperty] public partial bool ScaleBots { get; set; }
+    public ObservableCollection<ShareRow> Shares { get; } = [];
+    public static IReadOnlyList<int> GroupSizes { get; } = Enumerable.Range(1, BotGroups.LargestGroup).ToList();
+    private void ShowShares(int[][] shares)
+    {
+        Shares.Clear();
+        foreach (var (row, index) in BotGroups.Clean(shares).Select((row, index) => (row, index))) Shares.Add(new ShareRow(index == 0 ? "Allein" : $"{index + 1}er-Team", row));
+    }
+    [RelayCommand] private void ResetShares() => ShowShares(BotGroups.DefaultShares());
     [ObservableProperty] public partial bool TeamPlates { get; set; }
     [ObservableProperty] public partial bool CustomStash { get; set; }
     [ObservableProperty] public partial bool ZeroToHero { get; set; }
@@ -494,6 +522,7 @@ public sealed partial class RulesViewModel(ShellViewModel shell) : PageViewModel
         var rules = settings.Rules;
         (Scav, Elite, PmcBot, Human, Boss, Extract, RunThrough) = (rules.Scav, rules.Elite, rules.PmcBot, rules.Human, rules.Boss, rules.Extract, rules.RunThrough);
         (EnforceMap, ScaleBots, TeamPlates, CustomStash, ZeroToHero) = (settings.EnforceMap, settings.ScaleBotGroups, settings.TeamOnlyNamePlates, settings.CustomStash, settings.ZeroToHeroOnly);
+        ShowShares(settings.BotGroupShares);
         var rows = settings.StashRows.Concat(new[] { 10, 20, 30, 40 }.Skip(settings.StashRows.Length)).ToArray();
         (Stash1, Stash2, Stash3, Stash4) = (rows[0], rows[1], rows[2], rows[3]);
         var fika = FikaConfigFile.Load(Shell.HostInstall!.FikaConfig);
@@ -502,16 +531,18 @@ public sealed partial class RulesViewModel(ShellViewModel shell) : PageViewModel
 
     [RelayCommand] private Task Save() => Shell.Guard(async () =>
     {
+        if (Shares.Any(row => row.Cells.Any(cell => cell.Value is null))) throw new HideoutException("Bei den KI-PMC-Gruppen sind nur ganze Zahlen von 0 bis 100 erlaubt");
         var install = Shell.HostInstall!;
         var control = new RoundControl(install, Shell.Settings.Port);
         var settings = (await control.Load()).Settings;
         await control.Configure(settings with
         {
             Rules = settings.Rules with { Scav = (int)Scav, Elite = (int)Elite, PmcBot = (int)PmcBot, Human = (int)Human, Boss = (int)Boss, Extract = (int)Extract, RunThrough = (int)RunThrough },
-            EnforceMap = EnforceMap, ScaleBotGroups = ScaleBots, TeamOnlyNamePlates = TeamPlates, CustomStash = CustomStash, ZeroToHeroOnly = ZeroToHero,
+            EnforceMap = EnforceMap, ScaleBotGroups = ScaleBots, BotGroupShares = Shares.Select(row => row.Cells.Select(cell => cell.Value!.Value).ToArray()).ToArray(), TeamOnlyNamePlates = TeamPlates, CustomStash = CustomStash, ZeroToHeroOnly = ZeroToHero,
             StashRows = [(int)Stash1, (int)Stash2, (int)Stash3, (int)Stash4],
         });
         FikaConfigFile.Save(install.FikaConfig, FikaConfigFile.Load(install.FikaConfig) with { FriendlyFire = FriendlyFire, Transits = Transits, SharedQuests = SharedQuests, ItemSending = ItemSending, FreeCam = FreeCam, AnyoneCanStart = AnyoneStarts, Revive = Revive });
+        await Load();
         Shell.Show(Shell.Server is { IsRunning: true } ? "Gespeichert. Punkte und Bots gelten ab dem nächsten Raid, Fika- und Stash-Einstellungen nach einem Neustart des Servers." : "Gespeichert");
     });
 

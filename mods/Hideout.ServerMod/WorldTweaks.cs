@@ -48,7 +48,7 @@ public sealed class WorldTweaks(LocationTable locations, TemplateTable templates
 
     private void ApplyBots(RoundSettings settings, int players)
     {
-        var escorts = BotGroups.EscortAmount(settings.Mode, settings.TeamSize, players);
+        var escorts = BotGroups.EscortAmount(settings, players);
         foreach (var location in locations.GetDictionary().Values)
         {
             var spawns = location.Base?.BossLocationSpawn?.Where(spawn => RoleClassifier.Classify(spawn.BossName) == VictimKind.PmcBot).ToList();
