@@ -119,6 +119,23 @@ public static class SptInstaller
 {
     private const string Marker = ".hideout-unvollstaendig";
 
+    /// <summary>Vorschlag für den Zielordner: angefangene Installation fortsetzen, sonst das Laufwerk mit dem meisten Platz.</summary>
+    public static string SuggestTarget()
+    {
+        if (!OperatingSystem.IsWindows()) return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Games", "SPT-5");
+        var drives = DriveInfo.GetDrives().Where(drive => drive is { DriveType: DriveType.Fixed, IsReady: true }).Select(drive => (drive.Name, drive.AvailableFreeSpace)).ToList();
+        return SuggestTarget(drives, folder => File.Exists(Path.Combine(folder, Marker)), folder => Directory.Exists(folder) && Directory.EnumerateFileSystemEntries(folder).Any());
+    }
+
+    internal static string SuggestTarget(IReadOnlyList<(string Root, long Free)> drives, Func<string, bool> unfinished, Func<string, bool> occupied)
+    {
+        var folders = drives.OrderByDescending(drive => drive.Free).Select(drive => Path.Combine(drive.Root, "Games", "SPT-5")).DefaultIfEmpty(@"C:\Games\SPT-5").ToList();
+        if (folders.Find(folder => unfinished(folder)) is { } resume) return resume;
+        var target = folders[0];
+        for (var number = 2; occupied(target); number++) target = $"{folders[0]}-{number}";
+        return target;
+    }
+
     public static void CheckTarget(InstallRequest request)
     {
         var target = Path.GetFullPath(request.Target);

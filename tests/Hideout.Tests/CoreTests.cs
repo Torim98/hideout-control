@@ -51,9 +51,50 @@ public class RouteTests
     public void Erklaert_warum_es_nicht_geht()
     {
         Assert.Empty(ReleaseService.Route([], 5, 5));
-        Assert.Contains("älter", Assert.Throws<HideoutException>(() => ReleaseService.Route([P(9, 5)], 4, 5)).Message);
-        Assert.Contains("nicht aktuell", Assert.Throws<HideoutException>(() => ReleaseService.Route([P(9, 5)], 7, 5)).Message);
+        Assert.Contains("älter", Assert.Throws<OutdatedGameException>(() => ReleaseService.Route([P(9, 5)], 4, 5)).Message);
+        Assert.Contains("nicht aktuell", Assert.Throws<OutdatedGameException>(() => ReleaseService.Route([P(9, 5)], 7, 5)).Message);
         Assert.Contains("noch keinen Patch", Assert.Throws<HideoutException>(() => ReleaseService.Route([P(9, 5)], 10, 5)).Message);
+    }
+}
+
+public class GameUpdateTests
+{
+    private const string State = "2024.10.20 18:00:00 [DEBUG] Update state changed. eft.live: ";
+
+    [Fact]
+    public void Launcher_Log_zeigt_die_laufende_Arbeit()
+    {
+        Assert.Null(GameUpdater.LauncherPhase([]));
+        Assert.Contains("lädt", GameUpdater.LauncherPhase([State + "CheckingForUpdate -> Idle", State + "Idle -> DownloadingUpdate", "(DWN1) Channel released"]));
+        Assert.Null(GameUpdater.LauncherPhase([State + "Idle -> DownloadingUpdate", State + "ConsistencyChecking -> Idle"]));
+        Assert.Null(GameUpdater.LauncherPhase([State + "Idle -> DownloadingUpdate", "[DEBUG] Launcher installation location: C:\\x"]));
+    }
+
+    [Fact]
+    public void Steam_blockiert_nur_waehrend_der_Arbeit()
+    {
+        Assert.False(GameUpdater.SteamBusy(4)); Assert.False(GameUpdater.SteamBusy(6));
+        Assert.True(GameUpdater.SteamBusy(1026)); Assert.True(GameUpdater.SteamBusy(0x100000 | 2));
+    }
+
+    [Fact]
+    public void Nimmt_das_EFT_das_sich_patchen_laesst()
+    {
+        GameInstall old = new("a", 4, "", ""), current = new("b", 9, "", "");
+        List<SptPatch> patches = [new(9, 5, "", [])];
+        Assert.Equal((current, null), GameUpdater.Pick([old, current], patches, 5));
+        Assert.IsType<OutdatedGameException>(GameUpdater.Pick([old], patches, 5).Problem);
+        Assert.Null(GameUpdater.Pick([], patches, 5).Game);
+    }
+
+    [Fact]
+    public void Zielordner_nimmt_das_freieste_Laufwerk()
+    {
+        List<(string, long)> drives = [("C", 1), ("D", 3), ("E", 2)];
+        string At(string drive) => Path.Combine(drive, "Games", "SPT-5");
+        Assert.Equal(At("D"), SptInstaller.SuggestTarget(drives, _ => false, _ => false));
+        Assert.Equal(At("D") + "-2", SptInstaller.SuggestTarget(drives, _ => false, folder => folder == At("D")));
+        Assert.Equal(At("C"), SptInstaller.SuggestTarget(drives, folder => folder == At("C"), _ => true));
     }
 }
 
@@ -232,6 +273,7 @@ public class PlannerTests
         Assert.True(UpdatePlanner.Build(("5.0.0", "1.3.5.1.48982"), Release("5.0.1", "48982"), null, false, [], [], []).InPlace);
         var big = UpdatePlanner.Build(("5.0.0", "1.3.5.1.48982"), Release("5.1.0", "50000"), new GameInstall("x", 50000, "", ""), true, [], [], []);
         Assert.False(big.InPlace); Assert.True(big.CanRun);
+        Assert.True(UpdatePlanner.Build(("5.0.0", "1.3.5.1.48982"), Release("5.1.0", "50000"), new GameInstall("x", 48982, "", ""), true, [], [], []).CanRun);
         Assert.False(UpdatePlanner.Build(("5.0.0", "1.3.5.1.48982"), Release("4.1.7", "40743"), null, false, [], [], []).CanRun);
     }
 

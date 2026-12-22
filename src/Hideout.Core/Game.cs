@@ -11,7 +11,7 @@ public sealed record GameInstall(string Path, int Build, string Version, string 
 public static class GameLocator
 {
     public const string BsgKey = @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\EscapeFromTarkov";
-    private const string SteamAppId = "3932890";
+    internal const string SteamAppId = "3932890";
 
     public static GameInstall? Find(string? preferred = null)
     {
@@ -27,6 +27,12 @@ public static class GameLocator
             }
         return RegisteredPath() is { } path ? Inspect(path, "BSG-Launcher") : null;
     }
+
+    internal static bool HasSteam() => SteamRoots().Any(Directory.Exists);
+
+    internal static List<int> SteamFlags() => SteamRoots().SelectMany(steam => VdfValues(Path.Combine(steam, "steamapps", "libraryfolders.vdf"), "path"))
+        .SelectMany(library => VdfValues(Path.Combine(library, "steamapps", $"appmanifest_{SteamAppId}.acf"), "StateFlags"))
+        .Select(value => int.TryParse(value, out var flags) ? flags : 0).ToList();
 
     public static string? RegisteredPath()
     {

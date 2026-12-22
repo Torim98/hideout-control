@@ -9,7 +9,7 @@
     <ItemsControl ItemsSource="{Binding Steps}"><ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:PlayerStep">
       <Border Classes="row"><Grid ColumnDefinitions="Auto,190,*">
         <Panel Width="24" Margin="0,0,12,0"><Ellipse Width="10" Height="10" Fill="{StaticResource Good}" IsVisible="{Binding Done}"/><Ellipse Width="10" Height="10" Stroke="{StaticResource Muted}" StrokeThickness="2" IsVisible="{Binding !Done}"/></Panel>
-        <TextBlock Grid.Column="1" FontWeight="SemiBold" Text="{Binding Title}" VerticalAlignment="Center"/><TextBlock Grid.Column="2" Classes="muted" Text="{Binding Detail}" VerticalAlignment="Center"/>
+        <TextBlock Grid.Column="1" FontWeight="SemiBold" Text="{Binding Title}" VerticalAlignment="Center"/><TextBlock Grid.Column="2" Classes="muted" TextWrapping="Wrap" Text="{Binding Detail}" VerticalAlignment="Center"/>
       </Grid></Border>
     </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
     <StackPanel Spacing="6" IsVisible="{Binding NeedsFolder}"><TextBlock Classes="muted" Text="Installationsordner für SPT (rund 85 GB, dein Original-EFT bleibt unverändert)"/>

@@ -7,7 +7,7 @@ using System.Text.Json.Serialization;
 namespace Hideout.Core;
 
 /// <summary>Fehler mit einer Meldung, die der Nutzer direkt lesen soll.</summary>
-public sealed class HideoutException(string message, Exception? inner = null) : Exception(message, inner);
+public class HideoutException(string message, Exception? inner = null) : Exception(message, inner);
 
 public readonly record struct StepProgress(string Step, double? Percent = null, string? Detail = null);
 

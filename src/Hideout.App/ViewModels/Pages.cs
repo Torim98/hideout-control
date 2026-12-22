@@ -23,7 +23,7 @@ public sealed partial class PlayerViewModel : PageViewModel
     public PlayerViewModel(ShellViewModel shell) : base(shell, "Spielen", Icons.Play)
     {
         Steps = shell.IsHost ? [_game, _spt, _mods] : [_invite, _system, _game, _spt, _mods];
-        Folder = shell.Settings.PlayerRoot ?? (OperatingSystem.IsWindows() ? @"C:\Games\SPT-5" : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Games", "SPT-5"));
+        Folder = shell.Settings.PlayerRoot ?? SptInstaller.SuggestTarget();
     }
 
     public IReadOnlyList<PlayerStep> Steps { get; }
@@ -44,7 +44,7 @@ public sealed partial class PlayerViewModel : PageViewModel
         var install = Shell.PlayerInstall;
         var game = GameLocator.Find(Shell.Settings.GamePath);
         Set(_invite, HasInvite, HasInvite && !Shell.IsHost ? $"{Invite.Decode(Shell.Settings.Invite).Name} · {new Uri(Invite.Decode(Shell.Settings.Invite).Url).Host}" : "Code vom Host einfügen");
-        Set(_game, game is not null, game is null ? "Nicht gefunden. Bitte dein gekauftes EFT installieren oder unter „System“ den Ordner wählen." : $"{game.Version} · {game.Source}");
+        Set(_game, game is not null, game is null ? "Nicht gefunden. Beim Einrichten öffnet sich der BSG-Launcher oder Steam. Liegt es woanders, unter „System“ den Ordner wählen." : $"{game.Version} · {game.Source}");
         Set(_spt, install is { HasGame: true, HasServer: true }, install?.Version() is { } version ? $"SPT {version.Spt} · {install.Root}" : "Wird automatisch installiert");
         var missing = (await SystemSetup.Check(false, Shell.Settings.Port, Shell.Settings)).Where(check => check is { Ok: false, Required: true } && check.Id != "eft").ToList();
         Set(_system, missing.Count == 0, missing.Count == 0 ? "Alles vorhanden" : "Fehlt: " + string.Join(", ", missing.Select(check => check.Title)));
@@ -67,6 +67,7 @@ public sealed partial class PlayerViewModel : PageViewModel
             if (release is not null) ReleaseService.Route(await ReleaseService.Patches(), game.Build, release.Build);
             return null;
         }
+        catch (OutdatedGameException) { return $"Build {game.Build} ist zu alt und wird beim Einrichten über {(GameUpdater.IsSteam(game.Path) ? "Steam" : "den BSG-Launcher")} aktualisiert"; }
         catch (HideoutException ex) { return ex.Message; }
     }
 
@@ -96,9 +97,10 @@ public sealed partial class PlayerViewModel : PageViewModel
     {
         var ready = Steps.All(step => step.Done);
         var online = _plan is not null;
-        CanAct = HasInvite && _game.Done && (online || !_spt.Done);
+        // Ein fehlendes oder altes EFT sperrt nichts, das Einrichten kümmert sich darum
+        CanAct = HasInvite && (!_spt.Done || _game.Done && online);
         ActionText = !_spt.Done ? "Alles einrichten" : !online ? "Server offline" : ready ? "Spielen" : "Aktualisieren und spielen";
-        Headline = !HasInvite ? "Einladungscode einfügen" : !_game.Done ? "Dein EFT ist noch nicht bereit" : !_spt.Done ? "Bereit zum Einrichten" : !online ? "Der Server ist gerade nicht erreichbar" : ready ? "Alles bereit" : "Es gibt Neues vom Server";
+        Headline = !HasInvite ? "Einladungscode einfügen" : !_spt.Done ? "Bereit zum Einrichten" : !_game.Done ? "Dein EFT wurde nicht gefunden" : !online ? "Der Server ist gerade nicht erreichbar" : ready ? "Alles bereit" : "Es gibt Neues vom Server";
     }
 
     [RelayCommand] private Task AcceptInvite() => Shell.Guard(async () =>
@@ -141,12 +143,12 @@ public sealed partial class PlayerViewModel : PageViewModel
             progress.Report(new StepProgress(check.Title + " einrichten"));
             await SystemSetup.Fix(check.Id, Shell.Settings.Port, Shell.Settings, progress, token);
         }
-        var game = GameLocator.Find(Shell.Settings.GamePath) ?? throw new HideoutException("Kein EFT gefunden");
         // Der Server gibt die Version vor. Ist er offline, gilt die geplante Version.
         var wanted = Shell.Settings.TargetSpt;
         try { using var client = Connect(); wanted = (await client.Status(token)).SptVersion; } catch (HideoutException) { }
         var releases = await ReleaseService.Releases(token);
         var release = releases.Find(entry => entry.FullVersion == wanted) ?? releases.Find(entry => SptInstaller.SameLine(entry.FullVersion, wanted)) ?? throw new HideoutException($"SPT {wanted} wird nicht mehr zum Download angeboten");
+        var game = await GameUpdater.Ensure(Shell.Settings.GamePath, release.Build, progress, token);
         await SptInstaller.Install(new InstallRequest(Folder, release, game), progress, token);
         Shell.Update(settings => settings with { PlayerRoot = Folder, TargetSpt = release.FullVersion });
     }
@@ -459,7 +461,8 @@ public sealed partial class UpdateViewModel(ShellViewModel shell) : PageViewMode
         if (!await Shell.Desktop.Confirm($"Auf SPT {plan.To} wechseln", plan.InPlace ? "Die Installation wird direkt aktualisiert, vorher entsteht ein Backup." : $"Die neue Version kommt nach {NewFolder}. Die alte bleibt unverändert.", "Starten")) return;
         var done = await Shell.Run($"Update auf {plan.To}", async (progress, token) =>
         {
-            var next = await UpdatePlanner.Execute(plan, install, NewFolder, GameLocator.Find(Shell.Settings.GamePath), HostViewModel.Backups(Shell), Shell.InstallCompanion, progress, token);
+            var game = install.HasGame && !plan.InPlace ? await GameUpdater.Ensure(Shell.Settings.GamePath, plan.Release.Build, progress, token) : null;
+            var next = await UpdatePlanner.Execute(plan, install, NewFolder, game, HostViewModel.Backups(Shell), Shell.InstallCompanion, progress, token);
             Shell.Update(settings => settings with { HostRoot = next.Root, PlayerRoot = next.HasGame ? next.Root : settings.PlayerRoot, TargetSpt = plan.To });
         });
         if (!done) return;

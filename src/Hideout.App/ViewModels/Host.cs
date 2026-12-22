@@ -35,7 +35,7 @@ public sealed partial class HostViewModel : PageViewModel
 
     [ObservableProperty] public partial bool Installed { get; set; }
     [ObservableProperty] public partial string InstallText { get; set; } = "";
-    [ObservableProperty] public partial string NewFolder { get; set; } = OperatingSystem.IsWindows() ? @"D:\Games\SPT-5" : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Games", "SPT-5");
+    [ObservableProperty] public partial string NewFolder { get; set; } = SptInstaller.SuggestTarget();
     [ObservableProperty] public partial bool WithGame { get; set; } = true;
     [ObservableProperty] public partial string State { get; set; } = "Aus";
     [ObservableProperty] public partial bool Running { get; set; }
@@ -148,7 +148,7 @@ public sealed partial class HostViewModel : PageViewModel
         var done = await Shell.Run("SPT installieren", async (progress, token) =>
         {
             var release = (await ReleaseService.Releases(token)).FirstOrDefault(entry => entry.FullVersion == Shell.Settings.TargetSpt) ?? (await ReleaseService.Releases(token)).First();
-            var game = WithGame ? GameLocator.Find(Shell.Settings.GamePath) ?? throw new HideoutException("Kein EFT gefunden. Bitte installieren oder unter „System“ den Ordner wählen. Für einen reinen Server den Haken bei „Ich spiele hier auch mit“ entfernen.") : null;
+            var game = WithGame ? await GameUpdater.Ensure(Shell.Settings.GamePath, release.Build, progress, token) : null;
             await SptInstaller.Install(new InstallRequest(NewFolder, release, game), progress, token);
             var install = new SptInstall(NewFolder);
             Shell.Update(settings => settings with { HostRoot = NewFolder, PlayerRoot = WithGame ? NewFolder : settings.PlayerRoot, TargetSpt = release.FullVersion });

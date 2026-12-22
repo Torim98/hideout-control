@@ -37,7 +37,7 @@ public static class ReleaseService
     public static List<SptPatch> Route(IReadOnlyList<SptPatch> patches, int from, int to)
     {
         if (from == to) return [];
-        if (from < to) throw new HideoutException($"Dein EFT (Build {from}) ist älter als der benötigte Build {to}. Bitte erst im BSG-Launcher oder in Steam aktualisieren.");
+        if (from < to) throw new OutdatedGameException($"Dein EFT (Build {from}) ist älter als der benötigte Build {to}. Bitte erst im BSG-Launcher oder in Steam aktualisieren.");
         var cameFrom = new Dictionary<int, SptPatch>();
         var queue = new Queue<int>([from]);
         while (queue.TryDequeue(out var current))
@@ -50,8 +50,8 @@ public static class ReleaseService
             return route;
         }
         var newest = patches.Count == 0 ? 0 : patches.Max(patch => patch.SourceClientVersion);
-        throw new HideoutException(newest > from
-            ? $"Dein EFT (Build {from}) ist nicht aktuell, Patches starten ab Build {newest}. Bitte erst aktualisieren."
-            : $"Für dein EFT (Build {from}) gibt es noch keinen Patch auf Build {to}. Nach einem EFT-Update dauert das meist bis zu 24 Stunden.");
+        throw newest > from
+            ? new OutdatedGameException($"Dein EFT (Build {from}) ist nicht aktuell, Patches starten ab Build {newest}. Bitte erst aktualisieren.")
+            : new HideoutException($"Für dein EFT (Build {from}) gibt es noch keinen Patch auf Build {to}. Nach einem EFT-Update dauert das meist bis zu 24 Stunden.");
     }
 }

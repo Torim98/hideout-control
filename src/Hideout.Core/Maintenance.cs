@@ -107,10 +107,11 @@ public static class UpdatePlanner
             steps.Add(new PlanStep(PlanState.Ok, "Neue Installation daneben", "Die alte bleibt unverändert spielbar, bis du sie selbst löschst"));
             if (withGame)
             {
-                if (game is null) steps.Add(new PlanStep(PlanState.Blocked, "EFT nicht gefunden", "Bitte EFT über BSG-Launcher oder Steam installieren"));
+                if (game is null) steps.Add(new PlanStep(PlanState.Warning, "EFT nicht gefunden", "Beim Start öffnet sich der BSG-Launcher oder Steam zum Installieren"));
                 else
                 {
                     try { ReleaseService.Route(patches, game.Build, release.Build); steps.Add(new PlanStep(PlanState.Ok, "EFT passt", $"Build {game.Build} lässt sich auf {release.Build} bringen")); }
+                    catch (OutdatedGameException) { steps.Add(new PlanStep(PlanState.Warning, "EFT wird aktualisiert", $"Build {game.Build} ist zu alt, das Update startet automatisch mit")); }
                     catch (HideoutException ex) { steps.Add(new PlanStep(PlanState.Blocked, "EFT passt nicht", ex.Message)); }
                 }
             }

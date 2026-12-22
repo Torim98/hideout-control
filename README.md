@@ -7,7 +7,7 @@ Ein Programm für den ganzen SPT-Abend mit Freunden: Server und Client einrichte
 ## Mitspielen
 1. `HideoutControl` aus den [Releases](../../releases/latest) laden und starten (Linux: vorher `chmod +x`).
 2. „Mitspielen“ wählen und den Einladungscode vom Host einfügen.
-3. „Alles einrichten“ klicken, später nur noch „Spielen“. Mods gleichen sich vor jedem Start ab, eigene Tasten- und Grafikeinstellungen bleiben.
+3. „Alles einrichten“ klicken, später nur noch „Spielen“. Ist dein EFT zu alt, startet das Update über Steam oder den BSG-Launcher von selbst (beim BSG-Launcher nur anmelden und „Update“ klicken), danach läuft die Einrichtung allein weiter. Mods gleichen sich vor jedem Start ab, eigene Tasten- und Grafikeinstellungen bleiben.
 
 ## Hosten
 1. „Server hosten“ wählen und installieren. SPT und Fika kommen automatisch.
