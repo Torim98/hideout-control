@@ -78,6 +78,30 @@ public class GameUpdateTests
     }
 
     [Fact]
+    public void Wartet_bis_die_Dateien_zur_Ruhe_kommen()
+    {
+        var (timer, now) = (new QuietTimer(TimeSpan.FromSeconds(60)), DateTimeOffset.UnixEpoch);
+        Assert.False(timer.Settled((1, 5L), now));
+        Assert.False(timer.Settled((2, 5L), now.AddSeconds(50)));
+        Assert.False(timer.Settled((2, 5L), now.AddSeconds(100)));
+        Assert.True(timer.Settled((2, 5L), now.AddSeconds(110)));
+        timer.Reset();
+        Assert.False(timer.Settled((2, 5L), now.AddSeconds(500)));
+    }
+
+    [Fact]
+    public async Task Fremde_Signatur_wird_abgelehnt()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var signed = Path.Combine(Path.GetDirectoryName(typeof(object).Assembly.Location)!, "coreclr.dll");
+        Assert.True(await SystemSetup.SignedBy(signed, "Microsoft Corporation"));
+        Assert.False(await SystemSetup.SignedBy(signed, "BATTLESTATE GAMES LIMITED"));
+        using var temp = new TempFolder();
+        temp.File("x.exe");
+        Assert.False(await SystemSetup.SignedBy(Path.Combine(temp.Path, "x.exe"), "Microsoft Corporation"));
+    }
+
+    [Fact]
     public void Nimmt_das_EFT_das_sich_patchen_laesst()
     {
         GameInstall old = new("a", 4, "", ""), current = new("b", 9, "", "");

@@ -138,16 +138,14 @@ public sealed partial class PlayerViewModel : PageViewModel
 
     private async Task Setup(IProgress<StepProgress> progress, CancellationToken token)
     {
-        foreach (var check in (await SystemSetup.Check(false, Shell.Settings.Port, Shell.Settings)).Where(check => check is { Ok: false, CanFix: true, Required: true }))
-        {
-            progress.Report(new StepProgress(check.Title + " einrichten"));
-            await SystemSetup.Fix(check.Id, Shell.Settings.Port, Shell.Settings, progress, token);
-        }
+        await SystemSetup.FixMissing(false, true, Shell.Settings.Port, Shell.Settings, progress, token);
         // Der Server gibt die Version vor. Ist er offline, gilt die geplante Version.
         var wanted = Shell.Settings.TargetSpt;
         try { using var client = Connect(); wanted = (await client.Status(token)).SptVersion; } catch (HideoutException) { }
         var releases = await ReleaseService.Releases(token);
         var release = releases.Find(entry => entry.FullVersion == wanted) ?? releases.Find(entry => SptInstaller.SameLine(entry.FullVersion, wanted)) ?? throw new HideoutException($"SPT {wanted} wird nicht mehr zum Download angeboten");
+        // Platz und Ordner vorher prüfen, das EFT-Update kann Stunden dauern
+        SptInstaller.CheckTarget(new InstallRequest(Folder, release, GameLocator.Find(Shell.Settings.GamePath)), withGame: true);
         var game = await GameUpdater.Ensure(Shell.Settings.GamePath, release.Build, progress, token);
         await SptInstaller.Install(new InstallRequest(Folder, release, game), progress, token);
         Shell.Update(settings => settings with { PlayerRoot = Folder, TargetSpt = release.FullVersion });
@@ -461,6 +459,7 @@ public sealed partial class UpdateViewModel(ShellViewModel shell) : PageViewMode
         if (!await Shell.Desktop.Confirm($"Auf SPT {plan.To} wechseln", plan.InPlace ? "Die Installation wird direkt aktualisiert, vorher entsteht ein Backup." : $"Die neue Version kommt nach {NewFolder}. Die alte bleibt unverändert.", "Starten")) return;
         var done = await Shell.Run($"Update auf {plan.To}", async (progress, token) =>
         {
+            if (!plan.InPlace) SptInstaller.CheckTarget(new InstallRequest(NewFolder, plan.Release, install.HasGame ? GameLocator.Find(Shell.Settings.GamePath) : null), install.HasGame);
             var game = install.HasGame && !plan.InPlace ? await GameUpdater.Ensure(Shell.Settings.GamePath, plan.Release.Build, progress, token) : null;
             var next = await UpdatePlanner.Execute(plan, install, NewFolder, game, HostViewModel.Backups(Shell), Shell.InstallCompanion, progress, token);
             Shell.Update(settings => settings with { HostRoot = next.Root, PlayerRoot = next.HasGame ? next.Root : settings.PlayerRoot, TargetSpt = plan.To });

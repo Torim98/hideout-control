@@ -136,7 +136,8 @@ public static class SptInstaller
         return target;
     }
 
-    public static void CheckTarget(InstallRequest request)
+    /// <param name="withGame">Platz fürs Spiel einrechnen, auch wenn das EFT erst noch installiert wird.</param>
+    public static void CheckTarget(InstallRequest request, bool withGame = false)
     {
         var target = Path.GetFullPath(request.Target);
         if (request.Game is { } game && (Overlaps(target, game.Path) || Overlaps(game.Path, target)))
@@ -146,7 +147,7 @@ public static class SptInstaller
         var parts = target.Split(Path.DirectorySeparatorChar);
         if (parts.Any(part => part is "Program Files" or "Program Files (x86)" or "Windows" or "Desktop" or "Downloads") || target.IndexOfAny([';', ',', '[', ']', '{', '}']) >= 0)
             throw new HideoutException("Bitte keinen geschützten Ordner und keine Sonderzeichen verwenden, z. B. D:\\Games\\SPT-5");
-        var need = (request.Game is null ? 3L : 85L) << 30;
+        var need = (request.Game is null && !withGame ? 3L : 85L) << 30;
         var free = new DriveInfo(OperatingSystem.IsWindows() ? Path.GetPathRoot(target)! : ExistingParent(target)).AvailableFreeSpace;
         if (!File.Exists(Path.Combine(target, Marker)) && free < need)
             throw new HideoutException($"Zu wenig Platz: {Text.Size(need)} nötig, {Text.Size(free)} frei");

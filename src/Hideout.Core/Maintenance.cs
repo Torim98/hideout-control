@@ -207,6 +207,18 @@ public static class SystemSetup
         return checks;
     }
 
+    /// <summary>Behebt alles, was zum Hosten oder Mitspielen zwingend fehlt.</summary>
+    public static async Task FixMissing(bool host, bool play, int port, AppSettings settings, IProgress<StepProgress> progress, CancellationToken token = default)
+    {
+        var checks = (host ? await Check(true, port, settings) : []).Concat(play ? await Check(false, port, settings) : []);
+        foreach (var check in checks.Where(check => check is { Ok: false, CanFix: true, Required: true }).DistinctBy(check => check.Id))
+        {
+            token.ThrowIfCancellationRequested();
+            progress.Report(new StepProgress(check.Title + " einrichten"));
+            await Fix(check.Id, port, settings, progress, token);
+        }
+    }
+
     public static async Task Fix(string id, int port, AppSettings settings, IProgress<StepProgress>? progress = null, CancellationToken token = default)
     {
         switch (id)
@@ -248,13 +260,18 @@ public static class SystemSetup
         if (!Regex.IsMatch(latest, @"^10\.0\.\d+$")) throw new HideoutException("Microsoft liefert gerade keine gültige .NET-Version");
         var target = Path.Combine(AppPaths.Cache, $"{file}-{latest}-win-x64.exe");
         await Net.Download([$"https://builds.dotnet.microsoft.com/dotnet/{folder}/{latest}/{file}-{latest}-win-x64.exe"], target, null, progress, $".NET {latest} laden", token);
-        var signature = await Output("powershell.exe", "-NoProfile", "-Command", $"$s=Get-AuthenticodeSignature -LiteralPath '{target.Replace("'", "''")}'; \"$($s.Status)|$($s.SignerCertificate.Subject)\"");
-        if (!signature.Text.StartsWith("Valid|") || !signature.Text.Contains("O=Microsoft Corporation")) { File.Delete(target); throw new HideoutException("Die Signatur des .NET-Installers ist ungültig, er wurde nicht ausgeführt"); }
+        if (!await SignedBy(target, "Microsoft Corporation")) { File.Delete(target); throw new HideoutException("Die Signatur des .NET-Installers ist ungültig, er wurde nicht ausgeführt"); }
         progress?.Report(new StepProgress($".NET {latest} installieren"));
         await Elevated.Run([[target, "/install", "/quiet", "/norestart"]]);
     }
 
-    private static Task LinuxPackage(string package) => Which("pacman") is null ? throw new HideoutException($"Bitte {package} über die Paketverwaltung installieren") : Elevated.Run([["pacman", "-S", "--needed", "--noconfirm", package]]);
+    internal static async Task<bool> SignedBy(string file, string organization)
+    {
+        var signature = await Output("powershell.exe", "-NoProfile", "-Command", $"$s=Get-AuthenticodeSignature -LiteralPath '{file.Replace("'", "''")}'; \"$($s.Status)|$($s.SignerCertificate.Subject)\"");
+        return signature.Text.StartsWith("Valid|") && signature.Text.Contains($", O={organization},");
+    }
+
+    internal static Task LinuxPackage(string package) => Which("pacman") is null ? throw new HideoutException($"Bitte {package} über die Paketverwaltung installieren") : Elevated.Run([["pacman", "-S", "--needed", "--noconfirm", package]]);
 
     public static string? Which(string program) => (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator).Where(folder => folder.Length > 0).Select(folder => Path.Combine(folder, program)).FirstOrDefault(File.Exists);
 

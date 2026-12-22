@@ -148,6 +148,8 @@ public sealed partial class HostViewModel : PageViewModel
         var done = await Shell.Run("SPT installieren", async (progress, token) =>
         {
             var release = (await ReleaseService.Releases(token)).FirstOrDefault(entry => entry.FullVersion == Shell.Settings.TargetSpt) ?? (await ReleaseService.Releases(token)).First();
+            SptInstaller.CheckTarget(new InstallRequest(NewFolder, release, WithGame ? GameLocator.Find(Shell.Settings.GamePath) : null), WithGame);
+            await SystemSetup.FixMissing(true, WithGame, Shell.Settings.Port, Shell.Settings, progress, token);
             var game = WithGame ? await GameUpdater.Ensure(Shell.Settings.GamePath, release.Build, progress, token) : null;
             await SptInstaller.Install(new InstallRequest(NewFolder, release, game), progress, token);
             var install = new SptInstall(NewFolder);

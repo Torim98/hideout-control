@@ -30,6 +30,10 @@ public static class GameLocator
 
     internal static bool HasSteam() => SteamRoots().Any(Directory.Exists);
 
+    /// <summary>EFT ist über Steam installiert oder lief dort schon. Steam allein sagt nichts darüber, wo EFT gekauft wurde.</summary>
+    internal static bool KnownToSteam() => SteamFlags().Count > 0 || SteamRoots().Select(steam => Path.Combine(steam, "userdata")).Where(Directory.Exists).SelectMany(Directory.GetDirectories)
+        .Select(user => Path.Combine(user, "config", "localconfig.vdf")).Any(file => File.Exists(file) && File.ReadLines(file).Any(line => line.Trim() == $"\"{SteamAppId}\""));
+
     internal static List<int> SteamFlags() => SteamRoots().SelectMany(steam => VdfValues(Path.Combine(steam, "steamapps", "libraryfolders.vdf"), "path"))
         .SelectMany(library => VdfValues(Path.Combine(library, "steamapps", $"appmanifest_{SteamAppId}.acf"), "StateFlags"))
         .Select(value => int.TryParse(value, out var flags) ? flags : 0).ToList();

@@ -121,9 +121,14 @@ public sealed partial class ShellViewModel : ObservableObject
         (IsBusy, BusyText, BusyDetail, BusyIndeterminate, Message) = (true, label, "", true, null);
         _cancel = new CancellationTokenSource();
         var progress = new Progress<StepProgress>(step => (BusyText, BusyDetail, BusyIndeterminate, BusyPercent) = (step.Step, step.Detail ?? "", step.Percent is null, step.Percent ?? 0));
+        StayAwake(true);
         try { return await Guard(() => action(progress, _cancel.Token)); }
-        finally { IsBusy = false; _cancel.Dispose(); _cancel = null; }
+        finally { StayAwake(false); IsBusy = false; _cancel.Dispose(); _cancel = null; }
     }
+
+    // Beim Warten auf ein großes EFT-Update schliefe der PC sonst ein. Der Bildschirm darf ausgehen.
+    private static void StayAwake(bool on) { if (OperatingSystem.IsWindows()) SetThreadExecutionState(on ? 0x80000001 : 0x80000000); }
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")] private static extern uint SetThreadExecutionState(uint flags);
 
     public async Task<bool> Guard(Func<Task> action)
     {
