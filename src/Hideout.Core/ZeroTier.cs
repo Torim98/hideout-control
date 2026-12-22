@@ -99,8 +99,10 @@ public static class ZeroTier
         }
     }
 
-    private static async Task Install(IProgress<StepProgress> progress, CancellationToken token)
+    /// <summary>Lädt ZeroTier vom Hersteller, prüft die Signatur und installiert es still.</summary>
+    public static async Task Install(IProgress<StepProgress> progress, CancellationToken token = default)
     {
+        if (Installed) return;
         if (!OperatingSystem.IsWindows())
         {
             progress.Report(new StepProgress("ZeroTier installieren"));
@@ -120,5 +122,6 @@ public static class ZeroTier
         finally { File.Delete(setup); }
         // Der Dienst legt sein Programm und die Geräte-ID erst beim ersten Start an
         for (var wait = 0; wait < 30 && (Program() is null || DeviceId() is null); wait++) await Task.Delay(1000, token);
+        if (!Installed) throw new HideoutException("ZeroTier wurde installiert, ist aber nicht auffindbar. Bitte den PC neu starten.");
     }
 }

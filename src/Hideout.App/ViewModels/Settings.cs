@@ -311,6 +311,7 @@ public sealed partial class NetworkViewModel(ShellViewModel shell) : PageViewMod
     [ObservableProperty] public partial string NetworkId { get; set; } = "";
     [ObservableProperty] public partial string? DeviceId { get; set; }
     [ObservableProperty] public partial string? Test { get; set; }
+    [ObservableProperty] public partial bool CanInstall { get; set; }
     [ObservableProperty] public partial bool CanStart { get; set; }
     [ObservableProperty] public partial bool CanStop { get; set; }
 
@@ -323,8 +324,8 @@ public sealed partial class NetworkViewModel(ShellViewModel shell) : PageViewMod
         foreach (var network in ZeroTier.Networks()) Networks.Add(new NetworkRow(network));
         DeviceId = ZeroTier.DeviceId();
         var (installed, running) = (ZeroTier.Installed, ZeroTier.Running);
-        (CanStart, CanStop, Test) = (installed && !running, installed && running, null);
-        Status = !installed ? "ZeroTier ist nicht installiert. Beim Beitreten passiert das automatisch." : !running ? "ZeroTier ist beendet" : Networks.Count == 0 ? "ZeroTier ist installiert, aber in keinem Netzwerk." : Networks.Any(row => row.Network.Address is not null) ? "Verbunden" : "Wartet auf Freigabe";
+        (CanInstall, CanStart, CanStop, Test) = (!installed, installed && !running, installed && running, null);
+        Status = !installed ? "ZeroTier ist nicht installiert" : !running ? "ZeroTier ist beendet" : Networks.Count == 0 ? "ZeroTier ist installiert, aber in keinem Netzwerk." : Networks.Any(row => row.Network.Address is not null) ? "Verbunden" : "Wartet auf Freigabe";
         if (NetworkId.Length == 0 && !Shell.IsHost && Shell.Settings.Invite is { } code) NetworkId = Invite.Decode(code).Network ?? "";
         return Task.CompletedTask;
     }
@@ -333,6 +334,12 @@ public sealed partial class NetworkViewModel(ShellViewModel shell) : PageViewMod
     {
         var id = NetworkId.Trim().ToLowerInvariant();
         if (await Shell.Run("ZeroTier verbinden", (progress, token) => ZeroTier.Ensure(id, null, progress, token))) Shell.Show("Mit dem ZeroTier-Netzwerk verbunden");
+        await Shell.Guard(Load);
+    }
+    [RelayCommand] private async Task Install()
+    {
+        if (await Shell.Run("ZeroTier installieren", (progress, token) => ZeroTier.Install(progress, token)))
+            Shell.Show(Shell.IsHost ? "ZeroTier ist installiert. Jetzt unten deinem Netzwerk beitreten." : "ZeroTier ist installiert. Den Beitritt erledigt „Spielen“ mit deinem Einladungscode.");
         await Shell.Guard(Load);
     }
     [RelayCommand] private Task Start() => Switch(true);
