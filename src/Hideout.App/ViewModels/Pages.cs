@@ -33,7 +33,7 @@ public sealed partial class PlayerViewModel : PageViewModel
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CanForget))] public partial bool HasInvite { get; set; }
     [ObservableProperty] public partial string Folder { get; set; }
     // Der erste Wert ist nur der Vorschlag, gemerkt wird erst eine Änderung
-    partial void OnFolderChanged(string? oldValue, string newValue) { if (oldValue is not null) Shell.RememberTarget(newValue); }
+    partial void OnFolderChanged(string oldValue, string newValue) { if (oldValue is not null) Shell.RememberTarget(newValue); }
     [ObservableProperty] public partial bool NeedsFolder { get; set; }
     [ObservableProperty] public partial string ActionText { get; set; } = "Einrichten";
     [ObservableProperty] public partial bool CanAct { get; set; }

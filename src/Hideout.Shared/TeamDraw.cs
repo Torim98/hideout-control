@@ -51,20 +51,23 @@ public static class TeamDraw
 /// <summary>Passt die Gruppengrößen der KI-PMCs an die Teamgröße der Spieler an.</summary>
 public static class BotGroups
 {
+    private const int LargestGroup = 5;
+
     /// <summary>
-    /// EFT zieht zufällig einen Eintrag der Liste als Zahl der Begleiter. Die meisten Gruppen sind so groß
-    /// wie ein Spielerteam, etwa jede dritte ist um eins kleiner.
+    /// EFT zieht für jede Gruppe zufällig einen Eintrag der Liste als Zahl der Begleiter, mehrfache Einträge kommen öfter.
+    /// Die Größen streuen um das Spielerteam: am häufigsten gleich groß, oft um eins daneben, selten um zwei.
+    /// Einzelkämpfer treffen meist auf Einzelne und ab und zu auf ein Duo.
     /// </summary>
     public static string EscortAmount(TeamMode mode, int teamSize, int playerCount)
     {
         var size = mode switch
         {
             TeamMode.FreeForAll => 1,
-            TeamMode.OneTeam => Math.Clamp(playerCount, 1, 5),
-            _ => Math.Clamp(teamSize, 2, 5),
+            TeamMode.OneTeam => Math.Clamp(playerCount, 1, LargestGroup),
+            _ => Math.Clamp(teamSize, 2, LargestGroup),
         };
-        var escorts = size - 1;
-        return escorts == 0 ? "0" : $"{escorts - 1},{escorts},{escorts}";
+        (int Offset, int Weight)[] spread = size == 1 ? [(0, 4), (1, 1)] : [(-2, 1), (-1, 2), (0, 4), (1, 2), (2, 1)];
+        return string.Join(',', spread.Where(entry => size + entry.Offset is >= 1 and <= LargestGroup).SelectMany(entry => Enumerable.Repeat(size + entry.Offset - 1, entry.Weight)));
     }
 
     public static double AverageSize(string? escorts)

@@ -65,8 +65,8 @@ public class TeamDrawTests
     }
 
     [Theory]
-    [InlineData(TeamMode.FreeForAll, 2, 5, "0"), InlineData(TeamMode.Teams, 2, 6, "0,1,1"), InlineData(TeamMode.Teams, 4, 8, "2,3,3"), InlineData(TeamMode.OneTeam, 2, 3, "1,2,2"), InlineData(TeamMode.OneTeam, 2, 9, "3,4,4")]
-    public void Botgruppen_folgen_der_Teamgroesse(TeamMode mode, int size, int players, string expected) => Assert.Equal(expected, BotGroups.EscortAmount(mode, size, players));
+    [InlineData(TeamMode.FreeForAll, 2, 5, "0,0,0,0,1"), InlineData(TeamMode.Teams, 2, 6, "0,0,1,1,1,1,2,2,3"), InlineData(TeamMode.Teams, 4, 8, "1,2,2,3,3,3,3,4,4"), InlineData(TeamMode.OneTeam, 2, 3, "0,1,1,2,2,2,2,3,3,4"), InlineData(TeamMode.OneTeam, 2, 9, "2,3,3,4,4,4,4")]
+    public void Botgruppen_streuen_um_die_Teamgroesse(TeamMode mode, int size, int players, string expected) => Assert.Equal(expected, BotGroups.EscortAmount(mode, size, players));
 
     [Fact]
     public void Botzahl_waechst_hoechstens_um_die_Haelfte()
@@ -93,17 +93,30 @@ public class SpawnPlannerTests
         for (var team = 0; team < 8; team++) Assert.Equal(SpawnPlanner.Pick(points, 42, team), SpawnPlanner.Pick(shuffled, 42, team));
     }
 
+    private static double Distance(SpawnCandidate a, SpawnCandidate b) => Math.Sqrt(Math.Pow(a.X - b.X, 2) + Math.Pow(a.Y - b.Y, 2) + Math.Pow(a.Z - b.Z, 2));
+
     [Fact]
-    public void Teams_starten_weit_auseinander_und_nie_am_selben_Punkt()
+    public void Teams_starten_zufaellig_aber_nie_direkt_nebeneinander()
     {
-        for (var seed = 0; seed < 200; seed++)
+        var gaps = new List<double>();
+        for (var seed = 0; seed < 400; seed++)
         {
             var points = Map(60, seed);
             var spots = Enumerable.Range(0, 5).Select(team => SpawnPlanner.Pick(points, seed, team)).ToList();
             Assert.Equal(5, spots.Distinct().Count());
-            var closest = (from a in spots from b in spots where a != b select Math.Sqrt(Math.Pow(a.X - b.X, 2) + Math.Pow(a.Z - b.Z, 2))).Min();
-            Assert.True(closest > 150, $"Seed {seed}: nur {closest:0} m");
+            Assert.True((from a in spots from b in spots where a != b select Distance(a, b)).Min() >= 120, $"Seed {seed}");
+            gaps.Add(Distance(spots[0], spots[1]));
         }
+        // Mal nah, mal fern: Der Abstand darf kein Muster verraten
+        Assert.InRange(gaps.Count(gap => gap < 350), 60, 200);
+        Assert.InRange(gaps.Count(gap => gap > 700), 60, 200);
+    }
+
+    [Fact]
+    public void Kleine_Karte_haelt_kleineren_Abstand()
+    {
+        var factory = Map(20, 3).Select(p => p with { X = p.X / 12, Y = 0, Z = p.Z / 12 }).ToList();
+        for (var seed = 0; seed < 100; seed++) Assert.True(Distance(SpawnPlanner.Pick(factory, seed, 0), SpawnPlanner.Pick(factory, seed, 1)) >= 15);
     }
 
     [Fact]
@@ -112,6 +125,7 @@ public class SpawnPlannerTests
     [Fact]
     public void Mehr_Teams_als_Punkte_stuerzt_nicht_ab()
     {
+        Assert.Equal(3, Enumerable.Range(0, 3).Select(team => SpawnPlanner.Pick(Map(3, 1), 7, team)).Distinct().Count());
         for (var team = 0; team < 10; team++) SpawnPlanner.Pick(Map(3, 1), 7, team);
         Assert.Throws<ArgumentException>(() => SpawnPlanner.Pick([], 1, 0));
     }
