@@ -21,7 +21,11 @@ Der SPT-Launcher prüft vor jedem Spielstart nur die Existenz eines lokalen EFT-
 |---|---|
 | Server | Start, Stopp, Log-Auswertung, Wertung, Teams, Karte, Einladung |
 | Mods | Installieren samt Abhängigkeiten, aktualisieren, deaktivieren, aus Datei hinzufügen |
-| Mod-Ampel | Welche Mods des alten 3.9.8-Setups gibt es für eine SPT-Version schon? |
+| Mod-Ampel | Welche Mods eurer Liste gibt es für eine SPT-Version schon? Liste anpassbar, Mods einzeln installierbar |
+| Mod-Einstellungen | Werte von Server- und Client-Mods ändern, aus alten Dateien übernehmen, als Vorgabe verteilen |
+| Spieleinstellungen | Maus, FOV, Leistung, Grafik und Ton von Tarkov, samt Übernahme alter Einstellungen und Tasten |
+| Profile | Spielerprofile ansehen, zurücksetzen (Wipe) und löschen, immer mit Backup |
+| Netzwerk | ZeroTier installieren, beitreten, Geräte freigeben, Verbindung testen |
 | Rangliste | Punkte, Kampf- und Teamstatistiken, beste Duos, letzte Raids |
 | Regeln | Punktetabelle, Stash-Größe, Bot-Gruppen, Fika-Optionen |
 | Updates | Prüft einen Versionswechsel vorab und führt ihn mit Backup durch |
@@ -40,7 +44,7 @@ Scav-Kills als Scav zählen nicht. Ist die Kartenauslosung an, zählt ein Raid n
 ./HideoutControl-linux-x64 run ~/spt
 ./HideoutControl-linux-x64 invite ~/spt 10.147.0.5
 ```
-Eine vollständige Liste zeigt `--help`. Offen sein müssen TCP 6969 (Server) und beim Raid-Host UDP 25565. Der Server gehört in ein VPN wie ZeroTier, nicht offen ins Internet.
+Eine vollständige Liste zeigt `--help`. Offen sein müssen TCP 6969 (Server) und beim Raid-Host UDP 25565. Der Server gehört in ein VPN, nicht offen ins Internet. ZeroTier ist eingebaut: Die Netzwerk-ID steckt im Einladungscode, Mitspieler treten automatisch bei und müssen vom Besitzer des Netzwerks nur einmal freigegeben werden.
 
 ## Wie es funktioniert
 - **`mods/Hideout.ServerMod`** läuft im SPT-Server: lost Teams, wertet das Raid-Ende aus, verteilt Client-Mods und passt Bot-Gruppen und Stash an.

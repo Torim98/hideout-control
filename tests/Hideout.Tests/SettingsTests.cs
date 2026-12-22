@@ -1,0 +1,134 @@
+using System.Text.Json.Nodes;
+using Hideout.Core;
+
+namespace Hideout.Tests;
+
+public class SettingsTests
+{
+    private const string Json = "// Kopf\r\n{\r\n  \"fov\": 75, // Blickfeld\r\n  /* Tausch */\r\n  \"showBarter\": true,\r\n  \"name\": \"Größe \\\"A\\\"\",\r\n  \"tief\": { \"werte\": [1, 2.50, 3,], \"leer\": null },\r\n}\r\n";
+    private const string Cfg = "## Settings file was created by plugin FOV Fix v2.1\n## Plugin GUID: x\n\n[1. Allgemein]\n\n## Höhe des Werts\n# Setting type: Int32\n# Default value: 75\n# Acceptable value range: From 1 to 150\nFOV Max = 75\n\n# Setting type: Boolean\n# Default value: true\nAn = true\n\n# Setting type: Stufe\n# Default value: Low\n# Acceptable values: Low, High\nQualität = Low\n\n# Setting type: KeyboardShortcut\n# Default value: \nTaste = \n";
+
+    [Fact]
+    public void Json_aendert_nur_den_einen_Wert()
+    {
+        var document = ConfigDocument.Parse(Json);
+        Assert.Equal(["fov", "showBarter", "name", "tief/werte/[1]", "tief/werte/[2]", "tief/werte/[3]"], document.Entries.Select(entry => entry.Id));
+        Assert.Equal(("Blickfeld", "Tausch"), (document.Entries[0].Description, document.Entries[1].Description));
+        Assert.Equal(Json, document.With(new Dictionary<string, string>()));
+        Assert.Equal(Json.Replace(": true", ": false").Replace("2.50", "9").Replace("Größe \\\"A\\\"", "ä\\\\b"), document.With(new Dictionary<string, string> { ["showBarter"] = "false", ["tief/werte/[2]"] = "9", ["name"] = "ä\\b" }));
+        Assert.Throws<HideoutException>(() => document.With(new Dictionary<string, string> { ["fov"] = "75; x" }));
+        Assert.Throws<HideoutException>(() => document.With(new Dictionary<string, string> { ["fov"] = "NaN" }));
+    }
+
+    [Fact]
+    public void BepInEx_kennt_Typ_Bereich_und_Auswahl()
+    {
+        var document = ConfigDocument.Parse(Cfg);
+        Assert.Equal("FOV Fix", document.Title);
+        Assert.Equal([ConfigKind.Number, ConfigKind.Flag, ConfigKind.Choice, ConfigKind.Text], document.Entries.Select(entry => entry.Kind));
+        Assert.Equal((1, 150, "75", "Höhe des Werts"), (document.Entries[0].Min, document.Entries[0].Max, document.Entries[0].Default, document.Entries[0].Description));
+        var changed = document.With(new Dictionary<string, string> { ["1. Allgemein/FOV Max"] = "90", ["1. Allgemein/Qualität"] = "High", ["1. Allgemein/Taste"] = "F6" });
+        Assert.Equal(Cfg.Replace("FOV Max = 75", "FOV Max = 90").Replace("Qualität = Low", "Qualität = High").Replace("Taste = \n", "Taste = F6\n"), changed);
+        Assert.Throws<HideoutException>(() => document.With(new Dictionary<string, string> { ["1. Allgemein/FOV Max"] = "151" }));
+        Assert.Throws<HideoutException>(() => document.With(new Dictionary<string, string> { ["1. Allgemein/Qualität"] = "Ultra" }));
+    }
+
+    [Fact]
+    public void Alte_Datei_uebernimmt_nur_Passendes()
+    {
+        var adopted = ConfigDocument.Parse(Cfg).Adopt(ConfigDocument.Parse(Cfg.Replace("FOV Max = 75", "FOV Max = 90").Replace("Qualität = Low", "Qualität = Weg").Replace("An = true", "Gibtsnicht = true")));
+        Assert.Equal([new("1. Allgemein/FOV Max", "90")], adopted);
+        Assert.Equal(["fov"], ConfigDocument.Parse(Json).Adopt(ConfigDocument.Parse(Json.Replace("75", "90").Replace("2.50", "7"))).Keys);
+    }
+
+    [Fact]
+    public void Speichern_erkennt_fremde_Aenderung()
+    {
+        using var temp = new TempFolder();
+        var path = temp.File("a.json", Json);
+        var document = ConfigDocument.Load(path);
+        document.Save(path, new Dictionary<string, string> { ["fov"] = "90" });
+        Assert.Contains("\"fov\": 90, // Blickfeld", File.ReadAllText(path));
+        Assert.Equal(Json, File.ReadAllText(path + ".bak"));
+        Assert.Throws<HideoutException>(() => document.Save(path, new Dictionary<string, string> { ["fov"] = "91" }));
+    }
+
+    [Fact]
+    public void Spieleinstellungen_warten_auf_den_ersten_Start()
+    {
+        using var temp = new TempFolder();
+        var game = new GameSettings(new SptInstall(temp.Path));
+        temp.File("alt/Control.ini", """{"MouseSensitivity":0.7,"keyBindings":[{"keyName":"Jump","variants":[{"keyCode":["J"]}]},{"keyName":"Weg","variants":[]}]}""");
+        temp.File("alt/Game.ini", """{"FieldOfView":75,"HeadBobbing":9}""");
+        var old = GameSettings.ReadOld(Path.Combine(temp.Path, "alt"));
+        Assert.Equal(2, old.Count);
+        Assert.False(game.Save(old, Path.Combine(temp.Path, "alt")));
+        Assert.Equal("0.7", game.Load().Single(entry => entry.Id == "Control.ini/MouseSensitivity").Value);
+
+        temp.File("SPT_Runtime/user/sptSettings/Control.ini", """{"Version":5,"MouseSensitivity":0.5,"keyBindings":[{"keyName":"Jump","variants":[{"keyCode":["Space"]}]},{"keyName":"Neu","variants":[{"keyCode":["N"]}]}]}""");
+        Assert.False(game.ApplyWaiting());
+        temp.File("SPT_Runtime/user/sptSettings/Game.ini", """{"Version":2,"FieldOfView":60}""");
+        Assert.True(game.ApplyWaiting());
+        Assert.False(game.HasWaiting);
+        var control = JsonNode.Parse(File.ReadAllText(Path.Combine(game.Folder, "Control.ini")))!;
+        Assert.Equal((5, 0.7, "J", "N"), (control["Version"]!.GetValue<int>(), control["MouseSensitivity"]!.GetValue<double>(), control["keyBindings"]![0]!["variants"]![0]!["keyCode"]![0]!.ToString(), control["keyBindings"]![1]!["variants"]![0]!["keyCode"]![0]!.ToString()));
+        Assert.Equal(2, control["keyBindings"]!.AsArray().Count);
+        Assert.Equal("""{"Version":2,"FieldOfView":75}""", File.ReadAllText(Path.Combine(game.Folder, "Game.ini")));
+        Assert.DoesNotContain(game.Load(), entry => entry.Id == "Game.ini/HeadBobbing");
+    }
+
+    [Fact]
+    public async Task Profile_wipen_und_loeschen_mit_Backup()
+    {
+        using var temp = new TempFolder();
+        const string id = "6789abcdef0123456789abcd", other = "0123456789abcdef01234567";
+        temp.File($"SPT_Runtime/user/profiles/{id}.json", """{"info":{"id":"6789abcdef0123456789abcd","username":"tom","wipe":false,"edition":"Standard","totalInGame":7200},"characters":{"pmc":{"Info":{"Nickname":"Jäger","Level":12,"Side":"Usec"},"Zahl":1.50}}}""");
+        temp.File($"SPT_Runtime/user/profiles/{other}.json", "kaputt");
+        temp.File($"SPT_Runtime/user/profiles/{id}-corrupt.json");
+        var backups = new BackupService(new SptInstall(temp.Path), Path.Combine(temp.Path, "backups"), 5);
+        var service = new ProfileService(new SptInstall(temp.Path), 6998, backups);
+        Assert.Equal(2, service.List().Count);
+        var profile = service.List().Single(entry => entry.Id == id);
+        Assert.Equal(("Jäger", 12, "Standard", false, 2.0), (profile.Name, profile.Level, profile.Edition, profile.WipePending, profile.Played.TotalHours));
+        Assert.True(service.List().Single(entry => entry.Id == other).Broken);
+
+        await service.Wipe([id]);
+        Assert.True(service.List().Single(entry => entry.Id == id).WipePending);
+        var text = File.ReadAllText(Path.Combine(temp.Path, "SPT_Runtime/user/profiles", id + ".json"));
+        Assert.Contains("1.50", text); Assert.Contains("Jäger", text);
+        await service.Delete(other);
+        Assert.Single(service.List());
+        Assert.Equal(2, backups.List().Count);
+        await Assert.ThrowsAsync<HideoutException>(() => service.Delete("../../x"));
+    }
+
+    [Fact]
+    public void Eigene_Modliste_bleibt_getrennt_vom_Katalog()
+    {
+        List<CatalogMod> catalog = [new("Fika", 1, null, true, false, null, []), new("SAIN", 2, null, false, false, null, [])];
+        var changes = new CatalogChanges { Hidden = ["Fika", "SAIN"], Added = [new("Neu", 9, null, false, false, null, [])], Optional = new() { ["Neu"] = true } };
+        var list = changes.Apply(catalog);
+        Assert.Equal(["Fika", "Neu"], list.Select(mod => mod.Name));
+        Assert.True(list[1].Optional);
+        var real = ReadinessService.Catalog().First(mod => !mod.Required && mod.ForgeId is not null);
+        var removed = new CatalogChanges().Remove(real);
+        Assert.DoesNotContain(removed.Apply(ReadinessService.Catalog()), mod => mod.Name == real.Name);
+        Assert.Contains(removed.Add(new ForgeMod(real.ForgeId!.Value, "Anders", null, null, null, null, null, null)).Apply(ReadinessService.Catalog()), mod => mod.Name == real.Name);
+    }
+
+    [Fact]
+    public void Einladung_traegt_das_Netzwerk_und_alte_Codes_gelten_weiter()
+    {
+        var invite = new Invite("S", "https://10.147.18.2:6969", "k", new string('A', 64), "0123456789abcdef");
+        Assert.Equal(invite, Invite.Decode(invite.Encode()));
+        Assert.Throws<HideoutException>(() => Invite.Decode((invite with { Network = "0123456789abcdef\" & calc" }).Encode()));
+        var old = "HC1-" + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes($$"""{"Name":"S","Url":"https://10.0.0.1:1","Key":"k","Fingerprint":"{{new string('A', 64)}}"}""")).TrimEnd('=');
+        Assert.Null(Invite.Decode(old).Network);
+        var network = new ZeroTierNetwork(null, "10.147.18.217", 24);
+        Assert.True(network.Contains("10.147.18.3")); Assert.False(network.Contains("10.147.19.3")); Assert.False(network.Contains("host.example"));
+        Assert.Null(ZeroTier.Find("0123456789abcdef", "10.147.18.3", [network with { Id = "ffffffffffffffff" }]));
+        Assert.NotNull(ZeroTier.Find("0123456789abcdef", "10.147.18.3", [network]));
+        var card = network with { Id = "0123456789abcdef" };
+        Assert.Equal([card], ZeroTier.Distinct([card with { Address = null, Prefix = 0 }, card, card with { Address = null, Prefix = 0 }]));
+    }
+}

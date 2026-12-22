@@ -1,0 +1,19 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:Hideout.App.ViewModels" xmlns:core="using:Hideout.Core" x:Class="Hideout.App.Views.ConfigView" x:DataType="vm:ConfigViewModel">
+  <Grid RowDefinitions="Auto,*" Margin="30,26,0,0">
+    <StackPanel Spacing="12" MaxWidth="860" HorizontalAlignment="Left" Margin="0,0,30,12">
+      <StackPanel><TextBlock Classes="h1" Text="Mod-Einstellungen"/><TextBlock Classes="muted" Text="Geändert wird nur der einzelne Wert, der Rest der Datei bleibt unberührt. Die vorige Fassung liegt als .bak daneben."/></StackPanel>
+      <Grid ColumnDefinitions="*,10,240"><ComboBox ItemsSource="{Binding Files}" SelectedItem="{Binding Selected}" HorizontalAlignment="Stretch" PlaceholderText="Mod wählen"/><TextBox Grid.Column="2" Text="{Binding Filter}" PlaceholderText="Einstellung suchen"/></Grid>
+      <WrapPanel IsEnabled="{Binding HasFile}">
+        <Button Classes="primary" Margin="0,0,8,8" Command="{Binding SaveCommand}" IsEnabled="{Binding HasChanges}" Content="Speichern"/>
+        <Button Margin="0,0,8,8" Command="{Binding DiscardCommand}" IsVisible="{Binding HasChanges}" Content="Verwerfen"/>
+        <Button Margin="0,0,8,8" Command="{Binding ImportCommand}" Content="Aus alter Datei übernehmen"/>
+        <Button Margin="0,0,8,8" Command="{Binding ShareCommand}" IsVisible="{Binding CanShare}" Content="Als Vorgabe für alle"/>
+        <Button Classes="link" Margin="0,0,8,8" Command="{Binding OpenFileCommand}" Content="Ordner öffnen"/>
+      </WrapPanel>
+      <CheckBox IsChecked="{Binding ShowAll}" IsVisible="{Binding Shell.IsHost}" Content="Auch Datendateien der Server-Mods zeigen"/>
+      <TextBlock Foreground="{StaticResource Accent}" Text="{Binding ChangeText}" IsVisible="{Binding HasChanges}"/>
+      <TextBlock Classes="muted" Text="{Binding Hint}" IsVisible="{Binding Hint, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+    </StackPanel>
+    <ScrollViewer Grid.Row="1" Padding="0,0,30,26"><ItemsControl ItemsSource="{Binding Rows}"/></ScrollViewer>
+  </Grid>
+</UserControl>

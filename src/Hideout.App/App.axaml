@@ -12,6 +12,24 @@
     <DataTemplate DataType="vm:PlayerViewModel"><v:PlayerView/></DataTemplate>
     <DataTemplate DataType="vm:ModsViewModel"><v:ModsView/></DataTemplate>
     <DataTemplate DataType="vm:ReadinessViewModel"><v:ReadinessView/></DataTemplate>
+    <DataTemplate DataType="vm:ConfigViewModel"><v:ConfigView/></DataTemplate>
+    <DataTemplate DataType="vm:GameSettingsViewModel"><v:GameSettingsView/></DataTemplate>
+    <DataTemplate DataType="vm:ProfilesViewModel"><v:ProfilesView/></DataTemplate>
+    <DataTemplate DataType="vm:NetworkViewModel"><v:NetworkView/></DataTemplate>
+    <DataTemplate DataType="vm:SettingRow"><StackPanel>
+      <TextBlock Classes="h2" Margin="0,14,0,8" Text="{Binding Header}" IsVisible="{Binding Header, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+      <Border Classes="row"><Grid ColumnDefinitions="*,16,Auto,Auto">
+        <StackPanel VerticalAlignment="Center"><TextBlock FontWeight="SemiBold" Text="{Binding Title}"/>
+          <TextBlock Classes="muted small" Text="{Binding Note}" IsVisible="{Binding Note, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+          <TextBlock Classes="small" Foreground="{StaticResource Bad}" Text="{Binding Problem}" IsVisible="{Binding Problem, Converter={x:Static ObjectConverters.IsNotNull}}"/></StackPanel>
+        <Button Grid.Column="2" Classes="link" Command="{Binding ResetCommand}" IsVisible="{Binding CanReset}" Content="Standard" VerticalAlignment="Center"/>
+        <Panel Grid.Column="3" VerticalAlignment="Center">
+          <ToggleSwitch IsVisible="{Binding IsFlag}" IsChecked="{Binding Flag}" OnContent="An" OffContent="Aus"/>
+          <ComboBox IsVisible="{Binding IsChoice}" ItemsSource="{Binding Choices}" SelectedItem="{Binding Choice}" MinWidth="180"/>
+          <StackPanel IsVisible="{Binding IsText}" Orientation="Horizontal" Spacing="12"><Slider IsVisible="{Binding HasRange}" Width="200" Minimum="{Binding Min}" Maximum="{Binding Max}" Value="{Binding Slide}" VerticalAlignment="Center"/><TextBox Text="{Binding Value}" MinWidth="90" MaxWidth="260" VerticalAlignment="Center"/></StackPanel>
+        </Panel>
+      </Grid></Border>
+    </StackPanel></DataTemplate>
     <DataTemplate DataType="vm:LeaderboardViewModel"><v:LeaderboardView/></DataTemplate>
     <DataTemplate DataType="vm:RulesViewModel"><v:RulesView/></DataTemplate>
     <DataTemplate DataType="vm:UpdateViewModel"><v:UpdateView/></DataTemplate>

@@ -17,12 +17,12 @@ public sealed partial class PlayerStep(string title) : ObservableObject
 /// <summary>Für Mitspieler: Code einfügen, ein Knopf erledigt den Rest.</summary>
 public sealed partial class PlayerViewModel : PageViewModel
 {
-    private readonly PlayerStep _invite = new("Einladung"), _system = new("System"), _game = new("Escape from Tarkov"), _spt = new("SPT"), _mods = new("Mods");
+    private readonly PlayerStep _invite = new("Einladung"), _network = new("Netzwerk"), _system = new("System"), _game = new("Escape from Tarkov"), _spt = new("SPT"), _mods = new("Mods");
     private SyncPlan? _plan;
 
     public PlayerViewModel(ShellViewModel shell) : base(shell, "Spielen", Icons.Play)
     {
-        Steps = shell.IsHost ? [_game, _spt, _mods] : [_invite, _system, _game, _spt, _mods];
+        Steps = shell.IsHost ? [_game, _spt, _mods] : [_invite, _network, _system, _game, _spt, _mods];
         Folder = shell.Settings.TargetFolder ?? shell.Settings.PlayerRoot ?? SptInstaller.SuggestTarget();
         UseMarker = shell.Settings.UseClientMarker;
     }
@@ -61,6 +61,10 @@ public sealed partial class PlayerViewModel : PageViewModel
             _ => "Kein Marker. Wird er aktiviert, genügt ein Platzhalter für die Launcher-Prüfung – das Original-EFT muss dann nicht installiert sein.",
         };
         Set(_invite, HasInvite, HasInvite && !Shell.IsHost ? $"{Invite.Decode(Shell.Settings.Invite).Name} · {new Uri(Invite.Decode(Shell.Settings.Invite).Url).Host}" : "Code vom Host einfügen");
+        var needed = Shell.IsHost || !HasInvite ? null : Invite.Decode(Shell.Settings.Invite);
+        var joined = needed?.Network is { } id ? ZeroTier.Find(id, new Uri(needed.Url).Host) : null;
+        Set(_network, needed is not null && (needed.Network is null || joined is { Address: not null }), needed is null ? "Steht im Einladungscode" : needed.Network is null ? "Der Code enthält kein ZeroTier-Netzwerk" 
+            : joined is { Address: { } address } ? $"ZeroTier verbunden · {address}" : joined is not null ? $"Wartet auf Freigabe durch den Host. Deine Geräte-ID: {ZeroTier.DeviceId() ?? "unter „Netzwerk“"}" : "ZeroTier wird automatisch eingerichtet");
         // Ein aktiver Marker genügt für den Launcher-Start, auch ohne lokales EFT
         Set(_game, game is not null || marker is { Kind: ClientMarkerKind.Marker or ClientMarkerKind.Official },
             game is not null ? $"{game.Version} · {game.Source}"
@@ -128,9 +132,10 @@ public sealed partial class PlayerViewModel : PageViewModel
         var ready = Steps.All(step => step.Done);
         var online = _plan is not null;
         // Ein fehlendes oder altes EFT sperrt nichts, das Einrichten kümmert sich darum
-        CanAct = HasInvite && (!_spt.Done || _game.Done && online);
-        ActionText = !_spt.Done ? "Alles einrichten" : !online ? "Server offline" : ready ? "Spielen" : "Aktualisieren und spielen";
-        Headline = !HasInvite ? "Einladungscode einfügen" : !_spt.Done ? "Bereit zum Einrichten" : !_game.Done ? "Dein EFT wurde nicht gefunden" : !online ? "Der Server ist gerade nicht erreichbar" : ready ? "Alles bereit" : "Es gibt Neues vom Server";
+        var network = Shell.IsHost || _network.Done;
+        CanAct = HasInvite && (!network || !_spt.Done || _game.Done && online);
+        ActionText = !_spt.Done ? "Alles einrichten" : !network ? "Netzwerk verbinden" : !online ? "Server offline" : ready ? "Spielen" : "Aktualisieren und spielen";
+        Headline = !HasInvite ? "Einladungscode einfügen" : !_spt.Done ? "Bereit zum Einrichten" : !network ? "Noch nicht im Netzwerk" : !_game.Done ? "Dein EFT wurde nicht gefunden" : !online ? "Der Server ist gerade nicht erreichbar" : ready ? "Alles bereit" : "Es gibt Neues vom Server";
     }
 
     partial void OnUseMarkerChanged(bool value) => Shell.Update(settings => settings with { UseClientMarker = value });
@@ -162,6 +167,14 @@ public sealed partial class PlayerViewModel : PageViewModel
 
     [RelayCommand] private async Task Act()
     {
+        if (!Shell.IsHost && !_network.Done && Shell.Settings.Invite is { } code)
+        {
+            // Zuerst das Netzwerk, erst damit verrät der Server seine SPT-Version
+            var invite = Invite.Decode(code);
+            var joined = await Shell.Run("ZeroTier verbinden", (progress, token) => ZeroTier.Ensure(invite.Network!, new Uri(invite.Url).Host, progress, token));
+            await Shell.Guard(Load);
+            if (!joined) return;
+        }
         if (!_spt.Done)
         {
             if (!await Shell.Run("Einrichten", Setup)) { await Shell.Guard(Load); return; }
@@ -171,15 +184,19 @@ public sealed partial class PlayerViewModel : PageViewModel
         await Shell.Run("Spiel starten", async (progress, token) =>
         {
             var install = Shell.PlayerInstall!;
+            string? settingsProblem = null;
             using var client = Connect();
             var sync = new SyncClient(install, client);
             await sync.Apply(await sync.Plan(token), progress, token);
             // Vor dem Launcher-Start: Die Client-Prüfung darf nicht an einem fehlenden Original scheitern
             if (Shell.Settings.UseClientMarker) await ClientMarker.Apply(install.Root, Shell.Settings, progress, token);
+            // Gemerkte Spieleinstellungen dürfen den Start nie verhindern
+            try { new GameSettings(install).ApplyWaiting(); }
+            catch (Exception ex) when (ex is HideoutException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { settingsProblem = ex.Message; }
             var address = new Uri(client.Url).Authority;
             LauncherConfig.SetServer(install, Shell.IsHost ? "Mein Server" : Invite.Decode(Shell.Settings.Invite).Name, address, OperatingSystem.IsLinux());
             Process.Start(new ProcessStartInfo(install.LauncherExe) { WorkingDirectory = install.Runtime, UseShellExecute = false });
-            Shell.Show("Der SPT-Launcher öffnet sich. Dort dein Profil wählen und „Start Game“ klicken.");
+            Shell.Show("Der SPT-Launcher öffnet sich. Dort dein Profil wählen und „Start Game“ klicken." + (settingsProblem is null ? "" : $" Spieleinstellungen nicht eingetragen: {settingsProblem}"));
         });
         await Shell.Guard(Load);
     }
@@ -302,12 +319,17 @@ public sealed partial class ModsViewModel(ShellViewModel shell) : PageViewModel(
     }
 }
 
-public sealed record ReadinessRow(ReadinessItem Item)
+public sealed record ReadinessRow(ReadinessItem Item, ReadinessViewModel Owner)
 {
     public string State => Item.State switch { ReadyState.Ready => "Bereit", ReadyState.Alternative => "Ersatz", ReadyState.Missing => "Fehlt", _ => "Nicht nötig" };
     public string Color => Item.State switch { ReadyState.Ready => "#7FB069", ReadyState.Alternative => "#D9A441", ReadyState.Missing => "#C8553D", _ => "#6B756E" };
-    public string Old => Item.Mod.Old is null ? "" : $"3.9.8: {Item.Mod.Old}";
+    public string Old => string.Join(" · ", new[] { Item.Mod.Old is null ? null : $"3.9.8: {Item.Mod.Old}", Item.Mod.Hint is null ? null : $"bei euch: {Item.Mod.Hint}" }.OfType<string>());
+    public bool HasOld => Old.Length > 0;
     public bool CanInstall { get; init; }
+    public bool Installed { get; init; }
+    public bool HasPage => Item.Url?.StartsWith("https://") == true;
+    public bool CanEdit => !Item.Mod.Required;
+    public string OptionalText => Item.Mod.Optional ? "Zählt wieder mit" : "Zählt nicht mit";
 }
 
 public sealed partial class ReadinessViewModel(ShellViewModel shell) : PageViewModel(shell, "Mod-Ampel", Icons.Check)
@@ -319,6 +341,10 @@ public sealed partial class ReadinessViewModel(ShellViewModel shell) : PageViewM
     [ObservableProperty] public partial string Summary { get; set; } = "";
     [ObservableProperty] public partial double Percent { get; set; }
     [ObservableProperty] public partial bool CanInstallAll { get; set; }
+    public ObservableCollection<ForgeMod> Found { get; } = [];
+    [ObservableProperty] public partial string Query { get; set; } = "";
+    [ObservableProperty] public partial string? InstallHint { get; set; }
+    [ObservableProperty] public partial bool IsCustom { get; set; }
 
     public override async Task Load()
     {
@@ -339,19 +365,40 @@ public sealed partial class ReadinessViewModel(ShellViewModel shell) : PageViewM
         if (Selected is not { } spt) return;
         var result = await ReadinessService.Check(spt);
         if (spt != Selected) return;
-        var installed = Shell.HostInstall is { HasServer: true } install && install.Version()?.Spt == spt ? new ModManager(install).List().Select(mod => mod.ForgeId).ToHashSet() : null;
+        var own = Shell.HostInstall is { HasServer: true } install ? install.Version()?.Spt : null;
+        var installed = own == spt ? new ModManager(Shell.HostInstall!).List().Select(mod => mod.ForgeId).ToHashSet() : null;
+        InstallHint = own is null ? "Installieren geht, sobald der Server eingerichtet ist." : own != spt ? $"Installieren geht nur für deine Version, also SPT {own}." : null;
+        IsCustom = !CatalogChanges.Load().IsEmpty;
         Rows.Clear();
-        foreach (var item in result.Items.OrderBy(item => item.State)) Rows.Add(new ReadinessRow(item) { CanInstall = installed is not null && item.InstallId is { } id && !installed.Contains(id) });
+        foreach (var item in result.Items.OrderBy(item => item.State)) Rows.Add(new ReadinessRow(item, this) { CanInstall = installed is not null && item.InstallId is { } id && !installed.Contains(id), Installed = installed is not null && item.InstallId is { } has && installed.Contains(has) });
         (Verdict, Percent) = (result.Verdict, result.Percent);
         Summary = $"{result.Ready} bereit, {result.Alternative} als Ersatz, {result.Total - result.Ready - result.Alternative} fehlen von {result.Total} Mods";
         CanInstallAll = Rows.Any(row => row.CanInstall);
     }
 
-    [RelayCommand] private async Task InstallAll()
+    [RelayCommand] private void Details(ReadinessRow row) { if (row.HasPage) Shell.Desktop.Open(row.Item.Url!); }
+    [RelayCommand] private Task Install(ReadinessRow row) => InstallMods([row.Item.InstallId!.Value], $"{row.Item.InstallName} installieren");
+    [RelayCommand] private Task Search() => Shell.Guard(async () =>
+    {
+        // Ohne Versionsfilter: Auf der Liste sollen auch Mods stehen, auf die ihr noch wartet
+        var found = await Forge.Search(Query, null);
+        var known = Rows.Select(row => row.Item.Mod.ForgeId).ToHashSet();
+        Found.Clear();
+        foreach (var mod in found.Where(mod => !known.Contains(mod.Id)).Take(8)) Found.Add(mod);
+        if (Found.Count == 0) Shell.Show("Nichts gefunden, das nicht schon auf der Liste steht");
+    });
+    [RelayCommand] private Task Add(ForgeMod mod) { Found.Remove(mod); return Edit(changes => changes.Add(mod)); }
+    [RelayCommand] private Task Remove(ReadinessRow row) => Edit(changes => changes.Remove(row.Item.Mod));
+    [RelayCommand] private Task ToggleOptional(ReadinessRow row) => Edit(changes => changes with { Optional = new(changes.Optional) { [row.Item.Mod.Name] = !row.Item.Mod.Optional } });
+    [RelayCommand] private Task ResetList() => Edit(_ => new CatalogChanges());
+    private Task Edit(Func<CatalogChanges, CatalogChanges> change) => Shell.Guard(() => { change(CatalogChanges.Load()).Save(); return Check(); });
+
+    [RelayCommand] private Task InstallAll() => InstallMods(Rows.Where(row => row.CanInstall).Select(row => row.Item.InstallId!.Value).Distinct().ToList(), "Verfügbare Mods installieren");
+
+    private async Task InstallMods(List<int> ids, string label)
     {
         if (Shell.Server is { IsRunning: true }) { Shell.Show("Bitte erst den Server beenden", true); return; }
-        var ids = Rows.Where(row => row.CanInstall).Select(row => row.Item.InstallId!.Value).Distinct().ToList();
-        await Shell.Run("Verfügbare Mods installieren", async (progress, token) => { foreach (var id in ids) await new ModManager(Shell.HostInstall!).InstallFromForge(id, Selected!, progress, token); });
+        await Shell.Run(label, async (progress, token) => { foreach (var id in ids) await new ModManager(Shell.HostInstall!).InstallFromForge(id, Selected!, progress, token); });
         await Shell.Guard(Check);
     }
 }

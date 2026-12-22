@@ -12,7 +12,8 @@ namespace Hideout.Core;
 /// Alles, was ein Mitspieler zum Verbinden braucht. Der Zertifikat-Fingerabdruck stellt sicher, dass Mods wirklich vom
 /// Server des Hosts kommen, denn SPT nutzt ein selbstsigniertes Zertifikat.
 /// </summary>
-public sealed record Invite(string Name, string Url, string Key, string Fingerprint)
+/// <param name="Network">ZeroTier-Netzwerk des Servers, null ohne ZeroTier und in alten Codes.</param>
+public sealed record Invite(string Name, string Url, string Key, string Fingerprint, string? Network = null)
 {
     private const string Prefix = "HC1-";
 
@@ -26,7 +27,7 @@ public sealed record Invite(string Name, string Url, string Key, string Fingerpr
             if (!code.StartsWith(Prefix)) throw new FormatException();
             var body = code[Prefix.Length..].Replace('-', '+').Replace('_', '/');
             var invite = JsonSerializer.Deserialize<Invite>(Convert.FromBase64String(body.PadRight((body.Length + 3) / 4 * 4, '='))) ?? throw new FormatException();
-            if (!Uri.TryCreate(invite.Url, UriKind.Absolute, out var url) || url.Scheme != "https" || invite.Fingerprint.Length != 64) throw new FormatException();
+            if (!Uri.TryCreate(invite.Url, UriKind.Absolute, out var url) || url.Scheme != "https" || invite.Fingerprint.Length != 64 || invite.Network is not null && !ZeroTier.IsNetworkId(invite.Network)) throw new FormatException();
             return invite;
         }
         catch (Exception ex) when (ex is FormatException or JsonException or NullReferenceException) { throw new HideoutException("Der Einladungscode ist unvollständig oder ungültig"); }
@@ -60,8 +61,8 @@ public sealed class HideoutClient : IDisposable
         return new HideoutClient($"https://127.0.0.1:{port}", keys.Admin, fingerprint);
     }
 
-    public static Invite? CreateInvite(SptInstall install, string name, string address, int port) =>
-        Keys(install) is { } keys && Fingerprint(install) is { } fingerprint ? new Invite(name, $"https://{address}:{port}", keys.Join, fingerprint) : null;
+    public static Invite? CreateInvite(SptInstall install, string name, string address, int port, string? network = null) =>
+        Keys(install) is { } keys && Fingerprint(install) is { } fingerprint ? new Invite(name, $"https://{address}:{port}", keys.Join, fingerprint, network) : null;
 
     private static KeyFile? Keys(SptInstall install) => CoreJson.Load<KeyFile>(Path.Combine(install.ModRoot, "data", "keys.json"));
 

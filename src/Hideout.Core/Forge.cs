@@ -85,11 +85,41 @@ public static class Forge
 }
 
 public sealed record CatalogAlternative(int ForgeId, string Name, string? Note);
-public sealed record CatalogMod(string Name, int? ForgeId, string? Old, bool Required, bool Optional, string? Obsolete, List<CatalogAlternative> Alternatives);
+public sealed record CatalogMod(string Name, int? ForgeId, string? Old, bool Required, bool Optional, string? Obsolete, List<CatalogAlternative> Alternatives, string? Hint = null);
+
+/// <summary>Eigene Änderungen an der mitgelieferten Liste. Getrennt gespeichert, damit neue Versionen der Liste trotzdem ankommen.</summary>
+public sealed record CatalogChanges
+{
+    public List<string> Hidden { get; init; } = [];
+    public List<CatalogMod> Added { get; init; } = [];
+    public Dictionary<string, bool> Optional { get; init; } = [];
+
+    private static string FilePath => Path.Combine(AppPaths.Root, "mod-ampel.json");
+    public static CatalogChanges Load() { try { return CoreJson.Load<CatalogChanges>(FilePath) ?? new(); } catch (JsonException) { return new(); } }
+    public void Save() => CoreJson.Save(FilePath, this);
+    public bool IsEmpty => Hidden.Count == 0 && Added.Count == 0 && Optional.Count == 0;
+
+    public List<CatalogMod> Apply(IEnumerable<CatalogMod> catalog)
+    {
+        var list = catalog.Where(mod => mod.Required || !Hidden.Contains(mod.Name)).ToList();
+        list.AddRange(Added.Where(mod => !list.Any(known => known.ForgeId is not null && known.ForgeId == mod.ForgeId)));
+        return list.Select(mod => !mod.Required && Optional.TryGetValue(mod.Name, out var optional) ? mod with { Optional = optional } : mod).ToList();
+    }
+
+    public CatalogChanges Add(ForgeMod mod) => this with
+    {
+        Hidden = Hidden.Where(name => name != mod.Name && ReadinessService.Catalog().Find(known => known.Name == name)?.ForgeId != mod.Id).ToList(),
+        Added = [.. Added.Where(known => known.ForgeId != mod.Id), new CatalogMod(mod.Name, mod.Id, null, false, false, null, [])],
+    };
+
+    public CatalogChanges Remove(CatalogMod mod) => Added.Exists(known => known.Name == mod.Name && known.ForgeId == mod.ForgeId)
+        ? this with { Added = Added.Where(known => known.ForgeId != mod.ForgeId || known.Name != mod.Name).ToList(), Hidden = ReadinessService.Catalog().Exists(known => known.ForgeId == mod.ForgeId) ? [.. Hidden, .. ReadinessService.Catalog().Where(known => known.ForgeId == mod.ForgeId).Select(known => known.Name)] : Hidden }
+        : this with { Hidden = [.. Hidden.Where(name => name != mod.Name), mod.Name] };
+}
 
 public enum ReadyState { Ready, Alternative, Missing, Obsolete }
 
-public sealed record ReadinessItem(CatalogMod Mod, ReadyState State, int? InstallId, string? InstallName, string? Version, string Detail);
+public sealed record ReadinessItem(CatalogMod Mod, ReadyState State, int? InstallId, string? InstallName, string? Version, string Detail, string? Url = null);
 public sealed record Readiness(string Spt, List<ReadinessItem> Items)
 {
     private IEnumerable<ReadinessItem> Counted => Items.Where(item => item.State != ReadyState.Obsolete && !item.Mod.Optional);
@@ -99,9 +129,9 @@ public sealed record Readiness(string Spt, List<ReadinessItem> Items)
     public double Percent => Total == 0 ? 100 : (Ready + Alternative) * 100.0 / Total;
     public bool Playable => Items.Where(item => item.Mod.Required).All(item => item.State != ReadyState.Missing);
     public string Verdict => !Playable ? "Noch nicht spielbar: Fika fehlt"
-        : Percent >= 99 ? "Euer 3.9.8-Setup ist komplett verfügbar"
+        : Percent >= 99 ? "Eure Liste ist komplett verfügbar"
         : Percent >= 70 ? "Gut spielbar, einzelne Mods fehlen noch"
-        : "Spielbar, aber noch weit weg von eurem 3.9.8-Setup";
+        : "Spielbar, aber von eurer Liste fehlt noch viel";
 }
 
 public static class ReadinessService
@@ -114,7 +144,7 @@ public static class ReadinessService
 
     public static async Task<Readiness> Check(string spt, CancellationToken token = default)
     {
-        var catalog = Catalog();
+        var catalog = CatalogChanges.Load().Apply(Catalog());
         var ids = catalog.Where(mod => mod.Obsolete is null).SelectMany(mod => mod.Alternatives.Select(a => a.ForgeId).Concat(mod.ForgeId is { } id ? [id] : [])).ToList();
         var all = Forge.ByIds(ids, null, token);
         var compatible = Forge.ByIds(ids, spt, token);
@@ -134,6 +164,6 @@ public static class ReadinessService
             var detail = mod.ForgeId is { } own ? Last(own) : "kein Eintrag";
             if (mod.Alternatives.FirstOrDefault() is { } hope) detail += $" · Ersatz {hope.Name}: {Last(hope.ForgeId)}";
             return new ReadinessItem(mod, ReadyState.Missing, null, null, null, detail);
-        }).ToList());
+        }).Select(item => item with { Url = (item.InstallId ?? item.Mod.ForgeId) is { } shown ? byId.GetValueOrDefault(shown)?.DetailUrl : null }).ToList());
     }
 }

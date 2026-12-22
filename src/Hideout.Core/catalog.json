@@ -24,7 +24,8 @@
   "required": false,
   "optional": false,
   "obsolete": null,
-  "alternatives": []
+  "alternatives": [],
+  "hint": "Einstellungen im Spiel mit F6"
  },
  {
   "name": "BigBrain",
@@ -51,7 +52,8 @@
   "required": false,
   "optional": false,
   "obsolete": null,
-  "alternatives": []
+  "alternatives": [],
+  "hint": "kann Leistung kosten"
  },
  {
   "name": "Looting Bots",
@@ -75,7 +77,8 @@
     "name": "ABPS - Acid's Bot Placement System",
     "note": "Spawnsystem mit eigenen Gruppen"
    }
-  ]
+  ],
+  "hint": "Scavs leicht, PMCs und übrige normal, Spawns „live-like random“"
  },
  {
   "name": "That's Lit",
@@ -115,7 +118,8 @@
     "name": "SPT Realism Common Lib",
     "note": "Grundlage der Einzelteile"
    }
-  ]
+  ],
+  "hint": "Medizin-Änderungen aus, alte Munitionsklasse anzeigen"
  },
  {
   "name": "Fontaine's FOV Fix",
@@ -139,7 +143,8 @@
     "name": "Fontaine's FOV Fix",
     "note": "enthält FOV-Einstellungen"
    }
-  ]
+  ],
+  "hint": "FOV auf 90"
  },
  {
   "name": "Amands's Graphics",
@@ -172,7 +177,8 @@
     "name": "All Quests Checkmarks",
     "note": null
    }
-  ]
+  ],
+  "hint": "showBarter aus"
  },
  {
   "name": "Server Value Modifier (SVM)",
@@ -220,7 +226,8 @@
     "name": "Item Valuation",
     "note": null
    }
-  ]
+  ],
+  "hint": "Schnellverkauf mit Alt + Shift + Klick"
  },
  {
   "name": "Stash Search",
@@ -457,7 +464,8 @@
   "required": false,
   "optional": false,
   "obsolete": "Stash-Größe stellt Hideout Control selbst ein",
-  "alternatives": []
+  "alternatives": [],
+  "hint": "Größe 680, heute unter „Regeln“"
  },
  {
   "name": "Zero To Hero+",

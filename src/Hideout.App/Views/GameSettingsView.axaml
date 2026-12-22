@@ -1,0 +1,16 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:Hideout.App.ViewModels" xmlns:core="using:Hideout.Core" x:Class="Hideout.App.Views.GameSettingsView" x:DataType="vm:GameSettingsViewModel">
+  <ScrollViewer Classes="page"><StackPanel Spacing="14" MaxWidth="860" HorizontalAlignment="Left">
+    <StackPanel><TextBlock Classes="h1" Text="Spieleinstellungen"/><TextBlock Classes="muted" Text="Maus, Sicht, Leistung und Ton von Tarkov. Gilt nur für SPT, dein Original-EFT bleibt unberührt."/></StackPanel>
+    <TextBlock Classes="muted" IsVisible="{Binding !Available}" Text="Richte zuerst SPT zum Mitspielen ein."/>
+    <StackPanel Spacing="14" IsVisible="{Binding Available}">
+      <TextBlock Foreground="{StaticResource Accent}" Text="{Binding Status}" IsVisible="{Binding Status, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+      <Border Classes="card"><StackPanel Spacing="10"><TextBlock Classes="h2" Text="Alte Einstellungen übernehmen"/><TextBlock Classes="muted" Text="Holt die Werte unten und deine Tastenbelegung. Aktionen, die es heute nicht mehr gibt, fallen weg."/>
+        <WrapPanel><ItemsControl ItemsSource="{Binding Old}" IsVisible="{Binding HasOld}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ItemsControl.ItemsPanel><ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:OldSettings">
+          <Button Margin="0,0,8,0" Command="{Binding $parent[UserControl].((vm:GameSettingsViewModel)DataContext).UseOldCommand}" CommandParameter="{Binding}" Content="{Binding Name}" ToolTip.Tip="{Binding Folder}"/></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+          <Button Classes="link" Command="{Binding PickOldCommand}" Content="Anderer Ordner …" VerticalAlignment="Center"/></WrapPanel></StackPanel></Border>
+      <Button Classes="primary" Command="{Binding SaveCommand}" Content="Speichern"/>
+      <ItemsControl ItemsSource="{Binding Rows}"/>
+      <Button Classes="primary" Command="{Binding SaveCommand}" Content="Speichern"/>
+    </StackPanel>
+  </StackPanel></ScrollViewer>
+</UserControl>

@@ -22,6 +22,7 @@ public interface IDesktop
 {
     Task<string?> PickFolder(string title);
     Task<IReadOnlyList<string>> PickArchives();
+    Task<string?> PickConfig(string title);
     Task Copy(string text);
     Task<bool> Confirm(string title, string text, string action);
     void Open(string target);
@@ -87,9 +88,9 @@ public sealed partial class ShellViewModel : ObservableObject
         if (NeedsRole) return;
         if (Server is null) CreateServer();
         if (IsHost)
-            foreach (var page in new PageViewModel[] { new HostViewModel(this), new ModsViewModel(this), new ReadinessViewModel(this), new LeaderboardViewModel(this), new RulesViewModel(this), new UpdateViewModel(this), new BackupViewModel(this), new SystemViewModel(this) }) Pages.Add(page);
+            foreach (var page in new PageViewModel[] { new HostViewModel(this), new ModsViewModel(this), new ReadinessViewModel(this), new ConfigViewModel(this), new GameSettingsViewModel(this), new ProfilesViewModel(this), new NetworkViewModel(this), new LeaderboardViewModel(this), new RulesViewModel(this), new UpdateViewModel(this), new BackupViewModel(this), new SystemViewModel(this) }) Pages.Add(page);
         Pages.Insert(IsHost ? 1 : 0, new PlayerViewModel(this));
-        if (!IsHost) { Pages.Add(new LeaderboardViewModel(this)); Pages.Add(new SystemViewModel(this)); }
+        if (!IsHost) { Pages.Add(new GameSettingsViewModel(this)); Pages.Add(new ConfigViewModel(this)); Pages.Add(new NetworkViewModel(this)); Pages.Add(new LeaderboardViewModel(this)); Pages.Add(new SystemViewModel(this)); }
         OnPropertyChanged(nameof(IsHost));
         OnPropertyChanged(nameof(RoleName));
         Select(Pages[0]);
@@ -103,6 +104,7 @@ public sealed partial class ShellViewModel : ObservableObject
         Current = page;
         _ = Guard(page.Load);
     }
+    public void Open<T>() where T : PageViewModel { if (Pages.OfType<T>().FirstOrDefault() is { } page) Select(page); }
     [RelayCommand] private void Dismiss() => Message = null;
     [RelayCommand] private void Cancel() => _cancel?.Cancel();
     [RelayCommand] private Task InstallUpdate() => Run("Hideout Control aktualisieren", async (progress, token) =>
@@ -179,6 +181,10 @@ public static class Icons
     public const string Play = "M7 4l12 8-12 8z";
     public const string Mods = "M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5";
     public const string Check = "M4 12l5 5L20 6";
+    public const string Sliders = "M4 8h9M17 8h3M4 16h3M11 16h9M13 6v4h4V6zM7 14v4h4v-4z";
+    public const string Game = "M7 8h10a4 4 0 0 1 4 4l-1 5-4-2H8l-4 2-1-5a4 4 0 0 1 4-4zM8 10v4M6 12h4M16 12h.01";
+    public const string People = "M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 20c0-4 3-6 6-6s6 2 6 6M16 5a3 3 0 0 1 0 6M17 14c2 .5 4 2.500 4 6";
+    public const string Network = "M12 4v5M12 9l-6 6M12 9l6 6M10 2h4v3h-4zM4 15h4v4H4zM16 15h4v4h-4z";
     public const string Trophy = "M7 4h10v6a5 5 0 0 1-10 0zM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4M12 15v5M8 20h8";
     public const string Rules = "M4 7h10M18 7h2M4 17h2M10 17h10M14 5v4M6 15v4";
     public const string Update = "M20 11a8 8 0 0 0-14-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14 4l2-2M20 20v-5h-5";

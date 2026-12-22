@@ -1,0 +1,13 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:Hideout.App.ViewModels" xmlns:core="using:Hideout.Core" x:Class="Hideout.App.Views.NetworkView" x:DataType="vm:NetworkViewModel">
+  <ScrollViewer Classes="page"><StackPanel Spacing="16" MaxWidth="860" HorizontalAlignment="Left">
+    <StackPanel><TextBlock Classes="h1" Text="Netzwerk"/><TextBlock Classes="muted" Text="{Binding Intro}"/></StackPanel>
+    <Border Classes="card"><StackPanel Spacing="10"><TextBlock Classes="h2" Text="{Binding Status}"/>
+      <ItemsControl ItemsSource="{Binding Networks}"><ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:NetworkRow"><Border Classes="row" Background="{StaticResource Raised}"><Grid ColumnDefinitions="24,*,Auto">
+        <Ellipse Width="10" Height="10" HorizontalAlignment="Left" Fill="{Binding Color, Converter={StaticResource Hex}}"/><StackPanel Grid.Column="1"><SelectableTextBlock FontWeight="SemiBold" Text="{Binding Title}"/><TextBlock Classes="muted small" Text="{Binding Info}"/></StackPanel>
+        <Button Grid.Column="2" Classes="link" IsVisible="{Binding CanManage}" Command="{Binding $parent[UserControl].((vm:NetworkViewModel)DataContext).ManageCommand}" CommandParameter="{Binding}" Content="Geräte freigeben"/></Grid></Border></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+      <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding DeviceId, Converter={x:Static ObjectConverters.IsNotNull}}"><TextBlock Classes="muted" Text="{Binding DeviceId, StringFormat='Deine Geräte-ID: {0}'}" VerticalAlignment="Center"/><Button Classes="link" Command="{Binding CopyDeviceCommand}" Content="Kopieren"/></StackPanel></StackPanel></Border>
+    <Border Classes="card"><StackPanel Spacing="10"><TextBlock Classes="h2" Text="Netzwerk beitreten"/><TextBlock Classes="muted" Text="Fehlt ZeroTier, wird es vorher installiert. Bei privaten Netzwerken muss der Besitzer dein Gerät einmal freigeben."/>
+      <Grid ColumnDefinitions="*,8,Auto"><TextBox Text="{Binding NetworkId}" PlaceholderText="Netzwerk-ID, 16 Zeichen"/><Button Grid.Column="2" Command="{Binding JoinCommand}" Content="Beitreten"/></Grid></StackPanel></Border>
+    <Border Classes="card"><StackPanel Spacing="10"><TextBlock Classes="h2" Text="Verbindung zum Server"/><TextBlock Text="{Binding Test}" IsVisible="{Binding Test, Converter={x:Static ObjectConverters.IsNotNull}}"/><StackPanel Orientation="Horizontal" Spacing="10"><Button Command="{Binding TestServerCommand}" Content="Verbindung testen"/><Button Classes="link" Command="{Binding RefreshCommand}" Content="Neu prüfen"/></StackPanel></StackPanel></Border>
+  </StackPanel></ScrollViewer>
+</UserControl>

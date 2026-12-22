@@ -20,6 +20,14 @@ await session.Dispatch<int>(async () =>
     if (Directory.Exists(raids)) Directory.Delete(raids, true);
     foreach (var raid in Demo.Raids(await new RoundControl(install, 6999).Players())) CoreJson.Save(Path.Combine(raids, raid.Id + ".json"), raid);
 
+    // Beispieldaten, damit auch die Verwaltungsseiten etwas zeigen
+    void Sample(string path, string text) { path = Path.Combine(root, path); Directory.CreateDirectory(Path.GetDirectoryName(path)!); if (!File.Exists(path)) File.WriteAllText(path, text); }
+    foreach (var program in new[] { install.ServerExe, install.GameExe }) Sample(program, "x");
+    Sample("SPT_Runtime/user/mods/Beispiel/config/config.json", "{\n  \"showBarter\": true, // Tauschangebote zeigen\n  \"grenze\": 680,\n  \"bots\": { \"schwierigkeit\": \"normal\", \"anteil\": 0.35 }\n}");
+    Sample("BepInEx/config/fov.cfg", "## Settings file was created by plugin FOV Fix v2.1\n\n[1. Allgemein]\n\n## Größtes Sichtfeld\n# Setting type: Int32\n# Default value: 75\n# Acceptable value range: From 1 to 1500\nFOV Max = 900\n\n# Setting type: Boolean\n# Default value: true\nAktiv = true\n\n# Setting type: Stufe\n# Default value: Low\n# Acceptable values: Low, High\nStufe = High\n");
+    Sample("SPT_Runtime/user/profiles/6789abcdef0123456789abcd.json", "{\"info\":{\"username\":\"tom\",\"wipe\":false,\"edition\":\"Standard\",\"totalInGame\":7200},\"characters\":{\"pmc\":{\"Info\":{\"Nickname\":\"Jaeger\",\"Level\":12,\"Side\":\"Usec\"}}}}");
+    Sample("SPT_Runtime/user/profiles/6789abcdef0123456789abce.json", "{\"info\":{\"username\":\"max\",\"wipe\":true,\"edition\":\"Standard\"},\"characters\":{\"pmc\":{\"Info\":{\"Nickname\":\"Bravo\",\"Level\":3,\"Side\":\"Bear\"}}}}");
+
     var first = new ShellViewModel(new MainWindow(), new AppSettings { Role = "host", Port = 6999 });
     var chosen = Path.Combine(Path.GetTempPath(), "hideout-gewaehlt");
     first.Pages.OfType<PlayerViewModel>().Single().Folder = chosen;
@@ -45,7 +53,27 @@ await session.Dispatch<int>(async () =>
             await Task.Delay(400);
             if (page is UpdateViewModel update && role == "host") { update.Selected = update.Versions.FirstOrDefault(v => v != "5.0.0"); await update.PlanCommand.ExecuteAsync(null); }
             if (role == "leer" && page is HostViewModel setup) { for (var wait = 0; wait < 60 && setup.SelectedVersion is null; wait++) await Task.Delay(250); if (setup.SelectedVersion is not { Playable: true }) throw new InvalidOperationException("Keine spielbare SPT-Version vorgewählt"); }
+            // Regler und Auswahlen dürfen beim Anzeigen nichts verändern
+            var rows = page switch { ConfigViewModel config => config.Rows, GameSettingsViewModel game => game.Rows, _ => null };
+            if (rows?.FirstOrDefault(row => row.IsChanged) is { } touched) throw new InvalidOperationException($"{touched.Title} änderte sich beim Anzeigen von {touched.Entry.Value} auf {touched.Value}");
             Shot(window, $"{role}-{page.Title}");
+            if (page is ConfigViewModel files && role == "host")
+            {
+                files.Selected = files.Files.Single(file => file.Path.EndsWith("fov.cfg"));
+                await Task.Delay(400);
+                Dispatcher.UIThread.RunJobs();
+                if (files.HasChanges || files.Rows.Count != 3) throw new InvalidOperationException("BepInEx-Werte ändern sich beim Anzeigen");
+                files.Rows[0].Slide = 90;
+                await files.SaveCommand.ExecuteAsync(null);
+                if (!File.ReadAllText(files.Selected.Path).Contains("FOV Max = 90\n")) throw new InvalidOperationException("Mod-Einstellung wurde nicht gespeichert");
+                Shot(window, $"{role}-{page.Title}-client");
+            }
+            if (page is GameSettingsViewModel own && role == "host" && own.Old.FirstOrDefault(old => old.Name == "SPT") is { } earlier)
+            {
+                await own.UseOldCommand.ExecuteAsync(earlier);
+                Console.WriteLine("  Übernommen: " + string.Join(", ", own.Rows.Where(row => row.IsChanged).Select(row => $"{row.Title} {row.Value}")));
+                Shot(window, $"{role}-{page.Title}-alt");
+            }
             if (shell.Message is not null) { Console.WriteLine($"  Meldung auf {role}-{page.Title}: {shell.Message}"); shell.Message = null; }
         }
         window.Close();

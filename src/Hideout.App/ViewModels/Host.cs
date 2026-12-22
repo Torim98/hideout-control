@@ -224,9 +224,11 @@ public sealed partial class HostViewModel : PageViewModel
         var address = Address.Trim();
         if (Uri.CheckHostName(address) == UriHostNameType.Unknown) throw new HideoutException("Bitte die IP-Adresse eintragen, unter der dich deine Freunde erreichen, z. B. deine ZeroTier-IP");
         Shell.Update(settings => settings with { PublicAddress = address });
-        var invite = HideoutClient.CreateInvite(Shell.HostInstall!, "Unser SPT-Server", address, Shell.Settings.Port) ?? throw new HideoutException("Bitte den Server einmal starten, dabei entstehen Zertifikat und Schlüssel");
+        var network = ZeroTier.Networks().Find(known => known.Id is not null && known.Contains(address))?.Id;
+        var invite = HideoutClient.CreateInvite(Shell.HostInstall!, "Unser SPT-Server", address, Shell.Settings.Port, network) ?? throw new HideoutException("Bitte den Server einmal starten, dabei entstehen Zertifikat und Schlüssel");
         await Shell.Desktop.Copy(invite.Encode());
-        Shell.Show("Einladungscode kopiert. Schick ihn nur deinen Mitspielern.");
+        Shell.Show(network is null ? "Einladungscode kopiert. Die Adresse liegt in keinem ZeroTier-Netzwerk, Mitspieler müssen sie selbst erreichen können."
+            : "Einladungscode kopiert, dein ZeroTier-Netzwerk steckt mit drin. Schick ihn nur deinen Mitspielern und gib neue Geräte unter „Netzwerk“ frei.");
     });
 
     [RelayCommand] private void OpenWeb() => Shell.Desktop.Open($"https://127.0.0.1:{Shell.Settings.Port}");

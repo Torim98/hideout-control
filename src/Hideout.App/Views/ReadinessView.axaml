@@ -4,10 +4,22 @@
       <ComboBox Grid.Column="1" ItemsSource="{Binding Versions}" SelectedItem="{Binding Selected}" MinWidth="110" VerticalAlignment="Center"/><Button Grid.Column="3" Command="{Binding RefreshCommand}" Content="Neu prüfen" VerticalAlignment="Center"/></Grid>
     <ProgressBar Value="{Binding Percent}" Height="8"/>
     <Button Classes="primary" Command="{Binding InstallAllCommand}" IsVisible="{Binding CanInstallAll}" Content="Alle verfügbaren installieren"/>
+    <TextBlock Classes="muted" Text="{Binding InstallHint}" IsVisible="{Binding InstallHint, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+    <Expander Header="Liste anpassen" HorizontalAlignment="Stretch"><StackPanel Spacing="10">
+      <TextBlock Classes="muted" Text="Nimm Mods auf, die ihr spielen wollt. Entfernen und „zählt nicht mit“ findest du an jeder Zeile."/>
+      <Grid ColumnDefinitions="*,8,Auto,8,Auto"><TextBox Text="{Binding Query}" PlaceholderText="Mod suchen"><TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding SearchCommand}"/></TextBox.KeyBindings></TextBox><Button Grid.Column="2" Command="{Binding SearchCommand}" Content="Suchen"/><Button Grid.Column="4" Classes="link" Command="{Binding ResetListCommand}" IsVisible="{Binding IsCustom}" Content="Ausgangsliste wiederherstellen"/></Grid>
+      <ItemsControl ItemsSource="{Binding Found}"><ItemsControl.ItemTemplate><DataTemplate x:DataType="core:ForgeMod"><Border Classes="row" Background="{StaticResource Raised}"><Grid ColumnDefinitions="*,Auto"><StackPanel><TextBlock FontWeight="SemiBold" Text="{Binding Name}"/><TextBlock Classes="muted small" Text="{Binding Teaser}"/></StackPanel><Button Grid.Column="1" Command="{Binding $parent[UserControl].((vm:ReadinessViewModel)DataContext).AddCommand}" CommandParameter="{Binding}" Content="Aufnehmen" VerticalAlignment="Center"/></Grid></Border></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+    </StackPanel></Expander>
     <ItemsControl ItemsSource="{Binding Rows}"><ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:ReadinessRow">
-      <Border Classes="row"><Grid ColumnDefinitions="110,260,*,Auto">
+      <Border Classes="row"><Grid ColumnDefinitions="100,220,*,Auto">
         <StackPanel Orientation="Horizontal" Spacing="9"><Ellipse Width="9" Height="9" Fill="{Binding Color, Converter={StaticResource Hex}}"/><TextBlock Text="{Binding State}" VerticalAlignment="Center"/></StackPanel>
-        <TextBlock Grid.Column="1" FontWeight="SemiBold" Text="{Binding Item.Mod.Name}" VerticalAlignment="Center"/><TextBlock Grid.Column="2" Classes="muted" Text="{Binding Item.Detail}" VerticalAlignment="Center"/><TextBlock Grid.Column="3" Classes="muted small" Text="{Binding Old}" VerticalAlignment="Center"/>
+        <TextBlock Grid.Column="1" FontWeight="SemiBold" Text="{Binding Item.Mod.Name}" VerticalAlignment="Center"/><StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,10,0"><TextBlock Classes="muted" Text="{Binding Item.Detail}"/><TextBlock Classes="muted small" Text="{Binding Old}" IsVisible="{Binding HasOld}"/></StackPanel>
+        <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+          <Button Classes="primary" Padding="10,5" IsVisible="{Binding CanInstall}" Command="{Binding $parent[UserControl].((vm:ReadinessViewModel)DataContext).InstallCommand}" CommandParameter="{Binding}" Content="Installieren"/>
+          <TextBlock Classes="small" Foreground="{StaticResource Good}" IsVisible="{Binding Installed}" Text="Installiert" VerticalAlignment="Center" Margin="0,0,6,0"/>
+          <Button Classes="link" IsVisible="{Binding HasPage}" Command="{Binding $parent[UserControl].((vm:ReadinessViewModel)DataContext).DetailsCommand}" CommandParameter="{Binding}" Content="Details"/>
+          <Button Classes="link" IsVisible="{Binding CanEdit}" Content="⋯"><Button.Flyout><MenuFlyout><MenuItem Header="{Binding OptionalText}" Command="{Binding Owner.ToggleOptionalCommand}" CommandParameter="{Binding}"/><MenuItem Header="Aus der Liste entfernen" Command="{Binding Owner.RemoveCommand}" CommandParameter="{Binding}"/></MenuFlyout></Button.Flyout></Button>
+        </StackPanel>
       </Grid></Border>
     </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
   </StackPanel></ScrollViewer>

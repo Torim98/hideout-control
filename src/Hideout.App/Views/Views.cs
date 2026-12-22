@@ -33,6 +33,9 @@ public partial class MainWindow : Window, IDesktop
         (await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "Mod-Archive wählen", AllowMultiple = true, FileTypeFilter = [new FilePickerFileType("Archive") { Patterns = ["*.zip", "*.7z", "*.rar"] }] }))
         .Select(file => file.TryGetLocalPath()).OfType<string>().ToList();
 
+    public async Task<string?> PickConfig(string title) =>
+        (await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = title, FileTypeFilter = [new FilePickerFileType("Einstellungen") { Patterns = ["*.cfg", "*.json", "*.jsonc", "*.ini"] }] })).FirstOrDefault()?.TryGetLocalPath();
+
     public async Task Copy(string text) { if (Clipboard is { } clipboard) await clipboard.SetTextAsync(text); }
 
     public void Open(string target) => Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
@@ -57,6 +60,10 @@ public partial class HostView : UserControl { public HostView() => AvaloniaXamlL
 public partial class PlayerView : UserControl { public PlayerView() => AvaloniaXamlLoader.Load(this); }
 public partial class ModsView : UserControl { public ModsView() => AvaloniaXamlLoader.Load(this); }
 public partial class ReadinessView : UserControl { public ReadinessView() => AvaloniaXamlLoader.Load(this); }
+public partial class ConfigView : UserControl { public ConfigView() => AvaloniaXamlLoader.Load(this); }
+public partial class GameSettingsView : UserControl { public GameSettingsView() => AvaloniaXamlLoader.Load(this); }
+public partial class ProfilesView : UserControl { public ProfilesView() => AvaloniaXamlLoader.Load(this); }
+public partial class NetworkView : UserControl { public NetworkView() => AvaloniaXamlLoader.Load(this); }
 public partial class LeaderboardView : UserControl { public LeaderboardView() => AvaloniaXamlLoader.Load(this); }
 public partial class RulesView : UserControl { public RulesView() => AvaloniaXamlLoader.Load(this); }
 public partial class UpdateView : UserControl { public UpdateView() => AvaloniaXamlLoader.Load(this); }
