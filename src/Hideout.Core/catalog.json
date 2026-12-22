@@ -1,0 +1,489 @@
+[
+ {
+  "name": "Project Fika",
+  "forgeId": 2326,
+  "old": "Fika.Core 0.9.x",
+  "required": true,
+  "optional": false,
+  "obsolete": null,
+  "alternatives": []
+ },
+ {
+  "name": "Project Fika - Server",
+  "forgeId": 2357,
+  "old": "fika-server 2.2.8",
+  "required": true,
+  "optional": false,
+  "obsolete": null,
+  "alternatives": []
+ },
+ {
+  "name": "SAIN",
+  "forgeId": 791,
+  "old": "3.1.0",
+  "required": false,
+  "optional": false,
+  "obsolete": null,
+  "alternatives": []
+ },
+ {
+  "name": "BigBrain",
+  "forgeId": 902,
+  "old": "1.1.0",
+  "required": false,
+  "optional": false,
+  "obsolete": null,
+  "alternatives": []
+ },
+ {
+  "name": "Waypoints",
+  "forgeId": 827,
+  "old": "1.5.2",
+  "required": false,
+  "optional": false,
+  "obsolete": null,
+  "alternatives": []
+ },
+ {
+  "name": "Questing Bots",
+  "forgeId": 1109,
+  "old": "0.8.1",
+  "required": false,
+  "optional": false,
+  "obsolete": null,
+  "alternatives": []
+ },
+ {
+  "name": "Looting Bots",
+  "forgeId": 812,
+  "old": "1.3.5",
+  "required": false,
+  "optional": false,
+  "obsolete": null,
+  "alternatives": []
+ },
+ {
+  "name": "SWAG + Donuts",
+  "forgeId": 644,
+  "old": "3.5.1",
+  "required": false,
+  "optional": false,
+  "obsolete": null,
+  "alternatives": [
+   {
+    "forgeId": 2097,
+    "name": "ABPS - Acid's Bot Placement System",
+    "note": "Spawnsystem mit eigenen Gruppen"
+   }
+  ]
+ },
+ {
+  "name": "That's Lit",
+  "forgeId": 1055,
+  "old": "1.394",
+  "required": false,
+  "optional": false,
+  "obsolete": null,
+  "alternatives": [
+   {
+    "forgeId": 3450,
+    "name": "That's Lit (SPT 4.1 Port)",
+    "note": null
+   }
+  ]
+ },
+ {
+  "name": "SPT Realism Mod",
+  "forgeId": 416,
+  "old": "1.4.7",
+  "required": false,
+  "optional": false,
+  "obsolete": null,
+  "alternatives": [
+   {
+    "forgeId": 2190,
+    "name": "Recoil Rework",
+    "note": "Teil von Realism"
+   },
+   {
+    "forgeId": 3136,
+    "name": "SPT Stance Overhaul",
+    "note": "Teil von Realism"
+   },
+   {
+    "forgeId": 3135,
+    "name": "SPT Realism Common Lib",
+    "note": "Grundlage der Einzelteile"
+   }
+  ]
+ },
+ {
+  "name": "Fontaine's FOV Fix",
+  "forgeId": 701,
+  "old": "2.1.7",
+  "required": false,
+  "optional": false,
+  "obsolete": null,
+  "alternatives": []
+ },
+ {
+  "name": "SamSWAT's Increased FOV",
+  "forgeId": 1071,
+  "old": null,
+  "required": false,
+  "optional": false,
+  "obsolete": null,
+  "alternatives": [
+   {
+    "forgeId": 701,
+    "name": "Fontaine's FOV Fix",
+    "note": "enthält FOV-Einstellungen"
+   }
+  ]
+ },
+ {
+  "name": "Amands's Graphics",
+  "forgeId": 592,
+  "old": "1.6.3",
+  "required": false,
+  "optional": false,
+  "obsolete": null,
+  "alternatives": []
+ },
+ {
+  "name": "UI Fixes",
+  "forgeId": 1342,
+  "old": "2.5.3",
+  "required": false,
+  "optional": false,
+  "obsolete": null,
+  "alternatives": []
+ },
+ {
+  "name": "MoreCheckmarks",
+  "forgeId": 861,
+  "old": "1.5.14",
+  "required": false,
+  "optional": false,
+  "obsolete": null,
+  "alternatives": [
+   {
+    "forgeId": 2025,
+    "name": "All Quests Checkmarks",
+    "note": null
+   }
+  ]
+ },
+ {
+  "name": "Server Value Modifier (SVM)",
+  "forgeId": 236,
+  "old": "1.9.1",
+  "required": false,
+  "optional": false,
+  "obsolete": null,
+  "alternatives": []
+ },
+ {
+  "name": "Algorithmic Level Progression",
+  "forgeId": 1015,
+  "old": "5.2.1",
+  "required": false,
+  "optional": false,
+  "obsolete": null,
+  "alternatives": [
+   {
+    "forgeId": 1594,
+    "name": "APBS - Acid's Progressive Bot System",
+    "note": null
+   }
+  ]
+ },
+ {
+  "name": "Raid Overhaul",
+  "forgeId": 1192,
+  "old": "2.5.1",
+  "required": false,
+  "optional": false,
+  "obsolete": null,
+  "alternatives": []
+ },
+ {
+  "name": "LootValue",
+  "forgeId": 1155,
+  "old": "3.0.0",
+  "required": false,
+  "optional": false,
+  "obsolete": null,
+  "alternatives": [
+   {
+    "forgeId": 2021,
+    "name": "Item Valuation",
+    "note": null
+   }
+  ]
+ },
+ {
+  "name": "Stash Search",
+  "forgeId": 2148,
+  "old": null,
+  "required": false,
+  "optional": false,
+  "obsolete": null,
+  "alternatives": [
+   {
+    "forgeId": 2935,
+    "name": "Advance Stash Search",
+    "note": null
+   }
+  ]
+ },
+ {
+  "name": "Quest Tracker",
+  "forgeId": 1140,
+  "old": "1.3.0",
+  "required": false,
+  "optional": false,
+  "obsolete": null,
+  "alternatives": [
+   {
+    "forgeId": 3210,
+    "name": "Coop Quest Tracker",
+    "note": null
+   }
+  ]
+ },
+ {
+  "name": "Expanded Task Text",
+  "forgeId": 2153,
+  "old": "1.6.1",
+  "required": false,
+  "optional": false,
+  "obsolete": null,
+  "alternatives": []
+ },
+ {
+  "name": "ODT's Item Info",
+  "forgeId": 2430,
+  "old": "4.1.0",
+  "required": false,
+  "optional": false,
+  "obsolete": null,
+  "alternatives": []
+ },
+ {
+  "name": "Bosses Have Lega Medals",
+  "forgeId": 1539,
+  "old": "1.1.0",
+  "required": false,
+  "optional": false,
+  "obsolete": null,
+  "alternatives": []
+ },
+ {
+  "name": "Ref - SPT Friendly Quests",
+  "forgeId": 1538,
+  "old": "1.1.1",
+  "required": false,
+  "optional": false,
+  "obsolete": null,
+  "alternatives": []
+ },
+ {
+  "name": "All The Clothes",
+  "forgeId": 526,
+  "old": "2.0.1",
+  "required": false,
+  "optional": false,
+  "obsolete": null,
+  "alternatives": []
+ },
+ {
+  "name": "WTT - Head and Voice Selector",
+  "forgeId": 1277,
+  "old": "1.0.4",
+  "required": false,
+  "optional": false,
+  "obsolete": null,
+  "alternatives": []
+ },
+ {
+  "name": "Virtual's Custom Quest Loader",
+  "forgeId": 649,
+  "old": "2.0.2",
+  "required": false,
+  "optional": false,
+  "obsolete": null,
+  "alternatives": []
+ },
+ {
+  "name": "Quest Randomizer",
+  "forgeId": 1780,
+  "old": "1.0.0",
+  "required": false,
+  "optional": false,
+  "obsolete": null,
+  "alternatives": []
+ },
+ {
+  "name": "Two Slot Extended Mags",
+  "forgeId": 917,
+  "old": "1.0.4",
+  "required": false,
+  "optional": false,
+  "obsolete": null,
+  "alternatives": []
+ },
+ {
+  "name": "Peacekeeper's Gamma Offers",
+  "forgeId": 880,
+  "old": "1.0.1",
+  "required": false,
+  "optional": false,
+  "obsolete": null,
+  "alternatives": []
+ },
+ {
+  "name": "Increase Climb Height",
+  "forgeId": 1575,
+  "old": "1.2.0",
+  "required": false,
+  "optional": false,
+  "obsolete": null,
+  "alternatives": []
+ },
+ {
+  "name": "Borkel's Bloody Bullet Wounds",
+  "forgeId": 1250,
+  "old": "1.2.3",
+  "required": false,
+  "optional": false,
+  "obsolete": null,
+  "alternatives": []
+ },
+ {
+  "name": "Open The Damn Context Menu",
+  "forgeId": 1553,
+  "old": null,
+  "required": false,
+  "optional": false,
+  "obsolete": null,
+  "alternatives": []
+ },
+ {
+  "name": "Modding Stats Helper",
+  "forgeId": 1300,
+  "old": "1.0.4",
+  "required": false,
+  "optional": false,
+  "obsolete": null,
+  "alternatives": []
+ },
+ {
+  "name": "Bullet Crack Fix",
+  "forgeId": 1607,
+  "old": "1.0.0",
+  "required": false,
+  "optional": false,
+  "obsolete": null,
+  "alternatives": [
+   {
+    "forgeId": 1414,
+    "name": "Better Bullet Cracks",
+    "note": null
+   }
+  ]
+ },
+ {
+  "name": "UnityToolkit",
+  "forgeId": 1426,
+  "old": "1.0.1",
+  "required": false,
+  "optional": true,
+  "obsolete": null,
+  "alternatives": []
+ },
+ {
+  "name": "Game Panel HUD",
+  "forgeId": 3358,
+  "old": "3.1.1",
+  "required": false,
+  "optional": true,
+  "obsolete": null,
+  "alternatives": [
+   {
+    "forgeId": 456,
+    "name": "Game Panel HUD (alt)",
+    "note": null
+   }
+  ]
+ },
+ {
+  "name": "Ammo Stats",
+  "forgeId": 167,
+  "old": "3.1.2",
+  "required": false,
+  "optional": true,
+  "obsolete": null,
+  "alternatives": []
+ },
+ {
+  "name": "Better Keys",
+  "forgeId": 1888,
+  "old": "1.3.0",
+  "required": false,
+  "optional": true,
+  "obsolete": null,
+  "alternatives": []
+ },
+ {
+  "name": "Raid Review",
+  "forgeId": 1479,
+  "old": "0.2.0",
+  "required": false,
+  "optional": false,
+  "obsolete": null,
+  "alternatives": [
+   {
+    "forgeId": 3373,
+    "name": "Satellite",
+    "note": "offizieller Nachfolger mit Replays"
+   }
+  ]
+ },
+ {
+  "name": "Kiki-BiggerStash",
+  "forgeId": 32,
+  "old": "2.5.0",
+  "required": false,
+  "optional": false,
+  "obsolete": "Stash-Größe stellt Hideout Control selbst ein",
+  "alternatives": []
+ },
+ {
+  "name": "Zero To Hero+",
+  "forgeId": 935,
+  "old": "1.1.2",
+  "required": false,
+  "optional": false,
+  "obsolete": "SPT bringt „Zero to hero“ inzwischen mit",
+  "alternatives": []
+ },
+ {
+  "name": "Corter-ModSync",
+  "forgeId": 2950,
+  "old": "0.9.1",
+  "required": false,
+  "optional": false,
+  "obsolete": "Hideout Control synchronisiert selbst",
+  "alternatives": []
+ },
+ {
+  "name": "Trader Service Fix",
+  "forgeId": null,
+  "old": null,
+  "required": false,
+  "optional": false,
+  "obsolete": "Fehlerbehebung nur für SPT 3.9",
+  "alternatives": []
+ }
+]

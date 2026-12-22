@@ -1,0 +1,267 @@
+using System.IO.Compression;
+using Hideout.Core;
+
+namespace Hideout.Tests;
+
+public sealed class TempFolder : IDisposable
+{
+    public string Path { get; } = Directory.CreateTempSubdirectory("hideout-test-").FullName;
+    public string File(string relative, string content = "x")
+    {
+        var path = System.IO.Path.Combine(Path, relative);
+        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
+        System.IO.File.WriteAllText(path, content);
+        return path;
+    }
+    public string Zip(string name, params (string Path, string Content)[] files)
+    {
+        var path = System.IO.Path.Combine(Path, name);
+        System.IO.File.Delete(path);
+        using var zip = ZipFile.Open(path, ZipArchiveMode.Create);
+        foreach (var (entry, content) in files) { using var writer = new StreamWriter(zip.CreateEntry(entry).Open()); writer.Write(content); }
+        return path;
+    }
+    public void Dispose() => Directory.Delete(Path, true);
+}
+
+public class SafetyTests
+{
+    [Theory]
+    [InlineData("../boese.dll"), InlineData("a/../../boese.dll"), InlineData(@"..\boese.dll"), InlineData("/etc/passwd"), InlineData("C:/Windows/x"), InlineData("a/./b"), InlineData("")]
+    public void Ausbruch_aus_dem_Zielordner_wird_verhindert(string path) => Assert.Throws<HideoutException>(() => SafePath.Combine(System.IO.Path.GetTempPath(), path));
+
+    [Fact]
+    public void Einladung_uebersteht_Zeilenumbrueche_und_lehnt_Unsinn_ab()
+    {
+        var invite = new Invite("Torims Server", "https://10.0.0.5:6969", "ABC", new string('A', 64));
+        var code = invite.Encode();
+        Assert.Equal(invite, Invite.Decode("  " + code.Insert(20, "\r\n ") + "\n"));
+        foreach (var bad in new[] { "", null, "HC1-", "HC1-!!!", code[..^9], new Invite("x", "http://1.2.3.4", "k", new string('A', 64)).Encode() }) Assert.Throws<HideoutException>(() => Invite.Decode(bad));
+    }
+}
+
+public class RouteTests
+{
+    private static SptPatch P(int from, int to) => new(from, to, "", []);
+
+    [Fact]
+    public void Findet_den_kuerzesten_Weg() => Assert.Equal([3, 1], ReleaseService.Route([P(3, 2), P(2, 1), P(3, 1), P(1, 0)], 3, 0).Select(p => p.SourceClientVersion));
+
+    [Fact]
+    public void Erklaert_warum_es_nicht_geht()
+    {
+        Assert.Empty(ReleaseService.Route([], 5, 5));
+        Assert.Contains("älter", Assert.Throws<HideoutException>(() => ReleaseService.Route([P(9, 5)], 4, 5)).Message);
+        Assert.Contains("nicht aktuell", Assert.Throws<HideoutException>(() => ReleaseService.Route([P(9, 5)], 7, 5)).Message);
+        Assert.Contains("noch keinen Patch", Assert.Throws<HideoutException>(() => ReleaseService.Route([P(9, 5)], 10, 5)).Message);
+    }
+}
+
+public class PatchTests
+{
+    [Fact]
+    public void Patch_aendert_ergaenzt_und_loescht_Dateien()
+    {
+        using var temp = new TempFolder();
+        var fixtures = Path.Combine(AppContext.BaseDirectory, "fixtures");
+        Directory.CreateDirectory(Path.Combine(temp.Path, "game/data"));
+        File.Copy(Path.Combine(fixtures, "old.txt"), Path.Combine(temp.Path, "game/data/a.dat"));
+        File.Copy(Path.Combine(fixtures, "old.txt"), Path.Combine(temp.Path, "game/data/b.dat"));
+        temp.File("game/weg.txt");
+        var bundle = Path.Combine(temp.Path, "bundle");
+        using (var zip = ZipFile.Open(bundle, ZipArchiveMode.Create)) { zip.CreateEntryFromFile(Path.Combine(fixtures, "text.delta"), "data/b.dat.delta"); using var writer = new StreamWriter(zip.CreateEntry("neu/klein.txt.new").Open()); writer.Write("klein"); }
+        using (var gzip = new GZipStream(File.Create(Path.Combine(temp.Path, "blob")), CompressionMode.Compress)) gzip.Write("gross"u8);
+        var document = new PatchDocument(2, 1, [new("data/a.dat", "delta", "delta", 1), new(null, "bundle", "bundle", 1), new("gross.txt", "new", "blob", 1), new("weg.txt", "del", null, null)]);
+
+        SptInstaller.ApplyPatch(Path.Combine(temp.Path, "game"), document, blob => blob == "delta" ? Path.Combine(fixtures, "text.delta") : Path.Combine(temp.Path, blob), null, default);
+
+        var expected = File.ReadAllBytes(Path.Combine(fixtures, "new.txt"));
+        Assert.Equal(expected, File.ReadAllBytes(Path.Combine(temp.Path, "game/data/a.dat")));
+        Assert.Equal(expected, File.ReadAllBytes(Path.Combine(temp.Path, "game/data/b.dat")));
+        Assert.Equal("gross", File.ReadAllText(Path.Combine(temp.Path, "game/gross.txt")));
+        Assert.Equal("klein", File.ReadAllText(Path.Combine(temp.Path, "game/neu/klein.txt")));
+        Assert.False(File.Exists(Path.Combine(temp.Path, "game/weg.txt")));
+    }
+
+    [Fact]
+    public void Falsches_Original_wird_erkannt()
+    {
+        using var temp = new TempFolder();
+        temp.File("a.dat", "etwas völlig anderes");
+        Assert.Throws<HideoutException>(() => SptInstaller.ApplyPatch(temp.Path, new PatchDocument(2, 1, [new("a.dat", "delta", "d", 1)]), _ => Path.Combine(AppContext.BaseDirectory, "fixtures/text.delta"), null, default));
+        Assert.Equal("etwas völlig anderes", File.ReadAllText(Path.Combine(temp.Path, "a.dat")));
+    }
+}
+
+public class GameTests
+{
+    [Fact]
+    public void Platzhalter_gelten_nicht_als_EFT()
+    {
+        using var temp = new TempFolder();
+        foreach (var file in new[] { "EscapeFromTarkov.exe", "UnityPlayer.dll", "Uninstall.exe", "EscapeFromTarkov_Data/x" }) temp.File(file);
+        temp.File("ConsistencyInfo", """{"Version":"1.3.5.1.49322"}""");
+        Assert.Null(GameLocator.Inspect(temp.Path, "Test"));
+        File.WriteAllBytes(Path.Combine(temp.Path, "EscapeFromTarkov.exe"), new byte[200_000]);
+        File.WriteAllBytes(Path.Combine(temp.Path, "UnityPlayer.dll"), new byte[2_000_000]);
+        Assert.Equal(49322, GameLocator.Inspect(temp.Path, "Test")!.Build);
+    }
+
+    [Fact]
+    public void Installation_nie_ins_Original()
+    {
+        using var temp = new TempFolder();
+        var release = new SptRelease("5.0", "1", null, null, true, []);
+        var game = new GameInstall(Path.Combine(temp.Path, "EFT"), 1, "1", "Test");
+        foreach (var target in new[] { "EFT", "EFT/SPT", "." }) Assert.Contains("Original", Assert.Throws<HideoutException>(() => SptInstaller.CheckTarget(new InstallRequest(Path.Combine(temp.Path, target), release, game))).Message);
+        temp.File("voll/datei");
+        Assert.Contains("nicht leer", Assert.Throws<HideoutException>(() => SptInstaller.CheckTarget(new InstallRequest(Path.Combine(temp.Path, "voll"), release, null))).Message);
+    }
+}
+
+public class ModTests
+{
+    [Theory]
+    [InlineData("BepInEx/plugins/A/a.dll", ModArea.Client, "BepInEx/plugins/A/a.dll"), InlineData("Mod v1/bepinex/plugins/a.dll", ModArea.Client, "BepInEx/plugins/a.dll")]
+    [InlineData("SPT_Runtime/user/mods/x/x.dll", ModArea.Server, "x/x.dll"), InlineData("SPT/user/mods/x/config/a.json", ModArea.Server, "x/config/a.json"), InlineData("user/mods/x/x.dll", ModArea.Server, "x/x.dll")]
+    public void Archivpfade_werden_zugeordnet(string entry, ModArea area, string path) => Assert.Equal((area, path), ModManager.Classify(entry)!.Value);
+
+    [Theory, InlineData("README.md"), InlineData("user/mods/datei.txt"), InlineData("plugin.dll")]
+    public void Beiwerk_wird_uebersprungen(string entry) => Assert.Null(ModManager.Classify(entry));
+
+    [Fact]
+    public async Task Lebenslauf_einer_Mod()
+    {
+        using var temp = new TempFolder();
+        var install = new SptInstall(Path.Combine(temp.Path, "spt"));
+        var manager = new ModManager(install);
+        string Server(string path) => Path.Combine(install.ServerMods, path);
+        var client = Path.Combine(install.SyncRoot, "BepInEx/plugins/M/m.dll");
+
+        await manager.InstallLocal(temp.Zip("M.zip", ("SPT_Runtime/user/mods/M/m.dll", "1"), ("SPT_Runtime/user/mods/M/config.json", "alt"), ("SPT_Runtime/user/mods/M/alt.dll", "1"), ("BepInEx/plugins/M/m.dll", "1")));
+        Assert.True(File.Exists(client));
+        File.WriteAllText(Server("M/config.json"), "von Hand");
+
+        var update = await manager.InstallLocal(temp.Zip("M.zip", ("SPT_Runtime/user/mods/M/m.dll", "2"), ("SPT_Runtime/user/mods/M/config.json", "neu"), ("BepInEx/plugins/M/m.dll", "2")));
+        Assert.Equal(["M/config.json"], update.KeptConfigs);
+        Assert.Equal(("von Hand", "neu", "2"), (File.ReadAllText(Server("M/config.json")), File.ReadAllText(Server("M/config.json.neu")), File.ReadAllText(Server("M/m.dll"))));
+        Assert.False(File.Exists(Server("M/alt.dll")));
+
+        // Auch ein zweites Update darf die eigene Einstellung nicht überschreiben
+        await manager.InstallLocal(temp.Zip("M.zip", ("SPT_Runtime/user/mods/M/m.dll", "3"), ("SPT_Runtime/user/mods/M/config.json", "neuer"), ("BepInEx/plugins/M/m.dll", "3")));
+        Assert.Equal("von Hand", File.ReadAllText(Server("M/config.json")));
+
+        var key = manager.List().Single().Key;
+        manager.SetEnabled(key, false);
+        Assert.False(File.Exists(client) || File.Exists(Server("M/m.dll")));
+        manager.SetEnabled(key, true);
+        Assert.Equal(("3", "von Hand"), (File.ReadAllText(client), File.ReadAllText(Server("M/config.json"))));
+
+        manager.Remove(key);
+        Assert.Empty(manager.List());
+        Assert.False(File.Exists(client));
+    }
+
+    [Fact]
+    public async Task Fremde_Dateien_und_boese_Archive_werden_abgelehnt()
+    {
+        using var temp = new TempFolder();
+        var manager = new ModManager(new SptInstall(Path.Combine(temp.Path, "spt")));
+        await manager.InstallLocal(temp.Zip("A.zip", ("BepInEx/plugins/gleich.dll", "a")));
+        Assert.Contains("überschreibt", (await Assert.ThrowsAsync<HideoutException>(() => manager.InstallLocal(temp.Zip("B.zip", ("BepInEx/plugins/gleich.dll", "b"))))).Message);
+        await Assert.ThrowsAsync<HideoutException>(() => manager.InstallLocal(temp.Zip("C.zip", ("BepInEx/../../../boese.dll", "b"))));
+        await Assert.ThrowsAsync<HideoutException>(() => manager.InstallLocal(temp.Zip("D.zip", ("nur-readme.txt", "b"))));
+        Assert.Single(manager.List());
+    }
+}
+
+public class ConfigTests
+{
+    [Fact]
+    public void Fika_behaelt_unbekannte_Felder()
+    {
+        using var temp = new TempFolder();
+        var path = temp.File("fika.jsonc", """{ /* Kommentar */ "client": { "friendlyFire": false, "useBtr": true, }, "server": { "apiKey": "geheim" } }""");
+        Assert.False(FikaConfigFile.Load(path).FriendlyFire);
+        FikaConfigFile.Save(path, new FikaOptions { Port = 7000 });
+        var text = File.ReadAllText(path);
+        Assert.Contains("geheim", text); Assert.Contains("useBtr", text);
+        Assert.Equal((true, 7000, false), (FikaConfigFile.Load(path).FriendlyFire, FikaConfigFile.Load(path).Port, FikaConfigFile.Load(path).Transits));
+    }
+
+    [Fact]
+    public void Launcher_bekommt_den_Server_genau_einmal()
+    {
+        using var temp = new TempFolder();
+        var install = new SptInstall(temp.Path);
+        var path = temp.File("SPT_Runtime/user/Launcher/LauncherSettings.json", """{"Language":"de","Servers":[{"Name":"Lokal","IpAddress":"127.0.0.1:6969","ServerId":"x"}]}""");
+        LauncherConfig.SetServer(install, "Wir", "10.0.0.5:6969", false);
+        LauncherConfig.SetServer(install, "Wir", "10.0.0.6:6969", false);
+        using var json = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path));
+        Assert.Equal(["10.0.0.6:6969", "127.0.0.1:6969"], json.RootElement.GetProperty("Servers").EnumerateArray().Select(s => s.GetProperty("IpAddress").GetString()));
+        Assert.Equal("de", json.RootElement.GetProperty("Language").GetString());
+    }
+
+    [Fact]
+    public async Task Backup_und_Wiederherstellung()
+    {
+        using var temp = new TempFolder();
+        var install = new SptInstall(Path.Combine(temp.Path, "spt"));
+        temp.File("spt/SPT_Runtime/user/profiles/a.json", "gut");
+        temp.File("spt/SPT_Runtime/user/mods/HideoutControl/data/raids/1.json", "raid");
+        temp.File("spt/SPT_Runtime/user/mods/X/x.dll", "gross");
+        var backups = new BackupService(install, Path.Combine(temp.Path, "backups"), 5);
+        var backup = await backups.Create("Test");
+        using (var zip = ZipFile.OpenRead(backup.Path)) Assert.Equal(2, zip.Entries.Count);
+        temp.File("spt/SPT_Runtime/user/profiles/a.json", "kaputt"); temp.File("spt/SPT_Runtime/user/profiles/b.json", "spaeter");
+        await backups.Restore(backup, true);
+        Assert.Equal("gut", File.ReadAllText(Path.Combine(install.Profiles, "a.json")));
+        Assert.False(File.Exists(Path.Combine(install.Profiles, "b.json")));
+        Assert.Equal(2, backups.List().Count);
+    }
+}
+
+public class PlannerTests
+{
+    private static SptRelease Release(string version, string build) => new(version[..3], build, null, null, true, [new("Main", $"https://x/SPT-{version}-{build}-abc.7z", null, "h", null)]);
+    private static InstalledMod Mod(int? id, string name) => new() { Key = name, ForgeId = id, Name = name };
+
+    [Fact]
+    public void Kleines_Update_laeuft_direkt_grosses_daneben()
+    {
+        Assert.True(UpdatePlanner.Build(("5.0.0", "1.3.5.1.48982"), Release("5.0.1", "48982"), null, false, [], [], []).InPlace);
+        var big = UpdatePlanner.Build(("5.0.0", "1.3.5.1.48982"), Release("5.1.0", "50000"), new GameInstall("x", 50000, "", ""), true, [], [], []);
+        Assert.False(big.InPlace); Assert.True(big.CanRun);
+    }
+
+    [Fact]
+    public void Fehlendes_Fika_blockiert_andere_Mods_warnen_nur()
+    {
+        var mods = new List<InstalledMod> { Mod(2326, "Fika"), Mod(791, "SAIN"), Mod(null, "Eigene") };
+        var plan = UpdatePlanner.Build(("5.0.0", "1.48982"), Release("5.0.1", "48982"), null, false, mods, [2326], []);
+        Assert.True(plan.CanRun); Assert.Equal(2, plan.MissingMods.Count);
+        Assert.False(UpdatePlanner.Build(("5.0.0", "1.48982"), Release("5.0.1", "48982"), null, false, mods, [791], []).CanRun);
+    }
+
+    [Fact]
+    public void Readiness_zaehlt_Ersatz_mit_und_Ueberholtes_nicht()
+    {
+        List<CatalogMod> catalog = [new("Fika", 1, null, true, false, null, []), new("Realism", 2, null, false, false, null, [new(3, "Rework", null)]), new("Weg", 4, null, false, false, null, []), new("Alt", 5, null, false, false, "unnötig", [])];
+        var ready = ReadinessService.Evaluate("5.0.0", catalog, [], [1, 3]);
+        Assert.Equal((3, 1, 1, true), (ready.Total, ready.Ready, ready.Alternative, ready.Playable));
+        Assert.False(ReadinessService.Evaluate("5.0.0", catalog, [], [3]).Playable);
+        Assert.True(ReadinessService.Catalog().Count > 40);
+    }
+}
+
+public class LogTests
+{
+    [Fact]
+    public void Erkennt_Start_und_haeufige_Probleme()
+    {
+        Assert.True(LogAnalyzer.IsStarted("Der Server ist gestartet, viel Spaß beim Spielen"));
+        Assert.Equal("Alles gut", LogAnalyzer.Parse("\u001b[32mAlles gut\u001b[0m").Text);
+        Assert.Contains("Port", LogAnalyzer.Analyze([LogAnalyzer.Parse("Failed to bind: address already in use")]).Single().Title);
+        Assert.Empty(LogAnalyzer.Analyze([LogAnalyzer.Parse("Server: Startprozesse werden ausgeführt...")]));
+    }
+}

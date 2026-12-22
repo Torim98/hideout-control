@@ -1,0 +1,94 @@
+using System.Diagnostics;
+using Hideout.Core;
+using Hideout.Shared;
+
+namespace Hideout.Tests;
+
+/// <summary>Gegen echte Dienste. Laufen nur mit HIDEOUT_LIVE=1, der Servertest zusätzlich mit HIDEOUT_MODS (Ordner mit beiden Mod-DLLs).</summary>
+[Trait("Category", "Live")]
+public class LiveTests(ITestOutputHelper output)
+{
+    private static void Require(bool condition) => Assert.SkipUnless(condition, "Nur mit HIDEOUT_LIVE=1");
+    private static bool Live => Environment.GetEnvironmentVariable("HIDEOUT_LIVE") == "1";
+
+    [Fact]
+    public async Task Release_und_Patchweg_sind_abrufbar()
+    {
+        Require(Live);
+        var release = (await ReleaseService.Releases()).First(r => r.FullVersion.StartsWith("5."));
+        output.WriteLine($"{release.FullVersion} Build {release.Build}");
+        var patches = await ReleaseService.Patches();
+        var route = ReleaseService.Route(patches, patches.Where(p => p.TargetClientVersion == release.Build).Max(p => p.SourceClientVersion), release.Build);
+        Assert.NotEmpty(route);
+    }
+
+    [Fact]
+    public async Task Readiness_fuer_5_0()
+    {
+        Require(Live);
+        var ready = await ReadinessService.Check("5.0.0");
+        output.WriteLine($"{ready.Verdict}: {ready.Ready}+{ready.Alternative}/{ready.Total}");
+        foreach (var item in ready.Items) output.WriteLine($"{item.State,-12} {item.Mod.Name} – {item.Detail}");
+        Assert.True(ready.Playable);
+    }
+
+    [Fact]
+    public async Task Kompletter_Host_und_Player_Ablauf()
+    {
+        var mods = Environment.GetEnvironmentVariable("HIDEOUT_MODS");
+        Require(Live && mods is not null);
+        using var temp = new TempFolder();
+        var progress = new Progress<StepProgress>();
+        var clock = Stopwatch.StartNew();
+        var release = (await ReleaseService.Releases()).First(r => r.FullVersion == "5.0.0");
+        var host = new SptInstall(Path.Combine(temp.Path, "host"));
+        await SptInstaller.Install(new InstallRequest(host.Root, release, null), progress);
+        output.WriteLine($"Server installiert nach {clock.Elapsed.TotalSeconds:0} s: {host.Version()}");
+        Assert.Equal("5.0.0", host.Version()!.Value.Spt);
+
+        var manager = new ModManager(host);
+        using (var server = File.OpenRead(Path.Combine(mods!, "HideoutControl.Server.dll"))) using (var client = File.OpenRead(Path.Combine(mods!, "HideoutControl.Client.dll"))) manager.InstallCompanion(server, client);
+        foreach (var id in new[] { 2357, 2326, 1539 }) output.WriteLine((await manager.InstallFromForge(id, "5.0.0")).Mod.Name);
+        Assert.True(manager.List().Single(m => m.ForgeId == 2326).HasClient);
+        FikaConfigFile.Save(host.FikaConfig, new FikaOptions { ServerIp = "127.0.0.1", Port = 6971 });
+
+        var control = new ServerController(host, 6971);
+        await control.Start();
+        try
+        {
+            await control.WaitReady(TimeSpan.FromSeconds(60));
+            output.WriteLine($"Server bereit nach {clock.Elapsed.TotalSeconds:0} s");
+            using var admin = HideoutClient.Local(host, 6971)!;
+            Assert.True((await admin.Status()).IsAdmin);
+            Assert.Equal(TeamMode.FreeForAll, (await admin.Configure(new RoundSettings { Mode = TeamMode.FreeForAll })).Settings.Mode);
+
+            var invite = Invite.Decode(HideoutClient.CreateInvite(host, "Test", "127.0.0.1", 6971)!.Encode());
+            using var friend = HideoutClient.From(invite);
+            Assert.False((await friend.Status()).IsAdmin);
+            await Assert.ThrowsAsync<HideoutException>(() => friend.DrawMap());
+            using var wrong = HideoutClient.From(invite with { Fingerprint = new string('0', 64) });
+            Assert.Contains("Zertifikat", (await Assert.ThrowsAsync<HideoutException>(() => wrong.Status())).Message);
+
+            var player = new SptInstall(Path.Combine(temp.Path, "player"));
+            var sync = new SyncClient(player, friend);
+            var plan = await sync.Plan();
+            await sync.Apply(plan);
+            Assert.True((await sync.Plan()).UpToDate);
+            Assert.True(File.Exists(Path.Combine(player.Root, "BepInEx/plugins/Fika/Fika.Core.dll")));
+            Assert.True(File.Exists(Path.Combine(player.Root, "BepInEx/plugins/HideoutControl/HideoutControl.Client.dll")));
+
+            manager.SetEnabled("forge:2326", false);
+            temp.File("player/BepInEx/plugins/eigene.dll");
+            plan = await sync.Plan();
+            Assert.Contains("BepInEx/plugins/Fika/Fika.Core.dll", plan.Delete);
+            Assert.Equal(["BepInEx/plugins/eigene.dll"], plan.Foreign);
+            await sync.Apply(plan);
+            Assert.False(Directory.Exists(Path.Combine(player.Root, "BepInEx/plugins/Fika")));
+            foreach (var finding in LogAnalyzer.Analyze(control.Lines)) output.WriteLine($"Log: {finding}");
+            Assert.Empty(LogAnalyzer.Analyze(control.Lines));
+        }
+        finally { await control.Stop(); }
+        Assert.DoesNotContain(control.Lines, line => line.Text.Contains("hart beendet"));
+        output.WriteLine($"Fertig nach {clock.Elapsed.TotalSeconds:0} s");
+    }
+}

@@ -1,0 +1,128 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Hideout.Core;
+
+public sealed record ForgeOwner(string? Name);
+public sealed record ForgeVersion(int Id, string Version, string Link, [property: JsonPropertyName("spt_version_constraint")] string? SptConstraint,
+    [property: JsonPropertyName("content_length")] long? Size, [property: JsonPropertyName("fika_compatibility")] string? Fika,
+    [property: JsonPropertyName("published_at")] DateTimeOffset? Published);
+public sealed record ForgeMod(int Id, string Name, string? Guid, string? Teaser, long? Downloads, [property: JsonPropertyName("detail_url")] string? DetailUrl,
+    ForgeOwner? Owner, List<ForgeVersion>? Versions)
+{
+    public ForgeVersion? Latest => Versions?.FirstOrDefault();
+}
+public sealed record ForgePage<T>(bool Success, List<T> Data);
+public sealed record ForgeDependency(int Id, string Name, [property: JsonPropertyName("latest_compatible_version")] ForgeVersion? Latest, bool Conflict, List<ForgeDependency>? Dependencies);
+internal sealed record ForgeDependencies(JsonElement Data);
+public sealed record ForgeUpdate([property: JsonPropertyName("current_version")] ForgeUpdateCurrent Current, [property: JsonPropertyName("recommended_version")] ForgeVersion Recommended);
+public sealed record ForgeUpdateCurrent([property: JsonPropertyName("mod_id")] int ModId, string Name, string Version);
+internal sealed record ForgeUpdates(ForgeUpdateData Data);
+internal sealed record ForgeUpdateData(List<ForgeUpdate>? Updates);
+
+/// <summary>Öffentliche Lese-API der Mod-Seite sp-mod.com.</summary>
+public static class Forge
+{
+    private const string Base = "https://sp-mod.com/api/v0";
+    private static string Q(string text) => Uri.EscapeDataString(text);
+
+    public static async Task<List<ForgeMod>> Search(string text, string? spt, CancellationToken token = default)
+    {
+        var filter = spt is null ? "" : $"&{Q("filter[spt_version]")}={Q(spt)}";
+        var query = string.IsNullOrWhiteSpace(text) ? "&sort=-downloads" : $"&query={Q(text)}";
+        return (await Net.GetJson<ForgePage<ForgeMod>>($"{Base}/mods?per_page=30&include=versions{filter}{query}", token)).Data;
+    }
+
+    /// <summary>Mods nach ID. Mit <paramref name="spt"/> nur jene, die es für diese Version gibt.</summary>
+    public static async Task<List<ForgeMod>> ByIds(IEnumerable<int> ids, string? spt, CancellationToken token = default)
+    {
+        var result = new List<ForgeMod>();
+        foreach (var chunk in ids.Distinct().Chunk(40))
+        {
+            var filter = spt is null ? "" : $"&{Q("filter[spt_version]")}={Q(spt)}";
+            result.AddRange((await Net.GetJson<ForgePage<ForgeMod>>($"{Base}/mods?per_page=50&include=versions&{Q("filter[id]")}={string.Join(',', chunk)}{filter}", token)).Data);
+        }
+        return result;
+    }
+
+    public static async Task<ForgeVersion?> BestVersion(int modId, string spt, CancellationToken token = default) =>
+        (await Net.GetJson<ForgePage<ForgeVersion>>($"{Base}/mod/{modId}/versions?per_page=1&sort=-version&{Q("filter[spt_version]")}={Q(spt)}", token)).Data.FirstOrDefault();
+
+    public static async Task<List<ForgeDependency>> Dependencies(int modId, string version, string spt, CancellationToken token = default)
+    {
+        var data = (await Net.GetJson<ForgeDependencies>($"{Base}/mods/dependencies?mods={modId}:{Q(version)}&spt_version={Q(spt)}", token)).Data;
+        if (data.ValueKind != JsonValueKind.Object) return [];
+        var flat = new Dictionary<int, ForgeDependency>();
+        void Add(IEnumerable<ForgeDependency>? items)
+        {
+            foreach (var item in items ?? []) if (flat.TryAdd(item.Id, item)) Add(item.Dependencies);
+        }
+        foreach (var property in data.EnumerateObject()) Add(property.Value.Deserialize<List<ForgeDependency>>(CoreJson.Options));
+        return [.. flat.Values];
+    }
+
+    public static async Task<List<ForgeUpdate>> Updates(IEnumerable<(int Id, string Version)> mods, string spt, CancellationToken token = default)
+    {
+        var result = new List<ForgeUpdate>();
+        foreach (var chunk in mods.Chunk(40))
+        {
+            var list = string.Join(',', chunk.Select(mod => $"{mod.Id}:{Q(mod.Version)}"));
+            result.AddRange((await Net.GetJson<ForgeUpdates>($"{Base}/mods/updates?mods={list}&spt_version={Q(spt)}", token)).Data.Updates ?? []);
+        }
+        return result;
+    }
+}
+
+public sealed record CatalogAlternative(int ForgeId, string Name, string? Note);
+public sealed record CatalogMod(string Name, int? ForgeId, string? Old, bool Required, bool Optional, string? Obsolete, List<CatalogAlternative> Alternatives);
+
+public enum ReadyState { Ready, Alternative, Missing, Obsolete }
+
+public sealed record ReadinessItem(CatalogMod Mod, ReadyState State, int? InstallId, string? InstallName, string? Version, string Detail);
+public sealed record Readiness(string Spt, List<ReadinessItem> Items)
+{
+    private IEnumerable<ReadinessItem> Counted => Items.Where(item => item.State != ReadyState.Obsolete && !item.Mod.Optional);
+    public int Total => Counted.Count();
+    public int Ready => Counted.Count(item => item.State == ReadyState.Ready);
+    public int Alternative => Counted.Count(item => item.State == ReadyState.Alternative);
+    public double Percent => Total == 0 ? 100 : (Ready + Alternative) * 100.0 / Total;
+    public bool Playable => Items.Where(item => item.Mod.Required).All(item => item.State != ReadyState.Missing);
+    public string Verdict => !Playable ? "Noch nicht spielbar: Fika fehlt"
+        : Percent >= 99 ? "Euer 3.9.8-Setup ist komplett verfügbar"
+        : Percent >= 70 ? "Gut spielbar, einzelne Mods fehlen noch"
+        : "Spielbar, aber noch weit weg von eurem 3.9.8-Setup";
+}
+
+public static class ReadinessService
+{
+    public static List<CatalogMod> Catalog()
+    {
+        using var stream = typeof(ReadinessService).Assembly.GetManifestResourceStream("catalog.json")!;
+        return JsonSerializer.Deserialize<List<CatalogMod>>(stream, CoreJson.Options)!;
+    }
+
+    public static async Task<Readiness> Check(string spt, CancellationToken token = default)
+    {
+        var catalog = Catalog();
+        var ids = catalog.Where(mod => mod.Obsolete is null).SelectMany(mod => mod.Alternatives.Select(a => a.ForgeId).Concat(mod.ForgeId is { } id ? [id] : [])).ToList();
+        var all = Forge.ByIds(ids, null, token);
+        var compatible = Forge.ByIds(ids, spt, token);
+        return Evaluate(spt, catalog, await all, (await compatible).Select(mod => mod.Id).ToHashSet());
+    }
+
+    internal static Readiness Evaluate(string spt, List<CatalogMod> catalog, List<ForgeMod> known, HashSet<int> compatible)
+    {
+        var byId = known.DistinctBy(mod => mod.Id).ToDictionary(mod => mod.Id);
+        string Last(int id) => byId.TryGetValue(id, out var mod) && mod.Latest is { } latest ? $"zuletzt für SPT {latest.SptConstraint?.TrimStart('~', '^')}" : "auf der Mod-Seite nicht mehr zu finden";
+        return new Readiness(spt, catalog.Select(mod =>
+        {
+            if (mod.Obsolete is { } reason) return new ReadinessItem(mod, ReadyState.Obsolete, null, null, null, reason);
+            if (mod.ForgeId is { } id && compatible.Contains(id)) return new ReadinessItem(mod, ReadyState.Ready, id, mod.Name, byId.GetValueOrDefault(id)?.Latest?.Version, "verfügbar");
+            var alternative = mod.Alternatives.Find(a => compatible.Contains(a.ForgeId));
+            if (alternative is not null) return new ReadinessItem(mod, ReadyState.Alternative, alternative.ForgeId, alternative.Name, null, $"Ersatz: {alternative.Name}{(alternative.Note is null ? "" : $" ({alternative.Note})")}");
+            var detail = mod.ForgeId is { } own ? Last(own) : "kein Eintrag";
+            if (mod.Alternatives.FirstOrDefault() is { } hope) detail += $" · Ersatz {hope.Name}: {Last(hope.ForgeId)}";
+            return new ReadinessItem(mod, ReadyState.Missing, null, null, null, detail);
+        }).ToList());
+    }
+}

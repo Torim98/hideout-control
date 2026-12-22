@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\Hideout.Shared\Hideout.Shared.csproj" />
+    <PackageReference Include="SharpCompress" Version="1.0.0" />
+    <PackageReference Include="SharpHPatchZ" Version="3.1.1" />
+    <EmbeddedResource Include="catalog.json" LogicalName="catalog.json" />
+    <InternalsVisibleTo Include="Hideout.Tests" />
+  </ItemGroup>
+</Project>
