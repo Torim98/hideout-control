@@ -1,8 +1,8 @@
-<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:Hideout.App.ViewModels" xmlns:core="using:Hideout.Core" x:Class="Hideout.App.Views.ModsView" x:DataType="vm:ModsViewModel">
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="using:Hideout.App" xmlns:vm="using:Hideout.App.ViewModels" xmlns:core="using:Hideout.Core" x:Class="Hideout.App.Views.ModsView" x:DataType="vm:ModsViewModel">
   <ScrollViewer Classes="page"><Panel>
     <TextBlock Classes="muted" IsVisible="{Binding !Available}" Text="Installiere zuerst den Server, dann verwaltest du hier alle Mods."/>
     <StackPanel Spacing="16" IsVisible="{Binding Available}">
-      <Grid ColumnDefinitions="*,Auto,10,Auto"><StackPanel><TextBlock Classes="h1" Text="Mods"/><TextBlock Classes="muted" Text="Client-Teile bekommen alle Mitspieler automatisch."/></StackPanel>
+      <Grid ColumnDefinitions="*,Auto,10,Auto"><StackPanel><local:Caps Classes="h1" Text="Mods"/><TextBlock Classes="muted" Text="Client-Teile bekommen alle Mitspieler automatisch."/></StackPanel>
         <Button Grid.Column="1" Classes="primary" Command="{Binding UpgradeAllCommand}" IsVisible="{Binding HasUpdates}" Content="Alle aktualisieren" VerticalAlignment="Center"/><Button Grid.Column="3" Command="{Binding AddLocalCommand}" Content="Aus Datei hinzufügen" VerticalAlignment="Center"/></Grid>
       <TextBlock Foreground="{StaticResource Accent}" Text="{Binding Unmanaged}" IsVisible="{Binding Unmanaged, Converter={x:Static ObjectConverters.IsNotNull}}"/>
       <ItemsControl ItemsSource="{Binding Installed}"><ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:ModRow">
@@ -13,7 +13,7 @@
           <Button Grid.Column="3" Classes="link" Command="{Binding $parent[UserControl].((vm:ModsViewModel)DataContext).RemoveCommand}" CommandParameter="{Binding}" Content="Entfernen"/>
         </Grid></Border>
       </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
-      <TextBlock Classes="h2" Margin="0,10,0,0" Text="{Binding Spt, StringFormat='Neue Mods für SPT {0}'}"/>
+      <local:Caps Classes="h2" Margin="0,10,0,0" Text="{Binding Spt, StringFormat='Neue Mods für SPT {0}'}"/>
       <Grid ColumnDefinitions="*,8,Auto"><TextBox Text="{Binding Query}" PlaceholderText="Mod suchen, leer zeigt die beliebtesten"><TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding SearchCommand}"/></TextBox.KeyBindings></TextBox><Button Grid.Column="2" Command="{Binding SearchCommand}" Content="Suchen"/></Grid>
       <TextBlock Classes="muted" Text="{Binding SearchState}" IsVisible="{Binding SearchState, Converter={x:Static ObjectConverters.IsNotNull}}"/>
       <ItemsControl ItemsSource="{Binding Results}"><ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:SearchRow">

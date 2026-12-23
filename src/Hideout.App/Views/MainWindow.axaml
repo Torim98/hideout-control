@@ -1,13 +1,20 @@
-<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:Hideout.App.ViewModels" xmlns:core="using:Hideout.Core" x:Class="Hideout.App.Views.MainWindow" x:DataType="vm:ShellViewModel" Title="Hideout Control" Icon="/Assets/icon.ico" Width="1180" Height="800" MinWidth="860" MinHeight="600" Background="{StaticResource Bg}">
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="using:Hideout.App" xmlns:vm="using:Hideout.App.ViewModels" xmlns:core="using:Hideout.Core" x:Class="Hideout.App.Views.MainWindow" x:DataType="vm:ShellViewModel" Title="Hideout Control" Icon="/Assets/icon.ico" Width="1180" Height="800" MinWidth="860" MinHeight="600" Background="{StaticResource Bg}">
   <Panel>
-    <Grid ColumnDefinitions="210,*" IsVisible="{Binding !NeedsRole}">
+    <Panel IsVisible="{Binding !NeedsRole}"><Image Source="/Assets/bunker.jpg" Stretch="UniformToFill" HorizontalAlignment="Right" Opacity="0.42"/></Panel>
+    <Panel IsVisible="{Binding NeedsRole}"><Image Source="/Assets/stadt.jpg" Stretch="UniformToFill"/>
+      <Border><Border.Background><LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%"><GradientStop Offset="0" Color="#660C0D0C"/><GradientStop Offset="0.5" Color="#330C0D0C"/><GradientStop Offset="1" Color="#E60C0D0C"/></LinearGradientBrush></Border.Background></Border></Panel>
+    <Grid ColumnDefinitions="222,*" IsVisible="{Binding !NeedsRole}">
       <Border Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
-        <DockPanel Margin="12,18">
-          <StackPanel DockPanel.Dock="Top" Margin="12,0,0,18">
-            <TextBlock Text="Hideout Control" FontSize="17" FontWeight="SemiBold"/>
-            <TextBlock Classes="muted small" Text="{Binding RoleName}"/>
+        <DockPanel Margin="0,18">
+          <StackPanel DockPanel.Dock="Top" Margin="0,0,0,14" Spacing="16">
+            <StackPanel Orientation="Horizontal" Spacing="12" Margin="16,0">
+              <Image Source="/Assets/icon.png" Width="46" Height="46" RenderOptions.BitmapInterpolationMode="HighQuality"/>
+              <StackPanel VerticalAlignment="Center"><TextBlock Text="HIDEOUT" FontSize="21" FontWeight="Bold" LetterSpacing="2"/><TextBlock Classes="tag" Text="CONTROL" Foreground="{StaticResource Accent}"/></StackPanel>
+            </StackPanel>
+            <Border Height="4" Background="{StaticResource Hazard}" Opacity="0.7"/>
+            <local:Caps Classes="tag" Margin="18,0" Text="{Binding RoleName, StringFormat='Rolle: {0}'}"/>
           </StackPanel>
-          <StackPanel DockPanel.Dock="Bottom" Spacing="4">
+          <StackPanel DockPanel.Dock="Bottom" Spacing="4" Margin="12,0">
             <Button Classes="primary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding InstallUpdateCommand}" IsVisible="{Binding NewVersion, Converter={x:Static ObjectConverters.IsNotNull}}">
               <TextBlock Text="{Binding NewVersion, StringFormat='{}{0} installieren'}"/>
             </Button>
@@ -28,13 +35,14 @@
           </ItemsControl>
         </DockPanel>
       </Border>
-      <Grid Grid.Column="1" RowDefinitions="*,Auto">
-        <ContentControl Content="{Binding Current}"/>
-        <StackPanel Grid.Row="1" Margin="24,0,24,18" Spacing="8">
+      <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto">
+        <StackPanel Orientation="Horizontal" Spacing="10" Margin="30,22,30,0"><Rectangle Width="14" Height="3" Fill="{StaticResource Accent}" VerticalAlignment="Center"/><local:Caps Classes="tag" Text="{Binding Current.Station, FallbackValue=''}"/></StackPanel>
+        <ContentControl Grid.Row="1" Content="{Binding Current}"/>
+        <StackPanel Grid.Row="2" Margin="30,0,30,18" Spacing="8">
           <Border Classes="card" Padding="16,12" IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}">
             <Grid ColumnDefinitions="Auto,*,Auto">
-              <Border Width="4" CornerRadius="2" Background="{StaticResource Good}" IsVisible="{Binding !MessageIsError}"/>
-              <Border Width="4" CornerRadius="2" Background="{StaticResource Bad}" IsVisible="{Binding MessageIsError}"/>
+              <Border Width="4" Background="{StaticResource Good}" IsVisible="{Binding !MessageIsError}"/>
+              <Border Width="4" Background="{StaticResource Bad}" IsVisible="{Binding MessageIsError}"/>
               <SelectableTextBlock Grid.Column="1" Margin="14,0" Text="{Binding Message}" TextWrapping="Wrap" VerticalAlignment="Center"/>
               <Button Grid.Column="2" Classes="link" Command="{Binding DismissCommand}" Content="Schließen"/>
             </Grid>
@@ -49,14 +57,19 @@
         </StackPanel>
       </Grid>
     </Grid>
-    <StackPanel IsVisible="{Binding NeedsRole}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="24" MaxWidth="760">
-      <StackPanel><TextBlock Classes="h1" HorizontalAlignment="Center" Text="Was möchtest du tun?"/><TextBlock Classes="muted" HorizontalAlignment="Center" Text="Das lässt sich später jederzeit ändern."/></StackPanel>
+    <StackPanel IsVisible="{Binding NeedsRole}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="26" Width="780">
+      <StackPanel Spacing="4">
+        <Image Source="/Assets/icon.png" Width="104" Height="104" Margin="0,0,0,12" RenderOptions.BitmapInterpolationMode="HighQuality"/>
+        <TextBlock HorizontalAlignment="Center" Text="HIDEOUT CONTROL" FontSize="44" FontWeight="Bold" LetterSpacing="5"/>
+        <TextBlock Classes="tag" HorizontalAlignment="Center" Text="REGION NORVINSK · SPERRGEBIET TARKOV" Foreground="{StaticResource Accent}"/>
+      </StackPanel>
+      <StackPanel><local:Caps Classes="h2" HorizontalAlignment="Center" Text="Was möchtest du tun?"/><TextBlock HorizontalAlignment="Center" Text="Das lässt sich später jederzeit ändern."/></StackPanel>
       <Grid ColumnDefinitions="*,20,*">
-        <Button Padding="26" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Command="{Binding ChooseRoleCommand}" CommandParameter="player">
-          <StackPanel Spacing="8"><TextBlock Classes="h1" Text="Mitspielen"/><TextBlock Classes="muted" Text="Du hast einen Einladungscode bekommen. Spiel, Mods und Einstellungen richten sich von selbst ein."/></StackPanel>
+        <Button Classes="role" Command="{Binding ChooseRoleCommand}" CommandParameter="player">
+          <StackPanel Spacing="8"><TextBlock Classes="tag" Text="PMC" Foreground="{StaticResource Accent}"/><local:Caps Classes="h1" Text="Mitspielen"/><TextBlock Classes="muted" Text="Du hast einen Einladungscode bekommen. Spiel, Mods und Einstellungen richten sich von selbst ein."/></StackPanel>
         </Button>
-        <Button Grid.Column="2" Padding="26" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Command="{Binding ChooseRoleCommand}" CommandParameter="host">
-          <StackPanel Spacing="8"><TextBlock Classes="h1" Text="Server hosten"/><TextBlock Classes="muted" Text="Du betreibst den Server, verwaltest Mods und Runden und kannst selbst mitspielen."/></StackPanel>
+        <Button Grid.Column="2" Classes="role" Command="{Binding ChooseRoleCommand}" CommandParameter="host">
+          <StackPanel Spacing="8"><TextBlock Classes="tag" Text="KOMMANDANT" Foreground="{StaticResource Accent}"/><local:Caps Classes="h1" Text="Server hosten"/><TextBlock Classes="muted" Text="Du betreibst den Server, verwaltest Mods und Runden und kannst selbst mitspielen."/></StackPanel>
         </Button>
       </Grid>
     </StackPanel>

@@ -1,3 +1,5 @@
+<img src="src/Hideout.App/Assets/icon.png" width="96" alt="Logo">
+
 # Hideout Control
 
 Ein Programm für den ganzen SPT-Abend mit Freunden: Server und Client einrichten, Mods verwalten und abgleichen, Teams und Karte auslosen, Rangliste führen. Für **SPT 5.0** mit **Fika 3.0**, unter Windows und Linux (CachyOS).
@@ -56,4 +58,4 @@ Eine vollständige Liste zeigt `--help`. Offen sein müssen TCP 6969 (Server) un
 .NET 10 SDK, dann `bash tools/build.sh` (mit `publish` für fertige Programme). Der Servertest `tests/integration/server-test.mjs` braucht einen Wegwerf-SPT-Ordner, er löscht dort die Profile.
 
 ## Lizenz
-MIT. Fika steht unter CC BY-NC-SA 4.0 und wird beim Bauen nur geladen, nicht mitgeliefert.
+MIT. Fika steht unter CC BY-NC-SA 4.0 und wird beim Bauen nur geladen, nicht mitgeliefert. Die Schrift Chakra Petch steht unter der SIL Open Font License (`src/Hideout.App/Assets/Fonts/OFL.txt`). Logo und Hintergrundbilder sind eigene, teils KI-erzeugte Motive, keine Spielinhalte.

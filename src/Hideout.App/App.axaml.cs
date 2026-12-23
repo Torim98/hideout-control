@@ -1,9 +1,11 @@
 using System.Globalization;
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Data.Converters;
 using Avalonia.Markup.Xaml;
 using Avalonia.Media;
+using Avalonia.Media.TextFormatting;
 using Hideout.App.ViewModels;
 using Hideout.App.Views;
 using Hideout.Core;
@@ -29,6 +31,13 @@ public sealed class App : Application
     }
 }
 
+/// <summary>Überschrift in Großbuchstaben. Der Text selbst bleibt unverändert, Avalonia kennt kein text-transform.</summary>
+public sealed class Caps : TextBlock
+{
+    protected override Type StyleKeyOverride => typeof(TextBlock);
+    protected override TextLayout CreateTextLayout(string? text) => base.CreateTextLayout(text?.Replace("ß", "ss").ToUpper(CultureInfo.CurrentCulture));
+}
+
 public sealed class GeometryConverter : IValueConverter
 {
     public object? Convert(object? value, Type type, object? parameter, CultureInfo culture) => value is string path ? Geometry.Parse(path) : null;
@@ -45,7 +54,7 @@ public sealed class LogBrushConverter : IValueConverter
 {
     public object Convert(object? value, Type type, object? parameter, CultureInfo culture) => Brush.Parse(value switch
     {
-        LogLevel.Error => "#E07A63", LogLevel.Warning => "#D9A441", LogLevel.Success => "#8FC077", _ => "#AEB9B1",
+        LogLevel.Error => "#E07A63", LogLevel.Warning => "#D0A24C", LogLevel.Success => "#9DBB6B", _ => "#B4B1A2",
     });
     public object ConvertBack(object? value, Type type, object? parameter, CultureInfo culture) => throw new NotSupportedException();
 }

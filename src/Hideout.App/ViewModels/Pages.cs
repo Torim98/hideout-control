@@ -322,7 +322,7 @@ public sealed partial class ModsViewModel(ShellViewModel shell) : PageViewModel(
 public sealed record ReadinessRow(ReadinessItem Item, ReadinessViewModel Owner)
 {
     public string State => Item.State switch { ReadyState.Ready => "Bereit", ReadyState.Alternative => "Ersatz", ReadyState.Missing => "Fehlt", _ => "Nicht nötig" };
-    public string Color => Item.State switch { ReadyState.Ready => "#7FB069", ReadyState.Alternative => "#D9A441", ReadyState.Missing => "#C8553D", _ => "#6B756E" };
+    public string Color => Item.State switch { ReadyState.Ready => "#8FAE5A", ReadyState.Alternative => "#D0A24C", ReadyState.Missing => "#D0604A", _ => "#77756A" };
     public string Old => string.Join(" · ", new[] { Item.Mod.Old is null ? null : $"3.9.8: {Item.Mod.Old}", Item.Mod.Hint is null ? null : $"bei euch: {Item.Mod.Hint}" }.OfType<string>());
     public bool HasOld => Old.Length > 0;
     public bool CanInstall { get; init; }
@@ -552,7 +552,7 @@ public sealed partial class RulesViewModel(ShellViewModel shell) : PageViewModel
 
 public sealed record StepRow(PlanStep Step)
 {
-    public string Color => Step.State switch { PlanState.Ok => "#7FB069", PlanState.Warning => "#D9A441", _ => "#C8553D" };
+    public string Color => Step.State switch { PlanState.Ok => "#8FAE5A", PlanState.Warning => "#D0A24C", _ => "#D0604A" };
 }
 
 public sealed partial class UpdateViewModel(ShellViewModel shell) : PageViewModel(shell, "Updates", Icons.Update)
@@ -644,7 +644,7 @@ public sealed partial class BackupViewModel(ShellViewModel shell) : PageViewMode
 
 public sealed record CheckRow(SystemCheck Check)
 {
-    public string Color => Check.Ok ? "#7FB069" : Check.Required ? "#C8553D" : "#D9A441";
+    public string Color => Check.Ok ? "#8FAE5A" : Check.Required ? "#D0604A" : "#D0A24C";
     public bool ShowFix => !Check.Ok && Check.CanFix;
 }
 

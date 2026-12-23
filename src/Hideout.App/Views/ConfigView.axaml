@@ -1,7 +1,7 @@
-<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:Hideout.App.ViewModels" xmlns:core="using:Hideout.Core" x:Class="Hideout.App.Views.ConfigView" x:DataType="vm:ConfigViewModel">
-  <Grid RowDefinitions="Auto,*" Margin="30,26,0,0">
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="using:Hideout.App" xmlns:vm="using:Hideout.App.ViewModels" xmlns:core="using:Hideout.Core" x:Class="Hideout.App.Views.ConfigView" x:DataType="vm:ConfigViewModel">
+  <Grid RowDefinitions="Auto,*" Margin="30,14,0,0">
     <StackPanel Spacing="12" MaxWidth="860" HorizontalAlignment="Left" Margin="0,0,30,12">
-      <StackPanel><TextBlock Classes="h1" Text="Mod-Einstellungen"/><TextBlock Classes="muted" Text="Geändert wird nur der einzelne Wert, der Rest der Datei bleibt unberührt. Die vorige Fassung liegt als .bak daneben."/></StackPanel>
+      <StackPanel><local:Caps Classes="h1" Text="Mod-Einstellungen"/><TextBlock Classes="muted" Text="Geändert wird nur der einzelne Wert, der Rest der Datei bleibt unberührt. Die vorige Fassung liegt als .bak daneben."/></StackPanel>
       <Grid ColumnDefinitions="*,10,240"><ComboBox ItemsSource="{Binding Files}" SelectedItem="{Binding Selected}" HorizontalAlignment="Stretch" PlaceholderText="Mod wählen"/><TextBox Grid.Column="2" Text="{Binding Filter}" PlaceholderText="Einstellung suchen"/></Grid>
       <WrapPanel IsEnabled="{Binding HasFile}">
         <Button Classes="primary" Margin="0,0,8,8" Command="{Binding SaveCommand}" IsEnabled="{Binding HasChanges}" Content="Speichern"/>

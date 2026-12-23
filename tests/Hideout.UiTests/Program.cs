@@ -1,4 +1,4 @@
-// Rendert jede Seite ohne Bildschirm und meldet Bindungsfehler. Aufruf: Hideout.UiTests <SPT-Ordner> <Bildordner>
+// Rendert jede Seite ohne Bildschirm und meldet Bindungsfehler. Aufruf: Hideout.UiTests <SPT-Ordner> <Bildordner> [neu|leer|host|player]
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
@@ -38,6 +38,7 @@ await session.Dispatch<int>(async () =>
 
     foreach (var (role, settings) in new[] { ("neu", new AppSettings()), ("leer", new AppSettings { Role = "host", Port = 6999 }), ("host", new AppSettings { Role = "host", HostRoot = root, PlayerRoot = root, Port = 6999, PublicAddress = "10.0.0.5" }), ("player", new AppSettings { Role = "player", Port = 6999 }) })
     {
+        if (args.Length > 2 && args[2] != role) continue;
         var window = new MainWindow { Width = 1180, Height = 900 };
         var shell = new ShellViewModel(window, settings);
         window.DataContext = shell;

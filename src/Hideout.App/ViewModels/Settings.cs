@@ -298,7 +298,7 @@ public sealed record NetworkRow(ZeroTierNetwork Network)
 {
     public string Title => Network.Id ?? "ZeroTier-Netzwerk";
     public string Info => Network.Address is { } address ? $"Deine Adresse: {address}" : "Beigetreten, aber noch nicht freigegeben";
-    public string Color => Network.Address is null ? "#D9A441" : "#7FB069";
+    public string Color => Network.Address is null ? "#D0A24C" : "#8FAE5A";
     public bool CanManage => Network.Id is not null;
 }
 

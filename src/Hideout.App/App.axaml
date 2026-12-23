@@ -1,10 +1,21 @@
 <Application xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="Hideout.App.App" RequestedThemeVariant="Dark"
              xmlns:local="using:Hideout.App" xmlns:vm="using:Hideout.App.ViewModels" xmlns:v="using:Hideout.App.Views">
   <Application.Resources>
-    <SolidColorBrush x:Key="Bg" Color="#111412"/><SolidColorBrush x:Key="Panel" Color="#191D1A"/><SolidColorBrush x:Key="Raised" Color="#222823"/>
-    <SolidColorBrush x:Key="Line" Color="#2D352F"/><SolidColorBrush x:Key="Fg" Color="#E6EAE3"/><SolidColorBrush x:Key="Muted" Color="#97A39A"/>
-    <SolidColorBrush x:Key="Accent" Color="#D0A84C"/><SolidColorBrush x:Key="OnAccent" Color="#17140A"/><SolidColorBrush x:Key="Good" Color="#7FB069"/><SolidColorBrush x:Key="Bad" Color="#C8553D"/>
-    <SolidColorBrush x:Key="ExpanderHeaderBackground" Color="#222823"/><SolidColorBrush x:Key="ExpanderContentBackground" Color="#191D1A"/>
+    <!-- Ruß, Beton, vergilbtes Papier und Glühbirnenlicht. Panel lässt das Hintergrundbild leicht durch. -->
+    <SolidColorBrush x:Key="Bg" Color="#0C0D0C"/><SolidColorBrush x:Key="Panel" Color="#E0141514"/><SolidColorBrush x:Key="Raised" Color="#232421"/>
+    <SolidColorBrush x:Key="Line" Color="#3B3A34"/><SolidColorBrush x:Key="Fg" Color="#D8D5C6"/><SolidColorBrush x:Key="Muted" Color="#9F9C8C"/>
+    <SolidColorBrush x:Key="Accent" Color="#D0A24C"/><SolidColorBrush x:Key="OnAccent" Color="#14140F"/><SolidColorBrush x:Key="Good" Color="#8FAE5A"/><SolidColorBrush x:Key="Bad" Color="#D0604A"/>
+    <LinearGradientBrush x:Key="Bone" StartPoint="0%,0%" EndPoint="0%,100%"><GradientStop Offset="0" Color="#D3CFBB"/><GradientStop Offset="1" Color="#AFAA94"/></LinearGradientBrush>
+    <LinearGradientBrush x:Key="Edge" StartPoint="0%,0%" EndPoint="0%,100%"><GradientStop Offset="0" Color="#6B685A"/><GradientStop Offset="0.25" Color="#3B3A34"/><GradientStop Offset="1" Color="#2A2A26"/></LinearGradientBrush>
+    <LinearGradientBrush x:Key="NavOn" StartPoint="0%,0%" EndPoint="100%,0%"><GradientStop Offset="0" Color="#4DD0A24C"/><GradientStop Offset="1" Color="#00D0A24C"/></LinearGradientBrush>
+    <LinearGradientBrush x:Key="Hazard" SpreadMethod="Repeat" StartPoint="0,0" EndPoint="10,10"><GradientStop Offset="0" Color="#D0A24C"/><GradientStop Offset="0.5" Color="#D0A24C"/><GradientStop Offset="0.5" Color="#14140F"/><GradientStop Offset="1" Color="#14140F"/></LinearGradientBrush>
+    <FontFamily x:Key="Tarkov">avares://HideoutControl/Assets/Fonts#Chakra Petch</FontFamily><StaticResource x:Key="ContentControlThemeFontFamily" ResourceKey="Tarkov"/>
+    <CornerRadius x:Key="ControlCornerRadius">0</CornerRadius><CornerRadius x:Key="OverlayCornerRadius">0</CornerRadius>
+    <SolidColorBrush x:Key="ExpanderHeaderBackground" Color="#232421"/><SolidColorBrush x:Key="ExpanderContentBackground" Color="#141514"/>
+    <SolidColorBrush x:Key="TextControlBackground" Color="#0A0B0A"/><SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#10110F"/><SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#0A0B0A"/>
+    <SolidColorBrush x:Key="TextControlBorderBrush" Color="#5C5A4E"/><SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#9F9C8C"/>
+    <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#87857A"/><SolidColorBrush x:Key="ComboBoxBackground" Color="#0A0B0A"/><SolidColorBrush x:Key="ComboBoxBackgroundPointerOver" Color="#1A1B18"/><SolidColorBrush x:Key="ComboBoxBorderBrush" Color="#5C5A4E"/>
+    <SolidColorBrush x:Key="ComboBoxDropDownBackground" Color="#161715"/><SolidColorBrush x:Key="MenuFlyoutPresenterBackground" Color="#161715"/>
     <local:GeometryConverter x:Key="Geo"/><local:BrushConverter x:Key="Hex"/><local:LogBrushConverter x:Key="LogBrush"/>
   </Application.Resources>
   <Application.DataTemplates>
@@ -17,7 +28,7 @@
     <DataTemplate DataType="vm:ProfilesViewModel"><v:ProfilesView/></DataTemplate>
     <DataTemplate DataType="vm:NetworkViewModel"><v:NetworkView/></DataTemplate>
     <DataTemplate DataType="vm:SettingRow"><StackPanel>
-      <TextBlock Classes="h2" Margin="0,14,0,8" Text="{Binding Header}" IsVisible="{Binding Header, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+      <local:Caps Classes="h2" Margin="0,14,0,8" Text="{Binding Header}" IsVisible="{Binding Header, Converter={x:Static ObjectConverters.IsNotNull}}"/>
       <Border Classes="row"><Grid ColumnDefinitions="*,16,Auto,Auto">
         <StackPanel VerticalAlignment="Center"><TextBlock FontWeight="SemiBold" Text="{Binding Title}"/>
           <TextBlock Classes="muted small" Text="{Binding Note}" IsVisible="{Binding Note, Converter={x:Static ObjectConverters.IsNotNull}}"/>
@@ -39,25 +50,34 @@
   <Application.Styles>
     <FluentTheme>
       <FluentTheme.Palettes>
-        <ColorPaletteResources x:Key="Dark" Accent="#D0A84C" RegionColor="#111412"/>
+        <ColorPaletteResources x:Key="Dark" Accent="#D0A24C" RegionColor="#0C0D0C" BaseHigh="#D8D5C6"/>
       </FluentTheme.Palettes>
     </FluentTheme>
+    <Style Selector="Window"><Setter Property="FontFamily" Value="{StaticResource Tarkov}"/><Setter Property="Foreground" Value="{StaticResource Fg}"/></Style>
     <Style Selector="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style>
-    <Style Selector="TextBlock.h1"><Setter Property="FontSize" Value="26"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Margin" Value="0,0,0,4"/></Style>
-    <Style Selector="TextBlock.h2"><Setter Property="FontSize" Value="16"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+    <Style Selector="TextBlock.h1"><Setter Property="FontSize" Value="28"/><Setter Property="FontWeight" Value="Bold"/><Setter Property="LetterSpacing" Value="1"/><Setter Property="Margin" Value="0,0,0,4"/></Style>
+    <Style Selector="TextBlock.h2"><Setter Property="FontSize" Value="15"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="LetterSpacing" Value="1.2"/></Style>
+    <Style Selector="TextBlock.tag"><Setter Property="FontSize" Value="11"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="LetterSpacing" Value="2.4"/><Setter Property="Foreground" Value="{StaticResource Muted}"/></Style>
     <Style Selector="TextBlock.muted"><Setter Property="Foreground" Value="{StaticResource Muted}"/></Style>
     <Style Selector="TextBlock.small"><Setter Property="FontSize" Value="12"/></Style>
-    <Style Selector="Border.card"><Setter Property="Background" Value="{StaticResource Panel}"/><Setter Property="BorderBrush" Value="{StaticResource Line}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="10"/><Setter Property="Padding" Value="18"/></Style>
-    <Style Selector="Border.row"><Setter Property="Background" Value="{StaticResource Panel}"/><Setter Property="CornerRadius" Value="8"/><Setter Property="Padding" Value="14,10"/><Setter Property="Margin" Value="0,0,0,6"/></Style>
-    <Style Selector="Button"><Setter Property="CornerRadius" Value="7"/><Setter Property="Padding" Value="14,8"/><Setter Property="Background" Value="{StaticResource Raised}"/></Style>
-    <Style Selector="ToggleButton"><Setter Property="CornerRadius" Value="7"/><Setter Property="Padding" Value="14,8"/><Setter Property="Background" Value="{StaticResource Raised}"/></Style>
-    <Style Selector="Button.primary"><Setter Property="Background" Value="{StaticResource Accent}"/><Setter Property="Foreground" Value="{StaticResource OnAccent}"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
-    <Style Selector="Button.primary:pointerover /template/ ContentPresenter"><Setter Property="Background" Value="#E0BC66"/><Setter Property="Foreground" Value="{StaticResource OnAccent}"/></Style>
-    <Style Selector="Button.primary:disabled /template/ ContentPresenter"><Setter Property="Background" Value="{StaticResource Raised}"/><Setter Property="Foreground" Value="{StaticResource Muted}"/></Style>
-    <Style Selector="Button.big"><Setter Property="FontSize" Value="17"/><Setter Property="Padding" Value="28,13"/></Style>
-    <Style Selector="Button.link"><Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="{StaticResource Muted}"/><Setter Property="Padding" Value="8,4"/></Style>
-    <Style Selector="Button.nav"><Setter Property="Background" Value="Transparent"/><Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="HorizontalContentAlignment" Value="Left"/><Setter Property="Padding" Value="12,10"/><Setter Property="Foreground" Value="{StaticResource Muted}"/></Style>
-    <Style Selector="Button.nav.on"><Setter Property="Background" Value="{StaticResource Raised}"/><Setter Property="Foreground" Value="{StaticResource Fg}"/></Style>
-    <Style Selector="ScrollViewer.page"><Setter Property="Padding" Value="30,26"/></Style>
+    <Style Selector="Border.card"><Setter Property="Background" Value="{StaticResource Panel}"/><Setter Property="BorderBrush" Value="{StaticResource Edge}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Padding" Value="18"/></Style>
+    <Style Selector="Border.row"><Setter Property="Background" Value="{StaticResource Panel}"/><Setter Property="BorderBrush" Value="{StaticResource Line}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Padding" Value="14,10"/><Setter Property="Margin" Value="0,0,0,4"/></Style>
+    <Style Selector="Border.row:pointerover"><Setter Property="BorderBrush" Value="#6B685A"/></Style>
+    <Style Selector="Button, ToggleButton"><Setter Property="Padding" Value="14,8"/><Setter Property="Background" Value="{StaticResource Raised}"/><Setter Property="Foreground" Value="{StaticResource Fg}"/><Setter Property="BorderBrush" Value="#4A4940"/><Setter Property="BorderThickness" Value="1"/><Setter Property="FontWeight" Value="Medium"/></Style>
+    <!-- Wie im Spielmenü: Unter der Maus kehrt sich die Schaltfläche um -->
+    <Style Selector="Button:pointerover /template/ ContentPresenter"><Setter Property="Background" Value="{StaticResource Bone}"/><Setter Property="Foreground" Value="{StaticResource OnAccent}"/><Setter Property="BorderBrush" Value="#D3CFBB"/></Style>
+    <Style Selector="Button.primary"><Setter Property="Background" Value="{StaticResource Bone}"/><Setter Property="Foreground" Value="{StaticResource OnAccent}"/><Setter Property="BorderBrush" Value="#D3CFBB"/><Setter Property="FontWeight" Value="Bold"/></Style>
+    <Style Selector="Button.primary:pointerover /template/ ContentPresenter"><Setter Property="Background" Value="{StaticResource Accent}"/><Setter Property="Foreground" Value="{StaticResource OnAccent}"/><Setter Property="BorderBrush" Value="{StaticResource Accent}"/></Style>
+    <Style Selector="Button:disabled /template/ ContentPresenter"><Setter Property="Background" Value="#171816"/><Setter Property="Foreground" Value="#77756A"/><Setter Property="BorderBrush" Value="#2A2A26"/></Style>
+    <Style Selector="Button.big"><Setter Property="FontSize" Value="18"/><Setter Property="LetterSpacing" Value="1"/><Setter Property="Padding" Value="30,13"/></Style>
+    <Style Selector="Button.link"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderBrush" Value="Transparent"/><Setter Property="Foreground" Value="{StaticResource Muted}"/><Setter Property="Padding" Value="8,4"/></Style>
+    <Style Selector="Button.link:pointerover /template/ ContentPresenter, Button.nav:pointerover /template/ ContentPresenter"><Setter Property="Background" Value="#14D8D5C6"/><Setter Property="Foreground" Value="{StaticResource Fg}"/><Setter Property="BorderBrush" Value="Transparent"/></Style>
+    <Style Selector="Button.nav"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderBrush" Value="Transparent"/><Setter Property="BorderThickness" Value="3,0,0,0"/><Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="HorizontalContentAlignment" Value="Left"/><Setter Property="Padding" Value="15,10"/><Setter Property="Foreground" Value="{StaticResource Muted}"/></Style>
+    <Style Selector="Button.nav.on"><Setter Property="Background" Value="{StaticResource NavOn}"/><Setter Property="BorderBrush" Value="{StaticResource Accent}"/><Setter Property="Foreground" Value="{StaticResource Fg}"/></Style>
+    <Style Selector="Button.nav.on:pointerover /template/ ContentPresenter"><Setter Property="Background" Value="{StaticResource NavOn}"/><Setter Property="BorderBrush" Value="{StaticResource Accent}"/><Setter Property="Foreground" Value="{StaticResource Fg}"/></Style>
+    <Style Selector="Button.role"><Setter Property="Background" Value="#D9141514"/><Setter Property="BorderBrush" Value="{StaticResource Edge}"/><Setter Property="Padding" Value="26"/><Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="VerticalAlignment" Value="Stretch"/><Setter Property="HorizontalContentAlignment" Value="Left"/><Setter Property="VerticalContentAlignment" Value="Top"/></Style>
+    <Style Selector="Button.role:pointerover /template/ ContentPresenter"><Setter Property="Background" Value="#F0232421"/><Setter Property="Foreground" Value="{StaticResource Fg}"/><Setter Property="BorderBrush" Value="{StaticResource Accent}"/></Style>
+    <Style Selector="ProgressBar"><Setter Property="MinHeight" Value="4"/><Setter Property="Background" Value="#2A2A26"/></Style>
+    <Style Selector="ScrollViewer.page"><Setter Property="Padding" Value="30,14,30,26"/></Style>
   </Application.Styles>
 </Application>

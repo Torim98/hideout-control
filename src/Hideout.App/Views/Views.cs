@@ -47,7 +47,7 @@ public partial class MainWindow : Window, IDesktop
         var dialog = new Window
         {
             Title = title, Width = 460, SizeToContent = SizeToContent.Height, CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = Background,
-            Content = new StackPanel { Margin = new(24), Spacing = 18, Children = { new TextBlock { Text = title, Classes = { "h2" } }, new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap },
+            Content = new StackPanel { Margin = new(24), Spacing = 18, Children = { new Caps { Text = title, Classes = { "h2" } }, new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap },
                 new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, HorizontalAlignment = HorizontalAlignment.Right, Children = { no, yes } } } },
         };
         yes.Click += (_, _) => dialog.Close(true);

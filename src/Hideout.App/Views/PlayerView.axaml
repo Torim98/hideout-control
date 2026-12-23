@@ -1,6 +1,6 @@
-<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:Hideout.App.ViewModels" xmlns:core="using:Hideout.Core" x:Class="Hideout.App.Views.PlayerView" x:DataType="vm:PlayerViewModel">
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="using:Hideout.App" xmlns:vm="using:Hideout.App.ViewModels" xmlns:core="using:Hideout.Core" x:Class="Hideout.App.Views.PlayerView" x:DataType="vm:PlayerViewModel">
   <ScrollViewer Classes="page"><StackPanel Spacing="18" MaxWidth="760" HorizontalAlignment="Left">
-    <StackPanel><TextBlock Classes="h1" Text="{Binding Headline}"/><TextBlock Classes="muted" Text="{Binding RoundText}"/></StackPanel>
+    <StackPanel><local:Caps Classes="h1" Text="{Binding Headline}"/><TextBlock Classes="muted" Text="{Binding RoundText}"/></StackPanel>
     <Border Classes="card" IsVisible="{Binding !HasInvite}"><StackPanel Spacing="10">
       <TextBlock Text="Den Code bekommst du von eurem Host. Er beginnt mit HC1-."/>
       <TextBox Text="{Binding Code}" PlaceholderText="HC1-…" AcceptsReturn="True" TextWrapping="Wrap" Height="90"/>
@@ -13,7 +13,7 @@
       </Grid></Border>
     </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
     <Border Classes="card" IsVisible="{Binding ShowMarker}"><StackPanel Spacing="8">
-      <TextBlock Classes="h2" Text="Client-Prüfung des SPT-Lauchers"/>
+      <local:Caps Classes="h2" Text="Client-Prüfung des SPT-Launchers"/>
       <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding MarkerText}"/>
       <CheckBox IsChecked="{Binding UseMarker}" Content="Ohne lokale EFT-Installation spielen (Client-Marker anlegen)"/>
       <TextBlock Classes="muted" TextWrapping="Wrap" Text="Der Marker legt nur leere Platzhalterdateien an (kein Spielinhalt) und zeigt die Registry darauf. Er ersetzt keine Lizenz: Du brauchst einen gekauften EFT-Account. Die Installation selbst wird wie bisher aus dem Original kopiert; danach ist das Original nicht mehr nötig."/>
@@ -22,7 +22,7 @@
     <StackPanel Spacing="6" IsVisible="{Binding NeedsFolder}"><TextBlock Classes="muted" Text="Installationsordner für SPT (rund 85 GB, dein Original-EFT bleibt unverändert)"/>
       <Grid ColumnDefinitions="*,8,Auto"><TextBox Text="{Binding Folder}"/><Button Grid.Column="2" Command="{Binding BrowseCommand}" Content="Auswählen"/></Grid></StackPanel>
     <TextBlock Foreground="{StaticResource Accent}" Text="{Binding ForeignText}" IsVisible="{Binding ForeignText, Converter={x:Static ObjectConverters.IsNotNull}}"/>
-    <StackPanel Orientation="Horizontal" Spacing="10"><Button Classes="primary big" Command="{Binding ActCommand}" IsEnabled="{Binding CanAct}" Content="{Binding ActionText}"/><Button Command="{Binding RefreshCommand}" Content="Neu prüfen" VerticalAlignment="Center"/></StackPanel>
+    <StackPanel Orientation="Horizontal" Spacing="10"><Button Classes="primary big" Command="{Binding ActCommand}" IsEnabled="{Binding CanAct}"><local:Caps Text="{Binding ActionText}"/></Button><Button Command="{Binding RefreshCommand}" Content="Neu prüfen" VerticalAlignment="Center"/></StackPanel>
     <Button Classes="link" Command="{Binding ForgetInviteCommand}" Content="Anderen Einladungscode verwenden" IsVisible="{Binding CanForget}"/>
   </StackPanel></ScrollViewer>
 </UserControl>

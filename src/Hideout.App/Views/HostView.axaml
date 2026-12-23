@@ -1,13 +1,13 @@
-<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:Hideout.App.ViewModels" xmlns:core="using:Hideout.Core" x:Class="Hideout.App.Views.HostView" x:DataType="vm:HostViewModel">
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="using:Hideout.App" xmlns:vm="using:Hideout.App.ViewModels" xmlns:core="using:Hideout.Core" x:Class="Hideout.App.Views.HostView" x:DataType="vm:HostViewModel">
   <ScrollViewer Classes="page">
     <Panel>
       <StackPanel IsVisible="{Binding !Installed}" Spacing="16" MaxWidth="640" HorizontalAlignment="Left">
-        <StackPanel><TextBlock Classes="h1" Text="Server einrichten"/><TextBlock Classes="muted" Text="Lädt SPT und Fika, passt eine Kopie deines EFT an und stellt alles ein."/></StackPanel>
+        <StackPanel><local:Caps Classes="h1" Text="Server einrichten"/><TextBlock Classes="muted" Text="Lädt SPT und Fika, passt eine Kopie deines EFT an und stellt alles ein."/></StackPanel>
         <Border Classes="card"><StackPanel Spacing="12">
-          <TextBlock Classes="h2" Text="SPT-Version"/>
+          <local:Caps Classes="h2" Text="SPT-Version"/>
           <ComboBox ItemsSource="{Binding Versions}" SelectedItem="{Binding SelectedVersion}" IsEnabled="{Binding !Shell.IsBusy}" MinWidth="260"/>
           <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding VersionHint}"/>
-          <TextBlock Classes="h2" Text="Installationsordner"/>
+          <local:Caps Classes="h2" Text="Installationsordner"/>
           <Grid ColumnDefinitions="*,8,Auto"><TextBox Text="{Binding NewFolder}"/><Button Grid.Column="2" Command="{Binding BrowseNewCommand}" Content="Auswählen"/></Grid>
           <CheckBox IsChecked="{Binding WithGame}" Content="Ich spiele hier auch mit (braucht dein EFT und rund 85 GB)"/>
           <CheckBox IsChecked="{Binding WithMarker}" IsVisible="{Binding WithGame}" Content="Ohne lokale EFT-Installation spielen (Client-Marker anlegen)"/>
@@ -17,21 +17,21 @@
       </StackPanel>
       <StackPanel IsVisible="{Binding Installed}" Spacing="16">
         <Grid ColumnDefinitions="*,Auto">
-          <StackPanel><TextBlock Classes="h1" Text="{Binding State, StringFormat='Server: {0}'}"/><TextBlock Classes="muted" Text="{Binding InstallText}"/></StackPanel>
-          <Button Grid.Column="1" Classes="primary big" Command="{Binding ToggleCommand}" VerticalAlignment="Center"><Panel><TextBlock Text="Server starten" IsVisible="{Binding !Running}"/><TextBlock Text="Server beenden" IsVisible="{Binding Running}"/></Panel></Button>
+          <StackPanel><local:Caps Classes="h1" Text="{Binding State, StringFormat='Server: {0}'}"/><TextBlock Classes="muted" Text="{Binding InstallText}"/></StackPanel>
+          <Button Grid.Column="1" Classes="primary big" Command="{Binding ToggleCommand}" VerticalAlignment="Center"><Panel><local:Caps Text="Server starten" IsVisible="{Binding !Running}"/><local:Caps Text="Server beenden" IsVisible="{Binding Running}"/></Panel></Button>
         </Grid>
         <ItemsControl ItemsSource="{Binding Findings}"><ItemsControl.ItemTemplate><DataTemplate x:DataType="core:LogFinding">
           <Border Classes="row" BorderBrush="{StaticResource Bad}" BorderThickness="3,0,0,0"><StackPanel><TextBlock FontWeight="SemiBold" Text="{Binding Title}"/><TextBlock Classes="muted" Text="{Binding Advice}"/></StackPanel></Border>
         </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
         <Grid ColumnDefinitions="*,16,*">
           <Border Classes="card"><StackPanel Spacing="14">
-            <Grid ColumnDefinitions="*,Auto"><TextBlock Classes="h2" Text="Nächster Raid" VerticalAlignment="Center"/><ToggleSwitch Grid.Column="1" IsChecked="{Binding Ranked}" OnContent="Gewertet" OffContent="Ohne Wertung"/></Grid>
+            <Grid ColumnDefinitions="*,Auto"><local:Caps Classes="h2" Text="Nächster Raid" VerticalAlignment="Center"/><ToggleSwitch Grid.Column="1" IsChecked="{Binding Ranked}" OnContent="Gewertet" OffContent="Ohne Wertung"/></Grid>
             <StackPanel Spacing="2">
               <RadioButton GroupName="mode" IsChecked="{Binding OneTeam}" Content="Ein Team"/>
               <StackPanel Orientation="Horizontal" Spacing="12"><RadioButton GroupName="mode" IsChecked="{Binding TeamMode}" Content="Teams zu"/><ComboBox ItemsSource="{Binding TeamSizes}" SelectedItem="{Binding TeamSize}" IsEnabled="{Binding TeamMode}" MinWidth="70"/></StackPanel>
               <RadioButton GroupName="mode" IsChecked="{Binding FreeForAll}" Content="Alle gegen alle"/>
             </StackPanel>
-            <Border Background="{StaticResource Raised}" CornerRadius="8" Padding="14,10"><Grid ColumnDefinitions="*,Auto">
+            <Border Background="{StaticResource Raised}" Padding="14,10"><Grid ColumnDefinitions="*,Auto">
               <StackPanel><TextBlock Classes="muted small" Text="Karte"/><TextBlock FontSize="20" FontWeight="SemiBold" Text="{Binding NextMap}"/></StackPanel>
               <Button Grid.Column="1" Command="{Binding DrawMapCommand}" IsVisible="{Binding RandomMap}" Content="Neu losen" VerticalAlignment="Center"/>
             </Grid></Border>
@@ -39,14 +39,14 @@
             <Expander Header="Karten im Lostopf" HorizontalAlignment="Stretch" IsVisible="{Binding RandomMap}"><ItemsControl ItemsSource="{Binding MapPool}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel><ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:Choice"><CheckBox Width="180" IsChecked="{Binding Selected}" Content="{Binding Name}"/></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></Expander>
           </StackPanel></Border>
           <Border Grid.Column="2" Classes="card"><StackPanel Spacing="12">
-            <Grid ColumnDefinitions="*,Auto,Auto"><TextBlock Classes="h2" Text="Spieler und Teams" VerticalAlignment="Center"/><Button Grid.Column="1" Classes="link" Command="{Binding RefreshCommand}" Content="Neu laden"/><Button Grid.Column="2" Command="{Binding DrawTeamsCommand}" IsVisible="{Binding TeamMode}" Content="Teams auslosen"/></Grid>
+            <Grid ColumnDefinitions="*,Auto,Auto"><local:Caps Classes="h2" Text="Spieler und Teams" VerticalAlignment="Center"/><Button Grid.Column="1" Classes="link" Command="{Binding RefreshCommand}" Content="Neu laden"/><Button Grid.Column="2" Command="{Binding DrawTeamsCommand}" IsVisible="{Binding TeamMode}" Content="Teams auslosen"/></Grid>
             <ItemsControl ItemsSource="{Binding Players}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel><ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:Choice"><CheckBox Margin="0,0,18,0" IsChecked="{Binding Selected}" Content="{Binding Name}"/></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
             <TextBlock Classes="muted" Text="{Binding TeamHint}"/>
-            <ItemsControl ItemsSource="{Binding Teams}"><ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:TeamCard"><Border Background="{StaticResource Raised}" CornerRadius="8" Padding="14,9" Margin="0,0,0,6"><StackPanel><TextBlock Classes="small" Foreground="{StaticResource Accent}" Text="{Binding Name}"/><TextBlock FontWeight="SemiBold" Text="{Binding Members}"/></StackPanel></Border></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+            <ItemsControl ItemsSource="{Binding Teams}"><ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:TeamCard"><Border Background="{StaticResource Raised}" Padding="14,9" Margin="0,0,0,6"><StackPanel><TextBlock Classes="small" Foreground="{StaticResource Accent}" Text="{Binding Name}"/><TextBlock FontWeight="SemiBold" Text="{Binding Members}"/></StackPanel></Border></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
           </StackPanel></Border>
         </Grid>
         <Border Classes="card"><StackPanel Spacing="10">
-          <TextBlock Classes="h2" Text="Freunde einladen"/>
+          <local:Caps Classes="h2" Text="Freunde einladen"/>
           <TextBlock Classes="muted" Text="Der Code enthält Adresse, Schlüssel und Zertifikat. Deine Freunde fügen ihn in Hideout Control ein."/>
           <StackPanel Orientation="Horizontal" Spacing="10"><TextBox Width="220" Text="{Binding Address}" PlaceholderText="Deine ZeroTier-IP"/><Button Classes="primary" Command="{Binding CopyInviteCommand}" Content="Einladungscode kopieren"/></StackPanel>
         </StackPanel></Border>

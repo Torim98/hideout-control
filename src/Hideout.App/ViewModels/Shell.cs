@@ -13,6 +13,13 @@ public abstract partial class PageViewModel(ShellViewModel shell, string title, 
     public string Title { get; } = title;
     /// <summary>SVG-Pfad im 24er-Raster.</summary>
     public string Icon { get; } = icon;
+    /// <summary>Raum im Versteck, steht als Ortsangabe über der Seite.</summary>
+    public string Station => Title switch
+    {
+        "Server" => "Generatorraum", "Spielen" => "Ausgang zum Raid", "Mods" => "Werkbank", "Mod-Ampel" => "Nachrichtenzentrale", "Mod-Einstellungen" => "Werkbank",
+        "Spieleinstellungen" => "Schießstand", "Profile" => "Spinde", "Netzwerk" => "Funkraum", "Rangliste" => "Ruhmeshalle", "Regeln" => "Planungstisch",
+        "Updates" => "Versorgung", "Backups" => "Lager", _ => "Technikraum",
+    };
     [ObservableProperty] public partial bool IsSelected { get; set; }
     public virtual Task Load() => Task.CompletedTask;
 }

@@ -1,6 +1,6 @@
-<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:Hideout.App.ViewModels" xmlns:core="using:Hideout.Core" x:Class="Hideout.App.Views.ProfilesView" x:DataType="vm:ProfilesViewModel">
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="using:Hideout.App" xmlns:vm="using:Hideout.App.ViewModels" xmlns:core="using:Hideout.Core" x:Class="Hideout.App.Views.ProfilesView" x:DataType="vm:ProfilesViewModel">
   <ScrollViewer Classes="page"><StackPanel Spacing="14">
-    <StackPanel><TextBlock Classes="h1" Text="Profile"/><TextBlock Classes="muted" Text="{Binding Hint}"/></StackPanel>
+    <StackPanel><local:Caps Classes="h1" Text="Profile"/><TextBlock Classes="muted" Text="{Binding Hint}"/></StackPanel>
     <WrapPanel><Button Margin="0,0,8,0" Command="{Binding WipeAllCommand}" IsVisible="{Binding CanWipeAll}" Content="Alle zurücksetzen (Wipe)"/><Button Margin="0,0,8,0" Command="{Binding OpenBackupsCommand}" Content="Backups"/><Button Margin="0,0,8,0" Command="{Binding RefreshCommand}" Content="Neu laden"/><Button Classes="link" Command="{Binding OpenFolderCommand}" Content="Ordner öffnen"/></WrapPanel>
     <ItemsControl ItemsSource="{Binding Rows}"><ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:ProfileRow"><Border Classes="row"><Grid ColumnDefinitions="*,Auto,Auto">
       <StackPanel><TextBlock FontWeight="SemiBold" Text="{Binding Name}"/><TextBlock Classes="muted small" Text="{Binding Info}"/><TextBlock Classes="small" Foreground="{StaticResource Accent}" Text="{Binding Pending}" IsVisible="{Binding Pending, Converter={x:Static ObjectConverters.IsNotNull}}"/></StackPanel>
