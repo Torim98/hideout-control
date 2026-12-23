@@ -78,6 +78,34 @@ public class SettingsTests
     }
 
     [Fact]
+    public void Alte_Einstellungen_kommen_vollstaendig_mit()
+    {
+        using var temp = new TempFolder();
+        var game = new GameSettings(new SptInstall(Path.Combine(temp.Path, "neu")));
+        temp.File("Games/Alt/SPT_Data/Server/configs/core.json", """{"sptVersion":"3.9.8"}""");
+        temp.File("Games/Alt/user/sptsettings/Control.ini", """{"Version":3,"keyBindings":[{"keyName":"Sprint","variants":[{"keyCode":["LeftShift"]}],"pressType":"Continuous"},{"keyName":"LeanLockLeft","variants":[{"keyCode":["Q"]}],"pressType":"Press"},{"keyName":"Gleich","variants":[],"pressType":"Press"}]}""");
+        temp.File("Games/Alt/user/sptsettings/Graphics.ini", """{"Version":5,"Stored":[],"GraphicsQuality":null,"TextureQuality":2,"Ssao":"FastPerformance","LodBias":4.0,"FSRMode":"Off","ShadowDistance":20.0,"SSR":3}""");
+        temp.File("neu/SPT_Runtime/user/sptSettings/Control.ini", """{"Version":4,"keyBindings":[{"keyName":"Sprint","variants":[{"keyCode":["LeftShift"]}],"pressType":"Press"},{"keyName":"LeanLockLeft","variants":[{"keyCode":["Q"]}],"pressType":"Continuous"},{"keyName":"Gleich","variants":[],"pressType":"Press"},{"keyName":"Neu","variants":[],"pressType":"Release"}]}""");
+        const string graphics = """{"Version":9,"Stored":[{"Index":0}],"GraphicsQuality":0,"TextureQuality":1,"Ssao":"Off","LodBias":2.0,"ShadowDistance":40.0,"SSR":"Low"}""";
+        temp.File("neu/SPT_Runtime/user/sptSettings/Graphics.ini", graphics);
+
+        var old = Assert.Single(GameSettings.FindInstalls(temp.Path, Path.Combine(temp.Path, "neu")));
+        Assert.Equal("SPT 3.9.8", old.Name);
+        var folder = Path.Combine(temp.Path, "Games", "Alt");
+        Assert.Equal(2, game.ChangedBindings(folder));
+        var extras = game.Extras(folder);
+        Assert.Equal(["GraphicsQuality", "TextureQuality", "Ssao", "ShadowDistance"], extras.Select(extra => extra.Id.Split('/')[1]));
+
+        Assert.True(game.Save(GameSettings.ReadOld(folder), folder, extras.Where(extra => !extra.Id.EndsWith("Ssao"))));
+        var control = JsonNode.Parse(File.ReadAllText(Path.Combine(game.Folder, "Control.ini")))!;
+        Assert.Equal(["Continuous", "Press", "Press", "Release"], control["keyBindings"]!.AsArray().Select(item => item!["pressType"]!.ToString()));
+        var written = JsonNode.Parse(File.ReadAllText(Path.Combine(game.Folder, "Graphics.ini")))!;
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse("""{"Version":9,"Stored":[{"Index":0}],"GraphicsQuality":null,"TextureQuality":2,"Ssao":"Off","LodBias":4.0,"ShadowDistance":20.0,"SSR":"Low"}"""), written), written.ToJsonString());
+        Assert.Equal(graphics, File.ReadAllText(Path.Combine(game.Folder, "Graphics.ini.bak")));
+        Assert.Equal(0, game.ChangedBindings(folder));
+    }
+
+    [Fact]
     public async Task Profile_wipen_und_loeschen_mit_Backup()
     {
         using var temp = new TempFolder();

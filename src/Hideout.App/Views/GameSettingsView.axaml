@@ -4,10 +4,12 @@
     <TextBlock Classes="muted" IsVisible="{Binding !Available}" Text="Richte zuerst SPT zum Mitspielen ein."/>
     <StackPanel Spacing="14" IsVisible="{Binding Available}">
       <TextBlock Foreground="{StaticResource Accent}" Text="{Binding Status}" IsVisible="{Binding Status, Converter={x:Static ObjectConverters.IsNotNull}}"/>
-      <Border Classes="card"><StackPanel Spacing="10"><local:Caps Classes="h2" Text="Alte Einstellungen übernehmen"/><TextBlock Classes="muted" Text="Holt die Werte unten und deine Tastenbelegung. Aktionen, die es heute nicht mehr gibt, fallen weg."/>
-        <WrapPanel><ItemsControl ItemsSource="{Binding Old}" IsVisible="{Binding HasOld}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ItemsControl.ItemsPanel><ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:OldSettings">
-          <Button Margin="0,0,8,0" Command="{Binding $parent[UserControl].((vm:GameSettingsViewModel)DataContext).UseOldCommand}" CommandParameter="{Binding}" Content="{Binding Name}" ToolTip.Tip="{Binding Folder}"/></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
-          <Button Classes="link" Command="{Binding PickOldCommand}" Content="Anderer Ordner …" VerticalAlignment="Center"/></WrapPanel></StackPanel></Border>
+      <Border Classes="card"><StackPanel Spacing="10"><local:Caps Classes="h2" Text="Alte Einstellungen übernehmen"/><TextBlock Classes="muted" Text="Holt Maus, Grafik, Ton, Anzeige und deine Tastenbelegung samt Druckart (Press, Continuous, …). Was es heute nicht mehr gibt, fällt weg. Auflösung und Monitor bleiben, wie sie sind."/>
+        <WrapPanel><ItemsControl ItemsSource="{Binding Old}" IsVisible="{Binding HasOld}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel><ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:OldSettings">
+          <Button Margin="0,0,8,8" Command="{Binding $parent[UserControl].((vm:GameSettingsViewModel)DataContext).UseOldCommand}" CommandParameter="{Binding}" Content="{Binding Name}" ToolTip.Tip="{Binding Folder}"/></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+          <Button Classes="link" Command="{Binding PickOldCommand}" Content="Anderer Ordner …" VerticalAlignment="Center"/></WrapPanel>
+        <StackPanel Spacing="6" IsVisible="{Binding HasExtras}"><local:Caps Classes="h2" Text="Wird zusätzlich übernommen"/><TextBlock Classes="muted small" Text="Diese Werte haben unten keinen eigenen Regler. Abwählen, was so bleiben soll wie jetzt."/>
+          <ItemsControl ItemsSource="{Binding Extras}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel><ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:Choice"><CheckBox Width="400" IsChecked="{Binding Selected}" Content="{Binding Name}"/></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></StackPanel></StackPanel></Border>
       <Button Classes="primary" Command="{Binding SaveCommand}" Content="Speichern"/>
       <ItemsControl ItemsSource="{Binding Rows}"/>
       <Button Classes="primary" Command="{Binding SaveCommand}" Content="Speichern"/>

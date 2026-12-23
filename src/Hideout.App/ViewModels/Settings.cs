@@ -180,6 +180,10 @@ public sealed record OldSettings(string Name, string Folder);
 public sealed partial class GameSettingsViewModel(ShellViewModel shell) : PageViewModel(shell, "Spieleinstellungen", Icons.Game)
 {
     private string? _bindings;
+    private List<OldValue> _extras = [];
+    /// <summary>Alte Werte ohne eigenen Regler, einzeln abwählbar.</summary>
+    public ObservableCollection<Choice> Extras { get; } = [];
+    [ObservableProperty] public partial bool HasExtras { get; set; }
     public ObservableCollection<SettingRow> Rows { get; } = [];
     public ObservableCollection<OldSettings> Old { get; } = [];
     [ObservableProperty] public partial bool Available { get; set; }
@@ -188,18 +192,29 @@ public sealed partial class GameSettingsViewModel(ShellViewModel shell) : PageVi
 
     private GameSettings? Settings => Shell.PlayerInstall is { HasGame: true } install ? new GameSettings(install) : null;
 
-    public override Task Load()
+    public override async Task Load()
     {
         Available = Settings is not null;
+        var except = Shell.PlayerInstall?.Root;
+        var found = await Task.Run(() => GameSettings.FindOld(except));
         Old.Clear();
-        foreach (var folder in GameSettings.FindOld()) Old.Add(new OldSettings(Path.GetFileName(folder) is "Settings" ? "Original-EFT" : Path.GetFileName(folder), folder));
+        foreach (var old in found) Old.Add(new OldSettings($"{old.Name} · {old.Changed:MM/yyyy}", old.Folder));
         HasOld = Old.Count > 0;
-        if (Settings is not { } settings) return Task.CompletedTask;
+        if (Settings is not { } settings) return;
         _bindings = null;
+        ShowExtras([]);
         Show(settings.Load());
         Status = settings.HasWaiting ? "Gespeicherte Werte warten auf den ersten Spielstart. Danach trägt Hideout Control sie beim nächsten „Spielen“ ein."
             : !Directory.Exists(settings.Folder) ? "Das Spiel hat seine Einstellungen noch nicht angelegt. Du kannst sie hier schon festlegen, eingetragen werden sie nach dem ersten Start." : null;
-        return Task.CompletedTask;
+    }
+
+    private void ShowExtras(List<OldValue> extras)
+    {
+        _extras = extras;
+        Extras.Clear();
+        static string Text(System.Text.Json.Nodes.JsonNode? value) => value?.ToString() switch { null => "eigene", "true" => "an", "false" => "aus", var other => other };
+        foreach (var extra in extras) Extras.Add(new Choice(extra.Id, $"{extra.Id.Replace(".ini/", ": ")} {(extra.Current is null ? "" : Text(extra.Current) + " → ")}{Text(extra.Value)}", true));
+        HasExtras = extras.Count > 0;
     }
 
     private void Show(List<ConfigEntry> entries, Dictionary<string, string>? values = null)
@@ -222,7 +237,7 @@ public sealed partial class GameSettingsViewModel(ShellViewModel shell) : PageVi
         // Vor dem ersten Start zählt jeder sichtbare Wert nur, wenn er bewusst geändert wurde
         var changes = Rows.Where(row => row.IsChanged).ToDictionary(row => row.Entry.Id, row => row.Value);
         if (changes.Count == 0 && _bindings is null) { Shell.Show("Es gibt keine Änderungen"); return; }
-        var done = settings.Save(changes, _bindings);
+        var done = settings.Save(changes, _bindings, _extras.Where(extra => Extras.Any(choice => choice.Id == extra.Id && choice.Selected)));
         await Load();
         Shell.Show(done ? "Gespeichert, gilt ab dem nächsten Spielstart" : "Gemerkt. Starte das Spiel einmal und beende es wieder, beim nächsten „Spielen“ sind die Werte eingetragen.");
     });
@@ -236,7 +251,9 @@ public sealed partial class GameSettingsViewModel(ShellViewModel shell) : PageVi
         var values = GameSettings.ReadOld(folder);
         Show(settings.Load(), values);
         _bindings = folder;
-        Shell.Show($"{Rows.Count(row => row.IsChanged)} Werte und deine Tastenbelegung übernommen. Bitte prüfen und speichern.");
+        ShowExtras(settings.Extras(folder));
+        var keys = settings.ChangedBindings(folder) switch { null => "deine Tastenbelegung", 0 => "keine abweichenden Tasten", 1 => "1 geänderte Tastenbelegung", var count => $"{count} geänderte Tastenbelegungen" };
+        Shell.Show($"{Rows.Count(row => row.IsChanged) + Extras.Count} Werte und {keys} vorgemerkt. Bitte prüfen und speichern.");
         return Task.CompletedTask;
     }
 }

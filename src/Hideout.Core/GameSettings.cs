@@ -10,6 +10,12 @@ public sealed record GameField(string File, string Key, string Group, string Tit
     public ConfigEntry Entry(string value) => new(Id, Group, Title, Kind, value) { Description = Note, Min = Min, Max = Max };
 }
 
+/// <summary>Ordner mit alten Einstellungen.</summary>
+public sealed record OldFolder(string Name, string Folder, DateTime Changed);
+
+/// <summary>Ein alter Wert ohne eigenes Bedienelement.</summary>
+public sealed record OldValue(string Id, JsonNode? Value, JsonNode? Current);
+
 /// <summary>
 /// Spieleinstellungen von SPT. Trotz der Endung .ini ist es JSON. Das Spiel legt die Dateien beim ersten Start in seinem
 /// eigenen Format an, vorher gespeicherte Werte warten deshalb und werden beim nächsten Start über Hideout Control eingetragen.
@@ -51,7 +57,7 @@ public sealed class GameSettings(SptInstall install)
         new("PostFx.ini", "Colorfulness", "PostFX", "Farbigkeit", ConfigKind.Number, "0", -100, 100),
     ];
 
-    private sealed record Waiting(Dictionary<string, string> Values, JsonObject? Bindings);
+    private sealed record Waiting(Dictionary<string, string> Values, JsonObject? Bindings, Dictionary<string, JsonNode?>? Extras = null);
 
     public string Folder => Path.Combine(install.User, "sptSettings");
     private string WaitingPath => Path.Combine(install.State, "spieleinstellungen.json");
@@ -76,13 +82,15 @@ public sealed class GameSettings(SptInstall install)
     }
 
     /// <returns>true, wenn alles schon eingetragen ist, false, wenn Werte auf den ersten Spielstart warten.</returns>
-    public bool Save(IReadOnlyDictionary<string, string> changes, string? bindingsFrom = null)
+    public bool Save(IReadOnlyDictionary<string, string> changes, string? bindingsFrom = null, IEnumerable<OldValue>? extras = null)
     {
         CheckGameClosed();
         var before = CoreJson.Load<Waiting>(WaitingPath);
         var values = before?.Values ?? [];
         foreach (var (id, value) in changes) values[id] = value;
-        CoreJson.Save(WaitingPath, new Waiting(values, bindingsFrom is null ? before?.Bindings : ReadBindings(bindingsFrom)));
+        var more = before?.Extras ?? [];
+        foreach (var extra in extras ?? []) more[extra.Id] = extra.Value?.DeepClone();
+        CoreJson.Save(WaitingPath, new Waiting(values, bindingsFrom is null ? before?.Bindings : ReadBindings(Resolve(bindingsFrom)), more));
         return ApplyWaiting();
     }
 
@@ -90,32 +98,122 @@ public sealed class GameSettings(SptInstall install)
     {
         if (CoreJson.Load<Waiting>(WaitingPath) is not { } waiting) return true;
         CheckGameClosed();
-        var left = new Dictionary<string, string>();
-        foreach (var group in waiting.Values.GroupBy(pair => pair.Key.Split('/')[0]))
+        var (values, extras, bindings) = (new Dictionary<string, string>(waiting.Values), new Dictionary<string, JsonNode?>(waiting.Extras ?? []), waiting.Bindings);
+        foreach (var file in values.Keys.Concat(extras.Keys).Select(id => id.Split('/')[0]).Append("Control.ini").Distinct().ToList())
         {
-            var path = Path.Combine(Folder, group.Key);
-            if (!File.Exists(path)) { foreach (var (id, value) in group) left[id] = value; continue; }
-            var changes = group.ToDictionary(pair => pair.Key[(group.Key.Length + 1)..], pair => pair.Value);
-            ConfigDocument.Load(path).Save(path, changes);
+            var path = Path.Combine(Folder, file);
+            if (!File.Exists(path)) continue;
+            var before = File.ReadAllText(path);
+            var own = values.Where(pair => pair.Key.StartsWith(file + "/", StringComparison.Ordinal)).ToDictionary(pair => pair.Key[(file.Length + 1)..], pair => pair.Value);
+            var more = extras.Where(pair => pair.Key.StartsWith(file + "/", StringComparison.Ordinal)).ToDictionary(pair => pair.Key[(file.Length + 1)..], pair => pair.Value);
+            var text = ConfigDocument.Load(path).With(own);
+            if (more.Count > 0 || file == "Control.ini" && bindings is not null)
+            {
+                var root = JsonNode.Parse(text)!.AsObject();
+                foreach (var (key, value) in more) if (root.ContainsKey(key) && Fits(key, value, root[key])) root[key] = value?.DeepClone();
+                if (file == "Control.ini" && bindings is not null) { MergeBindings(root, bindings); bindings = null; }
+                text = root.ToJsonString(Indented);
+            }
+            // Eine einzige Sicherung je Durchgang, sonst überschriebe der zweite Schritt den Stand davor
+            if (text != before) { File.Copy(path, path + ".bak", true); File.WriteAllText(path + ".tmp", text); File.Move(path + ".tmp", path, true); }
+            foreach (var key in own.Keys) values.Remove($"{file}/{key}");
+            foreach (var key in more.Keys) extras.Remove($"{file}/{key}");
         }
-        var control = Path.Combine(Folder, "Control.ini");
-        var bindings = waiting.Bindings;
-        if (bindings is not null && File.Exists(control)) { MergeBindings(control, bindings); bindings = null; }
-        if (left.Count == 0 && bindings is null) { File.Delete(WaitingPath); return true; }
-        CoreJson.Save(WaitingPath, new Waiting(left, bindings));
+        if (values.Count == 0 && extras.Count == 0 && bindings is null) { File.Delete(WaitingPath); return true; }
+        CoreJson.Save(WaitingPath, new Waiting(values, bindings, extras));
         return false;
     }
 
-    /// <summary>Ordner mit alten Spieleinstellungen, auch Unterordner von Hand angelegter Sicherungen.</summary>
-    public static List<string> FindOld()
+    private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+    // Verwaltet das Spiel selbst
+    private static readonly string[] Internal = ["Version", "InApplyDisplaySettingsProcess"];
+    // Leer heißt hier „eigene Einstellungen“ statt einer Voreinstellung
+    private static readonly string[] Nullable = ["GraphicsQuality", "SDMode"];
+
+    /// <summary>Ein Wert mit anderem Typ würde dem Spiel die ganze Datei unlesbar machen.</summary>
+    private static bool Fits(string key, JsonNode? value, JsonNode? current)
     {
-        var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Battlestate Games", "Escape from Tarkov", "Settings");
-        return !Directory.Exists(root) ? [] : Directory.GetDirectories(root).Prepend(root).Where(folder => File.Exists(Path.Combine(folder, "Control.ini"))).ToList();
+        if (value is null || current is null) return Nullable.Contains(key);
+        static string Kind(JsonNode node) => node.GetValueKind() switch { JsonValueKind.True or JsonValueKind.False => "Flag", JsonValueKind.Number => node.ToJsonString().Contains('.') ? "Bruch" : "Ganz", var other => other.ToString() };
+        var (from, to) = (Kind(value), Kind(current));
+        return from == to || from == "Ganz" && to == "Bruch";
     }
+
+    /// <summary>Alle übrigen einfachen Werte eines alten Ordners, die hier anders stehen. Auflösung und Monitor bleiben außen vor.</summary>
+    public List<OldValue> Extras(string folder)
+    {
+        folder = Resolve(folder);
+        var known = Fields.Select(field => field.Id).ToHashSet();
+        var result = new List<OldValue>();
+        foreach (var file in Fields.Select(field => field.File).Distinct())
+        {
+            if (ReadObject(Path.Combine(folder, file)) is not { } old) continue;
+            var current = ReadObject(Path.Combine(Folder, file));
+            foreach (var (key, value) in old)
+            {
+                if (value is JsonObject or JsonArray || Internal.Contains(key) || known.Contains($"{file}/{key}")) continue;
+                if (current is not null && (!current.ContainsKey(key) || !Fits(key, value, current[key]) || Same(value, current[key]))) continue;
+                result.Add(new OldValue($"{file}/{key}", value, current?[key]));
+            }
+        }
+        return result;
+    }
+
+    /// <summary>Tastenbelegungen, die sich durch die Übernahme ändern. Ohne vorhandene Belegung null.</summary>
+    public int? ChangedBindings(string folder)
+    {
+        if (ReadBindings(Resolve(folder)) is not { } old || ReadObject(Path.Combine(Folder, "Control.ini")) is not { } root) return null;
+        return MergeBindings(root, old);
+    }
+
+    private static bool Same(JsonNode? one, JsonNode? two) => JsonNode.DeepEquals(one, two);
+    private static JsonObject? ReadObject(string path) => File.Exists(path) ? JsonNode.Parse(File.ReadAllText(path)) as JsonObject : null;
+
+    /// <summary>Alte Spieleinstellungen: ganze SPT-Installationen auf den Laufwerken und Sicherungen in AppData, neueste zuerst.</summary>
+    public static List<OldFolder> FindOld(string? except = null)
+    {
+        var result = new List<OldFolder>();
+        var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Battlestate Games", "Escape from Tarkov", "Settings");
+        if (Directory.Exists(root)) foreach (var folder in Directory.GetDirectories(root).Prepend(root)) if (Describe(folder, folder == root ? "Original-EFT" : Path.GetFileName(folder)) is { } found) result.Add(found);
+        var starts = OperatingSystem.IsWindows() ? DriveInfo.GetDrives().Where(drive => drive is { DriveType: DriveType.Fixed, IsReady: true }).Select(drive => drive.RootDirectory.FullName) : [Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)];
+        foreach (var start in starts) result.AddRange(FindInstalls(start, except));
+        return result.OrderByDescending(old => old.Changed).ToList();
+    }
+
+    /// <summary>Sucht bis drei Ebenen tief, unterhalb der ersten nur in Ordnern, die nach Spielen klingen.</summary>
+    public static List<OldFolder> FindInstalls(string start, string? except = null, int depth = 3)
+    {
+        var result = new List<OldFolder>();
+        var options = new EnumerationOptions { IgnoreInaccessible = true };
+        List<string> folders;
+        try { folders = Directory.EnumerateDirectories(start, "*", options).ToList(); } catch (IOException) { return result; }
+        foreach (var folder in folders)
+        {
+            if (except is not null && Path.GetFullPath(folder).Equals(Path.GetFullPath(except), StringComparison.OrdinalIgnoreCase)) continue;
+            if (Resolve(folder) is var settings && settings != folder) { if (Describe(settings, "SPT " + (OldVersion(folder) ?? Path.GetFileName(folder))) is { } found) result.Add(found); }
+            else if (depth > 1 && System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(folder), "spt|aki|eft|tarkov|game|spiel", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) result.AddRange(FindInstalls(folder, except, depth - 1));
+        }
+        return result;
+    }
+
+    private static OldFolder? Describe(string folder, string name) => new FileInfo(Path.Combine(folder, "Control.ini")) is { Exists: true } file ? new OldFolder(name, folder, file.LastWriteTime) : null;
+
+    private static string? OldVersion(string root)
+    {
+        foreach (var data in new[] { "SPT_Data", "Aki_Data" })
+            try { if (ReadObject(Path.Combine(root, data, "Server", "configs", "core.json")) is { } core && (core["sptVersion"] ?? core["akiVersion"]) is { } version) return version.ToString(); }
+            catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException) { /* dann eben der Ordnername */ }
+        return null;
+    }
+
+    /// <summary>Nimmt auch den SPT-Ordner selbst an, die Einstellungen liegen je nach Version woanders.</summary>
+    public static string Resolve(string folder) => new[] { Path.Combine("user", "sptSettings"), Path.Combine("user", "sptsettings"), Path.Combine("SPT_Runtime", "user", "sptSettings") }
+        .Select(part => Path.Combine(folder, part)).FirstOrDefault(path => File.Exists(Path.Combine(path, "Control.ini"))) ?? folder;
 
     /// <summary>Bekannte Werte aus einem alten Ordner. Unpassende Werte fallen weg.</summary>
     public static Dictionary<string, string> ReadOld(string folder)
     {
+        folder = Resolve(folder);
         var result = new Dictionary<string, string>();
         foreach (var group in Fields.GroupBy(field => field.File))
         {
@@ -138,18 +236,24 @@ public sealed class GameSettings(SptInstall install)
         return result.Count == 0 ? null : result;
     }
 
-    /// <summary>Übernimmt Tasten nur für Aktionen, die es noch gibt. Neue Aktionen behalten ihre Vorgabe.</summary>
-    private static void MergeBindings(string control, JsonObject bindings)
+    /// <summary>Übernimmt Tasten samt Druckart (Press, Continuous, …) nur für Aktionen, die es noch gibt. Neue Aktionen behalten ihre Vorgabe.</summary>
+    /// <returns>Zahl der geänderten Aktionen.</returns>
+    private static int MergeBindings(JsonObject root, JsonObject bindings)
     {
-        var root = JsonNode.Parse(File.ReadAllText(control))!.AsObject();
+        var changed = 0;
         foreach (var (list, name, keys) in new[] { ("keyBindings", "keyName", "variants"), ("axisBindings", "axisName", "pairs") })
         {
             var old = (bindings[list] as JsonArray ?? []).OfType<JsonObject>().Where(item => item[name] is not null && item[keys] is not null).GroupBy(item => item[name]!.ToString()).ToDictionary(group => group.Key, group => group.First());
             foreach (var item in (root[list] as JsonArray ?? []).OfType<JsonObject>())
-                if (item[name]?.ToString() is { } action && item[keys] is not null && old.TryGetValue(action, out var before)) item[keys] = before[keys]!.DeepClone();
+            {
+                if (item[name]?.ToString() is not { } action || !old.TryGetValue(action, out var before)) continue;
+                var different = false;
+                foreach (var part in new[] { keys, "pressType" })
+                    if (item[part] is { } current && before[part] is { } value && !Same(current, value)) { item[part] = value.DeepClone(); different = true; }
+                if (different) changed++;
+            }
         }
-        File.Copy(control, control + ".bak", true);
-        File.WriteAllText(control, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
+        return changed;
     }
 
     /// <summary>Das Spiel schreibt seine Einstellungen beim Beenden zurück und würde Änderungen überschreiben.</summary>

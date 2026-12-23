@@ -78,11 +78,14 @@ await session.Dispatch<int>(async () =>
                 if (!File.ReadAllText(files.Selected.Path).Contains("FOV Max = 90\n")) throw new InvalidOperationException("Mod-Einstellung wurde nicht gespeichert");
                 Shot(window, $"{role}-{page.Title}-client");
             }
-            if (page is GameSettingsViewModel own && role == "host" && own.Old.FirstOrDefault(old => old.Name == "SPT") is { } earlier)
+            if (page is GameSettingsViewModel own && role == "host" && own.Old.FirstOrDefault(old => old.Name.StartsWith("SPT 3") || old.Name.StartsWith("SPT ·")) is { } earlier)
             {
                 await own.UseOldCommand.ExecuteAsync(earlier);
-                Console.WriteLine("  Übernommen: " + string.Join(", ", own.Rows.Where(row => row.IsChanged).Select(row => $"{row.Title} {row.Value}")));
+                Console.WriteLine("  Übernommen: " + string.Join(", ", own.Rows.Where(row => row.IsChanged).Select(row => $"{row.Title} {row.Value}").Concat(own.Extras.Select(extra => extra.Name))));
                 Shot(window, $"{role}-{page.Title}-alt");
+                await own.SaveCommand.ExecuteAsync(null);
+                var saved = new GameSettings(install);
+                if (!saved.HasWaiting && (saved.ChangedBindings(earlier.Folder) is > 0 || saved.Extras(earlier.Folder).Count > 0)) throw new InvalidOperationException("Alte Spieleinstellungen kamen nicht vollständig an");
             }
             if (shell.Message is not null) { Console.WriteLine($"  Meldung auf {role}-{page.Title}: {shell.Message}"); shell.Message = null; }
         }
