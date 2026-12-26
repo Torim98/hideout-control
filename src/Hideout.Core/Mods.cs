@@ -10,13 +10,27 @@ public sealed record InstalledMod
     public string Version { get; init; } = "";
     public string? SptConstraint { get; init; }
     public bool Enabled { get; init; } = true;
+    public int? AddonId { get; init; }
+    /// <summary>Bei Addons die Mod, zu der es gehört.</summary>
+    public int? ParentId { get; init; }
+    public string? ModConstraint { get; init; }
+    /// <summary>Nicht vom Nutzer abgeschaltet, sondern mit der Mod oder weil die Version nicht passt.</summary>
+    public bool AutoOff { get; init; }
     public DateTimeOffset Installed { get; init; }
     public List<ModFile> Files { get; init; } = [];
     public bool HasServer => Files.Any(file => file.Area == ModArea.Server);
     public bool HasClient => Files.Any(file => file.Area == ModArea.Client);
 }
 
-public sealed record ModInstallResult(InstalledMod Mod, List<string> KeptConfigs);
+public sealed record ModInstallResult(InstalledMod Mod, List<string> KeptConfigs)
+{
+    public List<string> Notes { get; init; } = [];
+}
+public sealed record AddonState(ForgeAddon Addon, ForgeAddonVersion? Fit, InstalledMod Parent, InstalledMod? Installed)
+{
+    public bool HasUpdate => Installed is not null && Fit is not null && Fit.Version != Installed.Version;
+    public bool CanInstall => Installed is null && Fit is not null;
+}
 
 /// <summary>
 /// Verwaltet die Mods des Servers. Server-Teile landen in user/mods, Client-Teile im Sync-Ordner, aus dem sich alle
@@ -52,24 +66,116 @@ public sealed class ModManager(SptInstall install)
         return null;
     }
 
-    public async Task<ModInstallResult> InstallFromForge(int modId, string spt, IProgress<StepProgress>? progress = null, CancellationToken token = default)
+    /// <summary>Installiert oder aktualisiert eine Mod samt Abhängigkeiten. Ihre Addons ziehen auf die passende Version mit.</summary>
+    /// <param name="planned">Versionen, die im selben Durchgang noch kommen. Sonst meldet die Mod-Seite Konflikte mit dem alten Stand.</param>
+    public async Task<ModInstallResult> InstallFromForge(int modId, string spt, IProgress<StepProgress>? progress = null, CancellationToken token = default, IReadOnlyDictionary<int, string>? planned = null)
     {
         var version = await Forge.BestVersion(modId, spt, token) ?? throw new HideoutException($"Für SPT {spt} gibt es davon noch keine Version");
         var mod = (await Forge.ByIds([modId], null, token)).FirstOrDefault() ?? throw new HideoutException("Mod nicht gefunden");
-        foreach (var dependency in await Forge.Dependencies(modId, version.Version, spt, token))
+        var others = List().Where(known => known.Enabled && known.ForgeId is { } id && id != modId).ToList();
+        var needs = await Forge.Dependencies(others.Select(known => (known.ForgeId!.Value, planned?.GetValueOrDefault(known.ForgeId.Value) ?? known.Version)).Prepend((modId, version.Version)), spt, token);
+        var own = needs.GetValueOrDefault(modId) ?? [];
+        if (own.Find(dependency => dependency.Conflict) is { } conflict)
         {
-            if (List().Any(known => known.ForgeId == dependency.Id)) continue;
-            if (dependency.Latest is null) throw new HideoutException($"{mod.Name} braucht {dependency.Name}, das es für SPT {spt} noch nicht gibt");
-            await InstallVersion(dependency.Id, dependency.Name, dependency.Latest, spt, progress, token);
+            var rivals = others.Where(known => needs.GetValueOrDefault(known.ForgeId!.Value)?.Exists(need => need.Id == conflict.Id) == true).Select(known => known.Name).ToList();
+            throw new HideoutException($"Versionskonflikt: {mod.Name} braucht eine andere Version von {conflict.Name}{(rivals.Count > 0 ? " als " + string.Join(", ", rivals) : ", als die Mod-Seite dafür anbietet")}. Es wurde nichts geändert.");
         }
-        return await InstallVersion(modId, mod.Name, version, spt, progress, token);
+        if (own.Find(dependency => dependency.Latest is null && !List().Exists(known => known.ForgeId == dependency.Id)) is { } missing)
+            throw new HideoutException($"{mod.Name} braucht {missing.Name}, das es für SPT {spt} noch nicht gibt");
+        var notes = new List<string>();
+        foreach (var dependency in own)
+        {
+            var known = List().Find(known => known.ForgeId == dependency.Id);
+            if (dependency.Latest is { } latest && (known is null || VersionRange.Parse(known.Version) < VersionRange.Parse(latest.Version)))
+                notes.AddRange((await InstallVersion(dependency.Id, known?.Name ?? dependency.Name, latest, spt, progress, token)).Notes);
+            else if (known is { Enabled: false }) SetEnabled(known.Key, true);
+        }
+        var result = await InstallVersion(modId, mod.Name, version, spt, progress, token);
+        return result with { Notes = [.. notes, .. result.Notes] };
     }
+
+    /// <summary>Bringt alle Mods und Addons auf den neuesten passenden Stand.</summary>
+    public async Task<List<string>> UpdateAll(string spt, IProgress<StepProgress>? progress = null, CancellationToken token = default)
+    {
+        var updates = await Updates(spt, token);
+        var planned = updates.ToDictionary(update => update.Current.ModId, update => update.Recommended.Version);
+        var notes = new List<string>();
+        foreach (var update in updates) notes.AddRange((await InstallFromForge(update.Current.ModId, spt, progress, token, planned)).Notes);
+        foreach (var state in await Addons(token)) if (state.HasUpdate) await InstallAddonVersion(state.Addon, state.Fit!, true, progress, token);
+        return notes;
+    }
+
+    /// <summary>Alle Addons zu den installierten Mods, mit der jeweils passenden Version.</summary>
+    public async Task<List<AddonState>> Addons(CancellationToken token = default)
+    {
+        var mods = List();
+        var parents = mods.Where(mod => mod.ForgeId is not null).ToDictionary(mod => mod.ForgeId!.Value);
+        if (parents.Count == 0) return [];
+        return (await Forge.AddonsOf(parents.Keys, token)).Where(addon => addon is { Detached: false, ModId: { } id } && parents.ContainsKey(id))
+            .Select(addon => new AddonState(addon, addon.Best(parents[addon.ModId!.Value].Version), parents[addon.ModId.Value], mods.Find(mod => mod.AddonId == addon.Id))).ToList();
+    }
+
+    public async Task<ModInstallResult> InstallAddon(int addonId, IProgress<StepProgress>? progress = null, CancellationToken token = default)
+    {
+        var addon = await Forge.Addon(addonId, token) ?? throw new HideoutException("Addon nicht gefunden");
+        var parent = List().Find(mod => mod.ForgeId is not null && mod.ForgeId == addon.ModId) ?? throw new HideoutException($"{addon.Name} braucht erst die Mod, zu der es gehört");
+        if (!parent.Enabled) throw new HideoutException($"Bitte zuerst {parent.Name} aktivieren");
+        var version = addon.Best(parent.Version) ?? throw new HideoutException($"{addon.Name} gibt es noch nicht für {parent.Name} {parent.Version}");
+        return await InstallAddonVersion(addon, version, false, progress, token);
+    }
+
+    /// <summary>Installierte Mods, die diese hier brauchen.</summary>
+    public async Task<List<InstalledMod>> Dependents(InstalledMod mod, string spt, CancellationToken token = default)
+    {
+        if (mod.ForgeId is not { } wanted) return [];
+        var others = List().Where(other => other.ForgeId is { } id && id != wanted).ToList();
+        if (others.Count == 0) return [];
+        var needs = await Forge.Dependencies(others.Select(other => (other.ForgeId!.Value, other.Version)), spt, token);
+        return others.Where(other => needs.GetValueOrDefault(other.ForgeId!.Value)?.Exists(need => need.Id == wanted) == true).ToList();
+    }
+
+    private static string CacheFile(string id, string version) => Path.Combine(AppPaths.Cache, "mods", $"{id}-{string.Concat(version.Select(c => char.IsLetterOrDigit(c) || c == '.' ? c : '_'))}.archive");
+    private static async Task<string> Fetch(string id, string name, string version, string link, long? size, IProgress<StepProgress>? progress, CancellationToken token)
+    {
+        var file = CacheFile(id, version);
+        await Net.Download([link], file, path => size is null || new FileInfo(path).Length == size, progress, $"{name} {version} laden", token);
+        return file;
+    }
+    private static Task<string> Fetch(ForgeAddon addon, ForgeAddonVersion version, IProgress<StepProgress>? progress, CancellationToken token) =>
+        Fetch($"addon{addon.Id}", addon.Name.Trim(), version.Version, version.Link, version.Size, progress, token);
 
     private async Task<ModInstallResult> InstallVersion(int id, string name, ForgeVersion version, string spt, IProgress<StepProgress>? progress, CancellationToken token)
     {
-        var file = Path.Combine(AppPaths.Cache, "mods", $"{id}-{string.Concat(version.Version.Select(c => char.IsLetterOrDigit(c) || c == '.' ? c : '_'))}.archive");
-        await Net.Download([version.Link], file, path => version.Size is null || new FileInfo(path).Length == version.Size, progress, $"{name} {version.Version} laden", token);
-        return await InstallArchive(file, new InstalledMod { Key = $"forge:{id}", ForgeId = id, Name = name, Version = version.Version, SptConstraint = version.SptConstraint ?? spt }, token);
+        // Erst alles laden, dann ablegen: Bricht ein Download ab, passen Mod und Addon noch zusammen
+        var addons = List().Where(mod => mod.ParentId == id).ToList();
+        var known = addons.Count == 0 ? [] : await Forge.AddonsOf([id], token);
+        var follow = known.Where(addon => addons.Exists(mod => mod.AddonId == addon.Id)).Select(addon => (Addon: addon, Fit: addon.Best(version.Version))).Where(pair => pair.Fit is not null).ToList();
+        var file = await Fetch(id.ToString(), name, version.Version, version.Link, version.Size, progress, token);
+        foreach (var (addon, fit) in follow) await Fetch(addon, fit!, progress, token);
+
+        var result = await InstallArchive(file, new InstalledMod { Key = $"forge:{id}", ForgeId = id, Name = name, Version = version.Version, SptConstraint = version.SptConstraint ?? spt }, token);
+        foreach (var (addon, fit) in follow)
+            if (List().Find(mod => mod.AddonId == addon.Id) is { } old && (old.Version != fit!.Version || old is { Enabled: false, AutoOff: true })) result.KeptConfigs.AddRange((await InstallAddonVersion(addon, fit!, true, progress, token)).KeptConfigs);
+        return result with { Notes = ParkUnfit(id) };
+    }
+
+    /// <summary>Schaltet Addons ab, die nicht zur jetzigen Version ihrer Mod passen. Gibt es später eine passende Version, kommen sie zurück.</summary>
+    internal List<string> ParkUnfit(int modId)
+    {
+        if (List().Find(mod => mod.ForgeId == modId) is not { } parent) return [];
+        var unfit = List().Where(mod => mod.ParentId == modId && mod.Enabled && !VersionRange.Matches(parent.Version, mod.ModConstraint)).ToList();
+        foreach (var addon in unfit) Switch(addon.Key, false, true);
+        return unfit.Select(addon => $"{addon.Name} ist aus, weil es das Addon für {parent.Name} {parent.Version} noch nicht gibt").ToList();
+    }
+
+    private async Task<ModInstallResult> InstallAddonVersion(ForgeAddon addon, ForgeAddonVersion version, bool keepOff, IProgress<StepProgress>? progress, CancellationToken token)
+    {
+        var file = await Fetch(addon, version, progress, token);
+        var key = $"addon:{addon.Id}";
+        var off = keepOff && List().Find(mod => mod.Key == key) is { Enabled: false, AutoOff: false };
+        var result = await InstallArchive(file, new InstalledMod { Key = key, AddonId = addon.Id, ParentId = addon.ModId, Name = addon.Name.Trim(), Version = version.Version, ModConstraint = version.ModConstraint }, token);
+        if (off) Switch(key, false, false);
+        return result;
     }
 
     public Task<ModInstallResult> InstallLocal(string archive, CancellationToken token = default)
@@ -78,7 +184,7 @@ public sealed class ModManager(SptInstall install)
         return InstallArchive(archive, new InstalledMod { Key = "local:" + name.ToLowerInvariant(), Name = name, Version = "lokal" }, token);
     }
 
-    private async Task<ModInstallResult> InstallArchive(string archive, InstalledMod info, CancellationToken token)
+    internal async Task<ModInstallResult> InstallArchive(string archive, InstalledMod info, CancellationToken token)
     {
         var staging = Path.Combine(install.State, "staging", Guid.NewGuid().ToString("N"));
         try
@@ -99,8 +205,10 @@ public sealed class ModManager(SptInstall install)
 
             var mods = List();
             var old = mods.Find(mod => mod.Key == info.Key);
-            if (old is { Enabled: false }) { SetEnabled(old.Key, true); mods = List(); old = mods.Find(mod => mod.Key == info.Key); }
+            if (old is { Enabled: false }) { if (old.AddonId is null) SetEnabled(old.Key, true); else Switch(old.Key, true, false); mods = List(); old = mods.Find(mod => mod.Key == info.Key); }
             var owners = mods.Where(mod => mod.Key != info.Key && mod.Enabled).SelectMany(mod => mod.Files.Select(file => (file, mod.Name))).ToLookup(pair => (pair.file.Area, pair.file.Path.ToLowerInvariant()), pair => pair.Name);
+            // Lizenz und Anleitung liefern Mod und Addon oft beide mit, das ist kein Konflikt
+            foreach (var place in staged.Keys.Where(place => IsPaper(place.Path) && owners[(place.Area, place.Path.ToLowerInvariant())].Any()).ToList()) staged.Remove(place);
             var clash = staged.Keys.FirstOrDefault(place => owners[(place.Area, place.Path.ToLowerInvariant())].Any());
             if (clash.Path is not null) throw new HideoutException($"{info.Name} überschreibt {clash.Path} aus {owners[(clash.Area, clash.Path.ToLowerInvariant())].First()}");
 
@@ -134,7 +242,24 @@ public sealed class ModManager(SptInstall install)
         finally { if (Directory.Exists(staging)) Directory.Delete(staging, true); }
     }
 
+    /// <summary>Schaltet eine Mod um. Ihre Addons gehen mit aus und kommen mit ihr zurück.</summary>
     public void SetEnabled(string key, bool enabled)
+    {
+        var mods = List();
+        if (mods.Find(mod => mod.Key == key) is not { } mod || mod.Enabled == enabled) return;
+        if (enabled && mod.ParentId is { } owner && mods.Find(other => other.ForgeId == owner) is { } parent)
+        {
+            if (!parent.Enabled) throw new HideoutException($"Bitte zuerst {parent.Name} aktivieren");
+            if (!VersionRange.Matches(parent.Version, mod.ModConstraint)) throw new HideoutException($"{mod.Name} {mod.Version} passt nicht zu {parent.Name} {parent.Version}");
+        }
+        Switch(key, enabled, false);
+        if (mod.ForgeId is not { } id) return;
+        foreach (var addon in mods.Where(other => other.ParentId == id))
+            if (!enabled && addon.Enabled) Switch(addon.Key, false, true);
+            else if (enabled && addon.AutoOff && VersionRange.Matches(mod.Version, addon.ModConstraint)) Switch(addon.Key, true, false);
+    }
+
+    private void Switch(string key, bool enabled, bool auto)
     {
         var mods = List();
         var index = mods.FindIndex(mod => mod.Key == key);
@@ -149,10 +274,11 @@ public sealed class ModManager(SptInstall install)
             File.Move(from, to, true);
             SafePath.DeleteEmptyParents(from, enabled ? install.State : AreaRoot(file.Area));
         }
-        mods[index] = mods[index] with { Enabled = enabled };
+        mods[index] = mods[index] with { Enabled = enabled, AutoOff = !enabled && auto };
         Save(mods);
     }
 
+    /// <summary>Entfernt eine Mod samt ihren Addons.</summary>
     public void Remove(string key)
     {
         var mods = List();
@@ -161,6 +287,7 @@ public sealed class ModManager(SptInstall install)
         else if (Path.Combine(DisabledRoot, SafeKey(key)) is var parked && Directory.Exists(parked)) Directory.Delete(parked, true);
         mods.Remove(mod);
         Save(mods);
+        if (mod.ForgeId is { } id) foreach (var addon in mods.Where(other => other.ParentId == id).ToList()) Remove(addon.Key);
     }
 
     public async Task<List<ForgeUpdate>> Updates(string spt, CancellationToken token = default)
@@ -182,6 +309,8 @@ public sealed class ModManager(SptInstall install)
         }
     }
 
+    private static bool IsPaper(string path) => Path.GetExtension(path).Equals(".md", StringComparison.OrdinalIgnoreCase)
+        || Path.GetFileNameWithoutExtension(path).ToUpperInvariant() is "LICENSE" or "LICENCE" or "README" or "CHANGELOG" or "CREDITS" or "NOTICE";
     private static string SafeKey(string key) => string.Concat(key.Select(c => char.IsLetterOrDigit(c) ? c : '_'));
     private string AreaRoot(ModArea area) => area == ModArea.Server ? install.ServerMods : install.SyncRoot;
     private string Locate(ModArea area, string path) => SafePath.Combine(AreaRoot(area), path);

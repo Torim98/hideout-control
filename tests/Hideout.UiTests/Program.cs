@@ -50,7 +50,7 @@ await session.Dispatch<int>(async () =>
             if (role == "leer" && page is not (HostViewModel or PlayerViewModel)) continue;
             shell.SelectCommand.Execute(page);
             await Task.Delay(400);
-            for (var wait = 0; wait < 60 && page is ModsViewModel { SearchState: not null } or ReadinessViewModel { Rows.Count: 0 } or UpdateViewModel { Versions.Count: 0 } && role == "host"; wait++) await Task.Delay(250);
+            for (var wait = 0; wait < 60 && page is ModsViewModel { Checked: false } or ReadinessViewModel { Rows.Count: 0 } or UpdateViewModel { Versions.Count: 0 } && role == "host"; wait++) await Task.Delay(250);
             await Task.Delay(400);
             if (page is UpdateViewModel update && role == "host") { update.Selected = update.Versions.FirstOrDefault(v => v != "5.0.0"); await update.PlanCommand.ExecuteAsync(null); }
             if (role == "leer" && page is HostViewModel setup) { for (var wait = 0; wait < 60 && setup.SelectedVersion is null; wait++) await Task.Delay(250); if (setup.SelectedVersion is not { Playable: true }) throw new InvalidOperationException("Keine spielbare SPT-Version vorgewählt"); }
@@ -58,6 +58,7 @@ await session.Dispatch<int>(async () =>
             var rows = page switch { ConfigViewModel config => config.Rows, GameSettingsViewModel game => game.Rows, _ => null };
             if (rows?.FirstOrDefault(row => row.IsChanged) is { } touched) throw new InvalidOperationException($"{touched.Title} änderte sich beim Anzeigen von {touched.Entry.Value} auf {touched.Value}");
             Shot(window, $"{role}-{page.Title}");
+            if (page is ModsViewModel mods && mods.Installed.FirstOrDefault(row => row.HasMore) is { } many) { many.ToggleAddonsCommand.Execute(null); Shot(window, $"{role}-{page.Title}-addons"); }
             if (page is RulesViewModel rules && role == "host")
             {
                 rules.Shares[1].Cells[9].Text = "30";

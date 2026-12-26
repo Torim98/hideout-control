@@ -33,6 +33,33 @@ public class LiveTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public async Task Addon_und_Abhaengigkeiten_von_der_Mod_Seite()
+    {
+        Require(Live);
+        using var temp = new TempFolder();
+        var install = new SptInstall(Path.Combine(temp.Path, "spt"));
+        var manager = new ModManager(install);
+        await manager.InstallFromForge(3450, "5.0.0");
+        var offer = (await manager.Addons()).Single(state => state.Addon.ForFika);
+        Assert.True(offer.CanInstall);
+        await manager.InstallAddon(offer.Addon.Id);
+        foreach (var dll in new[] { "ThatsLit.Core.dll", "ThatsLit.Sync.dll" }) Assert.True(File.Exists(Path.Combine(install.SyncRoot, "BepInEx/plugins/ThatsLit", dll)));
+
+        // Ein alter Stand zieht beide zusammen hoch
+        CoreJson.Save(Path.Combine(install.State, "mods.json"), manager.List().Select(mod => mod with { Version = "1.500.0", ModConstraint = mod.AddonId is null ? null : "1.500.0" }).ToList());
+        Assert.Empty(await manager.UpdateAll("5.0.0"));
+        Assert.Equal(2, manager.List().Count(mod => mod.Enabled && mod.Version == offer.Parent.Version));
+
+        var old = new ModManager(new SptInstall(Path.Combine(temp.Path, "alt")));
+        await old.InstallFromForge(791, "4.1.6");
+        var brain = old.List().Single(mod => mod.ForgeId == 902);
+        Assert.Equal([791], (await old.Dependents(brain, "4.1.6")).Select(mod => mod.ForgeId!.Value));
+        old.SetEnabled(brain.Key, false);
+        await old.InstallFromForge(791, "4.1.6");
+        Assert.True(old.List().Single(mod => mod.ForgeId == 902).Enabled);
+    }
+
+    [Fact]
     public async Task Kompletter_Host_und_Player_Ablauf()
     {
         var mods = Environment.GetEnvironmentVariable("HIDEOUT_MODS");

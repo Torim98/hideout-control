@@ -227,12 +227,27 @@ public sealed partial class PlayerViewModel : PageViewModel
     }
 }
 
-public sealed partial class ModRow(InstalledMod mod, string? update) : ObservableObject
+public sealed record AddonOffer(AddonState State)
 {
+    public string Name => State.Addon.Name.Trim();
+    public string? Teaser => State.Addon.Teaser;
+    public bool ForFika => State.Addon.ForFika;
+    public string Info => $"Addon · {State.Fit!.Version}";
+}
+
+public sealed partial class ModRow(InstalledMod mod, string? update, List<AddonOffer> offers) : ObservableObject
+{
+    // Manche Mods haben Dutzende Addons. Offen liegen nur die für Fika, denn die braucht hier jeder.
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(Offers), nameof(MoreText))] public partial bool ShowAll { get; set; }
+    public List<AddonOffer> Offers => offers.Where(offer => ShowAll || offer.ForFika).ToList();
+    public bool HasMore => offers.Exists(offer => !offer.ForFika);
+    public string MoreText => ShowAll ? "Weniger" : offers.Count(offer => !offer.ForFika) is var count && count == 1 ? "1 Addon" : $"{count} Addons";
+    [RelayCommand] private void ToggleAddons() => ShowAll = !ShowAll;
+    public Avalonia.Thickness Indent => new(Mod.AddonId is null ? 0 : 28, 0, 0, 0);
     public InstalledMod Mod { get; } = mod;
     public string? Update { get; } = update;
     public bool HasUpdate => Update is not null;
-    public string Info => $"{Mod.Version} · {(Mod.HasServer && Mod.HasClient ? "Server + Client" : Mod.HasServer ? "Server" : "Client")}{(Mod.ForgeId is null ? " · von Hand" : "")}";
+    public string Info => $"{(Mod.AddonId is null ? "" : "Addon · ")}{Mod.Version} · {(Mod.HasServer && Mod.HasClient ? "Server + Client" : Mod.HasServer ? "Server" : "Client")}{(Mod.ForgeId is null && Mod.AddonId is null ? " · von Hand" : "")}{(Mod is { Enabled: false, AutoOff: true } ? " · automatisch aus" : "")}";
     public string ToggleText => Mod.Enabled ? "Deaktivieren" : "Aktivieren";
     public double Opacity => Mod.Enabled ? 1 : 0.5;
 }
@@ -249,6 +264,8 @@ public sealed partial class ModsViewModel(ShellViewModel shell) : PageViewModel(
     public ObservableCollection<SearchRow> Results { get; } = [];
     [ObservableProperty] public partial string Query { get; set; } = "";
     [ObservableProperty] public partial string? Unmanaged { get; set; }
+    /// <summary>Updates und Addons sind abgefragt.</summary>
+    [ObservableProperty] public partial bool Checked { get; set; }
     [ObservableProperty] public partial bool HasUpdates { get; set; }
     [ObservableProperty] public partial bool Available { get; set; }
     [ObservableProperty] public partial string Spt { get; set; } = "";
@@ -261,15 +278,23 @@ public sealed partial class ModsViewModel(ShellViewModel shell) : PageViewModel(
         Available = Shell.HostInstall is { HasServer: true };
         if (!Available) return;
         Spt = Shell.HostInstall!.Version()?.Spt ?? Shell.Settings.TargetSpt;
-        Refresh([]);
+        Refresh([], []);
         await Search();
-        Refresh(await Manager.Updates(Spt));
+        var updates = await Manager.Updates(Spt);
+        Refresh(updates, []);
+        Refresh(updates, await Manager.Addons());
+        Checked = true;
     }
 
-    private void Refresh(List<ForgeUpdate> updates)
+    private void Refresh(List<ForgeUpdate> updates, List<AddonState> addons)
     {
         Installed.Clear();
-        foreach (var mod in Manager.List()) Installed.Add(new ModRow(mod, updates.Find(update => update.Current.ModId == mod.ForgeId)?.Recommended.Version));
+        var mods = Manager.List();
+        foreach (var mod in mods.Where(mod => mod.ParentId is null))
+        {
+            Installed.Add(new ModRow(mod, updates.Find(update => update.Current.ModId == mod.ForgeId)?.Recommended.Version, addons.Where(state => state.CanInstall && mod.Enabled && state.Parent.Key == mod.Key).Select(state => new AddonOffer(state)).ToList()));
+            if (mod.ForgeId is { } id) foreach (var addon in mods.Where(other => other.ParentId == id)) Installed.Add(new ModRow(addon, addons.Find(state => state.Addon.Id == addon.AddonId && state.HasUpdate)?.Fit!.Version, []));
+        }
         HasUpdates = Installed.Any(row => row.HasUpdate);
         Unmanaged = Manager.Unmanaged() is { Count: > 0 } names ? "Von Hand kopiert, ohne Updates: " + string.Join(", ", names) : null;
     }
@@ -286,17 +311,42 @@ public sealed partial class ModsViewModel(ShellViewModel shell) : PageViewModel(
         foreach (var mod in found) Results.Add(new SearchRow(mod, known.Contains(mod.Id)));
     });
 
-    [RelayCommand] private Task Install(SearchRow row) => Change($"{row.Mod.Name} installieren", async (progress, token) => Report(await Manager.InstallFromForge(row.Mod.Id, Spt, progress, token)));
-    [RelayCommand] private Task Upgrade(ModRow row) => Change($"{row.Mod.Name} aktualisieren", async (progress, token) => Report(await Manager.InstallFromForge(row.Mod.ForgeId!.Value, Spt, progress, token)));
+    [RelayCommand] private Task Install(SearchRow row) => Change($"{row.Mod.Name} installieren", async (progress, token) =>
+    {
+        var result = await Manager.InstallFromForge(row.Mod.Id, Spt, progress, token);
+        var fika = (await Manager.Addons(token)).Find(state => state is { CanInstall: true, Addon.ForFika: true } && state.Parent.Key == result.Mod.Key);
+        Report(fika is null ? result : result with { Notes = [.. result.Notes, $"Für Fika gibt es dazu das Addon „{fika.Addon.Name.Trim()}“, du findest es oben unter der Mod"] });
+    });
+    [RelayCommand] private Task InstallAddon(AddonOffer offer) => Change($"{offer.Name} installieren", async (progress, token) => Report(await Manager.InstallAddon(offer.State.Addon.Id, progress, token)));
+    [RelayCommand] private Task Upgrade(ModRow row) => Change($"{row.Mod.Name} aktualisieren", async (progress, token) => Report(row.Mod.AddonId is { } addon ? await Manager.InstallAddon(addon, progress, token) : await Manager.InstallFromForge(row.Mod.ForgeId!.Value, Spt, progress, token)));
     [RelayCommand] private Task UpgradeAll() => Change("Alle Mods aktualisieren", async (progress, token) =>
     {
         await HostViewModel.Backups(Shell).Create("Mod-Update", token);
-        foreach (var update in await Manager.Updates(Spt, token)) await Manager.InstallFromForge(update.Current.ModId, Spt, progress, token);
+        if (await Manager.UpdateAll(Spt, progress, token) is { Count: > 0 } notes) Shell.Show(string.Join(". ", notes));
     });
-    [RelayCommand] private Task Toggle(ModRow row) => Change("Mod umschalten", (_, _) => { Manager.SetEnabled(row.Mod.Key, !row.Mod.Enabled); return Task.CompletedTask; });
+    [RelayCommand] private async Task Toggle(ModRow row)
+    {
+        if (row.Mod.Enabled && await NeededBy(row.Mod, true) is { } warning && !await Shell.Desktop.Confirm("Mod deaktivieren", $"{row.Mod.Name} deaktivieren? {warning}", "Deaktivieren")) return;
+        await Change("Mod umschalten", (_, _) => { Manager.SetEnabled(row.Mod.Key, !row.Mod.Enabled); return Task.CompletedTask; });
+    }
+
+    /// <summary>Warnung, wenn andere Mods diese brauchen, sonst null.</summary>
+    private async Task<string?> NeededBy(InstalledMod mod, bool onlyEnabled)
+    {
+        try
+        {
+            var names = (await Manager.Dependents(mod, Spt)).Where(other => other.Enabled || !onlyEnabled).Select(other => other.Name).ToList();
+            return names.Count == 0 ? null : $"Ohne sie funktioniert nicht mehr: {string.Join(", ", names)}.";
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException) { return "Ob andere Mods sie brauchen, ließ sich ohne Verbindung zur Mod-Seite nicht prüfen."; }
+    }
+
     [RelayCommand] private async Task Remove(ModRow row)
     {
-        if (await Shell.Desktop.Confirm("Mod entfernen", $"{row.Mod.Name} samt seinen Dateien vom Server entfernen? Deine Mitspieler verlieren sie beim nächsten Abgleich ebenfalls.", "Entfernen"))
+        var addons = Manager.List().Where(mod => row.Mod.ForgeId is { } id && mod.ParentId == id).Select(mod => mod.Name).ToList();
+        var text = $"{row.Mod.Name} samt seinen Dateien vom Server entfernen? Deine Mitspieler verlieren sie beim nächsten Abgleich ebenfalls."
+            + (addons.Count > 0 ? $" Auch weg sind die Addons: {string.Join(", ", addons)}." : "") + (await NeededBy(row.Mod, false) is { } warning ? "\n\n" + warning : "");
+        if (await Shell.Desktop.Confirm("Mod entfernen", text, "Entfernen"))
             await Change("Mod entfernen", (_, _) => { Manager.Remove(row.Mod.Key); return Task.CompletedTask; });
     }
     [RelayCommand] private async Task AddLocal()
@@ -304,11 +354,13 @@ public sealed partial class ModsViewModel(ShellViewModel shell) : PageViewModel(
         var files = await Shell.Desktop.PickArchives();
         if (files.Count > 0) await Change("Mods hinzufügen", async (_, token) => { foreach (var file in files) Report(await Manager.InstallLocal(file, token)); });
     }
-    [RelayCommand] private void OpenPage(SearchRow row) { if (row.Mod.DetailUrl is { } url && url.StartsWith("https://")) Shell.Desktop.Open(url); }
+    [RelayCommand] private void OpenPage(string? url) { if (url is not null && url.StartsWith("https://")) Shell.Desktop.Open(url); }
 
     private void Report(ModInstallResult result)
     {
-        if (result.KeptConfigs.Count > 0) Shell.Show($"{result.Mod.Name}: Deine Einstellungen in {string.Join(", ", result.KeptConfigs.Select(Path.GetFileName))} bleiben erhalten");
+        List<string> lines = [.. result.Notes];
+        if (result.KeptConfigs.Count > 0) lines.Add($"{result.Mod.Name}: Deine Einstellungen in {string.Join(", ", result.KeptConfigs.Select(Path.GetFileName))} bleiben erhalten");
+        if (lines.Count > 0) Shell.Show(string.Join(". ", lines));
     }
 
     private async Task Change(string label, Func<IProgress<StepProgress>, CancellationToken, Task> action)

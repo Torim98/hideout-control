@@ -14,7 +14,8 @@ internal static class Cli
           run <ordner>                   Server starten, Strg+C beendet ihn sauber
           mods <ordner>                  Installierte Mods und Updates zeigen
           add <ordner> <forge-id|datei>  Mod installieren
-          remove <ordner> <forge-id>     Mod entfernen
+          addon <ordner> <addon-id>      Addon zu einer installierten Mod installieren
+          remove <ordner> <forge-id>     Mod samt Addons entfernen, einzelnes Addon mit addon:<id>
           update-mods <ordner>           Alle Mods aktualisieren
           round <ordner> <modus> [größe] ein-team, teams oder ffa; --ungewertet für ohne Wertung
           invite <ordner> <adresse>      Einladungscode ausgeben
@@ -54,15 +55,29 @@ internal static class Cli
                 case "run": return await Serve(install, port, mods, stop.Token);
                 case "mods":
                     var updates = (await mods.Updates(spt, stop.Token)).ToDictionary(update => update.Current.ModId, update => update.Recommended.Version);
-                    foreach (var mod in mods.List()) Console.WriteLine($"{mod.ForgeId,6}  {mod.Name} {mod.Version}{(mod.Enabled ? "" : " (aus)")}{(mod.ForgeId is { } id && updates.TryGetValue(id, out var next) ? $"  -> {next}" : "")}");
+                    foreach (var mod in mods.List().Where(mod => mod.AddonId is null)) Console.WriteLine($"{mod.ForgeId,6}  {mod.Name} {mod.Version}{(mod.Enabled ? "" : " (aus)")}{(mod.ForgeId is { } id && updates.TryGetValue(id, out var next) ? $"  -> {next}" : "")}");
+                    foreach (var offer in (await mods.Addons(stop.Token)).Where(offer => offer.Installed is not null || offer is { CanInstall: true, Addon.ForFika: true }))
+                        Console.WriteLine($"{offer.Addon.Id,6}  Addon {offer.Addon.Name.Trim()} zu {offer.Parent.Name} {(offer.Installed is { } own ? own.Version + (own.Enabled ? "" : " (aus)") + (offer.HasUpdate ? $"  -> {offer.Fit!.Version}" : "") : "fehlt, für Fika empfohlen")}");
                     break;
                 case "add":
                     var added = int.TryParse(Arg(2), out var forge) ? await mods.InstallFromForge(forge, spt, new ConsoleProgress(), stop.Token) : await mods.InstallLocal(Path.GetFullPath(Arg(2)), stop.Token);
                     Console.WriteLine($"\n{added.Mod.Name} {added.Mod.Version} installiert");
+                    foreach (var note in added.Notes) Console.WriteLine(note);
+                    foreach (var offer in (await mods.Addons(stop.Token)).Where(offer => offer.Parent.Key == added.Mod.Key && offer is { CanInstall: true, Addon.ForFika: true })) Console.WriteLine($"Für Fika gibt es dazu ein Addon: addon <ordner> {offer.Addon.Id}");
                     break;
-                case "remove": mods.Remove($"forge:{Arg(2)}"); Console.WriteLine("Entfernt"); break;
+                case "addon":
+                    var extra = await mods.InstallAddon(int.TryParse(Arg(2), out var addon) ? addon : throw new HideoutException("Bitte die Nummer des Addons angeben"), new ConsoleProgress(), stop.Token);
+                    Console.WriteLine($"\n{extra.Mod.Name} {extra.Mod.Version} installiert");
+                    break;
+                case "remove":
+                    var gone = mods.List().Find(mod => mod.Key == (Arg(2).StartsWith("addon:") ? Arg(2) : $"forge:{Arg(2)}")) ?? throw new HideoutException("Diese Mod ist nicht installiert");
+                    try { if (await mods.Dependents(gone, spt, stop.Token) is { Count: > 0 } needed) Console.WriteLine($"Achtung, wird gebraucht von: {string.Join(", ", needed.Select(mod => mod.Name))}"); }
+                    catch (HttpRequestException) { Console.WriteLine("Abhängigkeiten ließen sich ohne Verbindung nicht prüfen"); }
+                    mods.Remove(gone.Key);
+                    Console.WriteLine("Entfernt");
+                    break;
                 case "update-mods":
-                    foreach (var update in await mods.Updates(spt, stop.Token)) await mods.InstallFromForge(update.Current.ModId, spt, new ConsoleProgress(), stop.Token);
+                    foreach (var note in await mods.UpdateAll(spt, new ConsoleProgress(), stop.Token)) Console.WriteLine("\n" + note);
                     Console.WriteLine("\nMods sind aktuell");
                     break;
                 case "round":

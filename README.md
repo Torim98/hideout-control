@@ -22,7 +22,7 @@ Der SPT-Launcher prüft vor jedem Spielstart nur die Existenz eines lokalen EFT-
 | Seite | Wofür |
 |---|---|
 | Server | Start, Stopp, Log-Auswertung, Wertung, Teams, Karte, Einladung |
-| Mods | Installieren samt Abhängigkeiten, aktualisieren, deaktivieren, aus Datei hinzufügen |
+| Mods | Installieren samt Abhängigkeiten und Addons (etwa für Fika), aktualisieren, deaktivieren, aus Datei hinzufügen |
 | Mod-Ampel | Welche Mods eurer Liste gibt es für eine SPT-Version schon? Liste anpassbar, Mods einzeln installierbar |
 | Mod-Einstellungen | Werte von Server- und Client-Mods ändern, aus alten Dateien übernehmen, als Vorgabe verteilen |
 | Spieleinstellungen | Maus, FOV, Leistung, Grafik und Ton von Tarkov, samt Übernahme alter Einstellungen und Tasten |

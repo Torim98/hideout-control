@@ -15,6 +15,15 @@ public sealed record ForgeMod(int Id, string Name, string? Guid, string? Teaser,
 public sealed record ForgePage<T>(bool Success, List<T> Data);
 public sealed record ForgeDependency(int Id, string Name, [property: JsonPropertyName("latest_compatible_version")] ForgeVersion? Latest, bool Conflict, List<ForgeDependency>? Dependencies);
 internal sealed record ForgeDependencies(JsonElement Data);
+public sealed record ForgeAddonVersion(int Id, string Version, string Link, [property: JsonPropertyName("content_length")] long? Size, [property: JsonPropertyName("mod_version_constraint")] string? ModConstraint);
+/// <summary>Zusatz zu einer Mod. Die Mod-Seite führt Addons getrennt und nennt sie nicht als Abhängigkeit.</summary>
+public sealed record ForgeAddon(int Id, string Name, string? Slug, string? Teaser, [property: JsonPropertyName("detail_url")] string? DetailUrl, [property: JsonPropertyName("mod_id")] int? ModId,
+    [property: JsonPropertyName("is_detached")] bool Detached, List<ForgeAddonVersion>? Versions)
+{
+    /// <summary>Neueste Addon-Version, die zu dieser Mod-Version passt.</summary>
+    public ForgeAddonVersion? Best(string modVersion) => Versions?.Where(version => VersionRange.Matches(modVersion, version.ModConstraint)).MaxBy(version => VersionRange.Parse(version.Version));
+    public bool ForFika => ModId is { } id && !SptVersions.FikaMods.Contains(id) && $"{Name} {Slug} {Teaser}".Contains("fika", StringComparison.OrdinalIgnoreCase);
+}
 public sealed record ForgeUpdate([property: JsonPropertyName("current_version")] ForgeUpdateCurrent Current, [property: JsonPropertyName("recommended_version")] ForgeVersion Recommended);
 public sealed record ForgeUpdateCurrent([property: JsonPropertyName("mod_id")] int ModId, string Name, string Version);
 internal sealed record ForgeUpdates(ForgeUpdateData Data);
@@ -59,17 +68,53 @@ public static class Forge
     public static async Task<ForgeVersion?> BestVersion(int modId, string spt, CancellationToken token = default) =>
         (await Get<ForgePage<ForgeVersion>>($"{Base}/mod/{modId}/versions?per_page=1&sort=-version&{Q("filter[spt_version]")}={Q(spt)}", token)).Data.FirstOrDefault();
 
-    public static async Task<List<ForgeDependency>> Dependencies(int modId, string version, string spt, CancellationToken token = default)
+    /// <summary>Alle Abhängigkeiten je Mod, auch mittelbare. Gemeinsam abgefragt, damit die Mod-Seite Konflikte untereinander erkennt.</summary>
+    public static async Task<Dictionary<int, List<ForgeDependency>>> Dependencies(IEnumerable<(int Id, string Version)> mods, string spt, CancellationToken token = default)
     {
-        var data = (await Get<ForgeDependencies>($"{Base}/mods/dependencies?mods={modId}:{Q(version)}&spt_version={Q(spt)}", token)).Data;
-        if (data.ValueKind != JsonValueKind.Object) return [];
+        var result = new Dictionary<int, List<ForgeDependency>>();
+        foreach (var chunk in mods.Chunk(40))
+        {
+            var list = string.Join(',', chunk.Select(mod => $"{mod.Id}:{Q(mod.Version)}"));
+            foreach (var (id, needs) in ReadDependencies((await Get<ForgeDependencies>($"{Base}/mods/dependencies?mods={list}&spt_version={Q(spt)}", token)).Data)) result[id] = needs;
+        }
+        return result;
+    }
+
+    internal static Dictionary<int, List<ForgeDependency>> ReadDependencies(JsonElement data)
+    {
+        var result = new Dictionary<int, List<ForgeDependency>>();
+        if (data.ValueKind != JsonValueKind.Object) return result;
+        foreach (var property in data.EnumerateObject())
+            if (int.TryParse(property.Name.Split(':')[0], out var id)) result[id] = Flatten(property.Value.Deserialize<List<ForgeDependency>>(CoreJson.Options));
+        return result;
+    }
+
+    private static List<ForgeDependency> Flatten(List<ForgeDependency>? direct)
+    {
         var flat = new Dictionary<int, ForgeDependency>();
         void Add(IEnumerable<ForgeDependency>? items)
         {
             foreach (var item in items ?? []) if (flat.TryAdd(item.Id, item)) Add(item.Dependencies);
         }
-        foreach (var property in data.EnumerateObject()) Add(property.Value.Deserialize<List<ForgeDependency>>(CoreJson.Options));
+        Add(direct);
         return [.. flat.Values];
+    }
+
+    public static Task<List<ForgeAddon>> AddonsOf(IEnumerable<int> mods, CancellationToken token = default) => Addons("mod_id", mods, token);
+    public static async Task<ForgeAddon?> Addon(int id, CancellationToken token = default) => (await Addons("id", [id], token)).FirstOrDefault();
+
+    private static async Task<List<ForgeAddon>> Addons(string filter, IEnumerable<int> ids, CancellationToken token)
+    {
+        const int size = 50;
+        var result = new List<ForgeAddon>();
+        foreach (var chunk in ids.Distinct().Chunk(40))
+            for (var page = 1; ; page++)
+            {
+                var found = (await Get<ForgePage<ForgeAddon>>($"{Base}/addons?per_page={size}&page={page}&include=versions&{Q($"filter[{filter}]")}={string.Join(',', chunk)}", token)).Data;
+                result.AddRange(found);
+                if (found.Count < size) break;
+            }
+        return result;
     }
 
     public static async Task<List<ForgeUpdate>> Updates(IEnumerable<(int Id, string Version)> mods, string spt, CancellationToken token = default)

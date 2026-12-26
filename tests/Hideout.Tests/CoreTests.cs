@@ -302,6 +302,73 @@ public class ModTests
         await Assert.ThrowsAsync<HideoutException>(() => manager.InstallLocal(temp.Zip("D.zip", ("nur-readme.txt", "b"))));
         Assert.Single(manager.List());
     }
+
+    [Theory]
+    [InlineData("1.500.1", "1.500.1", true), InlineData("1.500.1", "1.500.0", false), InlineData("1.21.0", "1.21", true)]
+    [InlineData("1.0.9", "~1.0.0", true), InlineData("1.1.0", "~1.0.0", false), InlineData("1.9.0", "~1.0", true), InlineData("2.0.0", "~1.0", false), InlineData("1.9.0", "~1", true), InlineData("2.0.0", "~1", false)]
+    [InlineData("2.0.0", ">=1.0.3", true), InlineData("1.0.2", ">=1.0.3", false), InlineData("1.5.0", ">=1.0 <2.0", true), InlineData("2.0.0", ">=1.0, <2.0", false), InlineData("3.0.0", "~1.0 || ^3.0", true)]
+    [InlineData("0.3.0", "^0.2.1", false), InlineData("0.2.9", "^0.2.1", true), InlineData("1.4.7", "1.4.*", true), InlineData("1.5.0", "1.4.*", false), InlineData("1.0.0", null, true), InlineData("1.0.0", "unsinn", false)]
+    public void Versionsangaben(string version, string? range, bool fits) => Assert.Equal(fits, VersionRange.Matches(version, range));
+
+    [Fact]
+    public void Addon_nimmt_die_neueste_passende_Version()
+    {
+        ForgeAddonVersion Version(string version, string range) => new(1, version, "", null, range);
+        var addon = new ForgeAddon(247, "That's Lit_fika", null, null, null, 3450, false, [Version("1.9.0", "~1.0.0"), Version("1.10.0", "~1.0.0"), Version("2.0.0", "2.0.0")]);
+        Assert.Equal(("1.10.0", "2.0.0", null), (addon.Best("1.0.5")?.Version, addon.Best("2.0.0")?.Version, addon.Best("3.0.0")?.Version));
+        Assert.True(addon.ForFika);
+        Assert.False((addon with { ModId = 2326 }).ForFika);
+    }
+
+    [Fact]
+    public void Abhaengigkeiten_werden_je_Mod_samt_Unterebenen_gelesen()
+    {
+        using var json = System.Text.Json.JsonDocument.Parse("""{"791:4.5.1":[{"id":902,"name":"BigBrain","latest_compatible_version":null,"conflict":true,"dependencies":[{"id":5,"name":"Tief","conflict":false,"dependencies":[]}]}],"812:1.0.0":[]}""");
+        var needs = Forge.ReadDependencies(json.RootElement);
+        Assert.Equal([902, 5], needs[791].Select(need => need.Id));
+        Assert.True(needs[791][0].Conflict);
+        Assert.Empty(needs[812]);
+    }
+
+    [Fact]
+    public async Task Addon_folgt_seiner_Mod()
+    {
+        using var temp = new TempFolder();
+        var install = new SptInstall(Path.Combine(temp.Path, "spt"));
+        var manager = new ModManager(install);
+        var sync = Path.Combine(install.SyncRoot, "BepInEx/plugins/T/Sync.dll");
+        Task Mod(string version) => manager.InstallArchive(temp.Zip("T.zip", ("BepInEx/plugins/T/Core.dll", version), ("BepInEx/plugins/T/LICENSE", "Mod")), new InstalledMod { Key = "forge:1", ForgeId = 1, Name = "T", Version = version }, default);
+        Task Addon(string version) => manager.InstallArchive(temp.Zip("S.zip", ("BepInEx/plugins/T/Sync.dll", version), ("BepInEx/plugins/T/LICENSE", "Addon")), new InstalledMod { Key = "addon:2", AddonId = 2, ParentId = 1, Name = "S", Version = version, ModConstraint = version }, default);
+        InstalledMod Now() => manager.List().Single(mod => mod.AddonId == 2);
+        await Mod("1.0.0"); await Addon("1.0.0");
+        Assert.Equal("Mod", File.ReadAllText(Path.Combine(install.SyncRoot, "BepInEx/plugins/T/LICENSE")));
+
+        manager.SetEnabled("forge:1", false);
+        Assert.False(File.Exists(sync));
+        Assert.True(Now().AutoOff);
+        Assert.Throws<HideoutException>(() => manager.SetEnabled("addon:2", true));
+        manager.SetEnabled("forge:1", true);
+        Assert.True(File.Exists(sync) && Now() is { Enabled: true, AutoOff: false });
+
+        // Selbst abgeschaltet bleibt abgeschaltet
+        manager.SetEnabled("addon:2", false);
+        manager.SetEnabled("forge:1", false); manager.SetEnabled("forge:1", true);
+        Assert.False(Now().Enabled);
+        manager.SetEnabled("addon:2", true);
+
+        // Ohne passende Version geht das Addon aus und mit der passenden wieder an
+        await Mod("2.0.0");
+        Assert.Single(manager.ParkUnfit(1));
+        Assert.True(Now().AutoOff && !File.Exists(sync));
+        Assert.Throws<HideoutException>(() => manager.SetEnabled("addon:2", true));
+        await Addon("2.0.0");
+        Assert.True(Now() is { Enabled: true, AutoOff: false } && File.ReadAllText(sync) == "2.0.0");
+        Assert.Empty(manager.ParkUnfit(1));
+
+        manager.Remove("forge:1");
+        Assert.Empty(manager.List());
+        Assert.False(File.Exists(sync));
+    }
 }
 
 public class ConfigTests

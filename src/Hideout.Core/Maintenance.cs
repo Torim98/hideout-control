@@ -77,6 +77,7 @@ public enum PlanState { Ok, Warning, Blocked }
 public sealed record PlanStep(PlanState State, string Title, string Detail);
 public sealed record UpdatePlan(string From, string To, bool InPlace, SptRelease Release, List<PlanStep> Steps, List<int> ReadyMods, List<string> MissingMods)
 {
+    public List<int> ReadyAddons { get; init; } = [];
     public bool CanRun => Steps.All(step => step.State != PlanState.Blocked);
 }
 
@@ -88,12 +89,23 @@ public static class UpdatePlanner
         var mods = new ModManager(install).List();
         var forge = mods.Where(mod => mod.ForgeId is not null).ToList();
         var compatible = forge.Count == 0 ? [] : (await Forge.ByIds(forge.Select(mod => mod.ForgeId!.Value), release.FullVersion, token)).Select(mod => mod.Id).ToHashSet();
-        var plan = Build(current, release, game, install.HasGame, mods, compatible, install.HasGame && game is not null ? await ReleaseService.Patches(token) : []);
+        var plan = Build(current, release, game, install.HasGame, mods, compatible, install.HasGame && game is not null ? await ReleaseService.Patches(token) : [], await ReadyAddons(mods, compatible, release.FullVersion, token));
         return SptVersions.Supported(release.FullVersion) ? plan
             : plan with { Steps = [new PlanStep(PlanState.Blocked, "Hideout Control", $"Diese Version unterstützt SPT {Hideout.Shared.SptSupport.Line}. Für SPT {release.FullVersion} bitte eine passende Version von Hideout Control verwenden."), .. plan.Steps] };
     }
 
-    internal static UpdatePlan Build((string Spt, string Eft) current, SptRelease release, GameInstall? game, bool withGame, List<InstalledMod> mods, HashSet<int> compatible, List<SptPatch> patches)
+    private static async Task<HashSet<int>> ReadyAddons(List<InstalledMod> mods, HashSet<int> compatible, string spt, CancellationToken token)
+    {
+        var parents = mods.Where(mod => mod.ParentId is { } id && compatible.Contains(id)).Select(mod => mod.ParentId!.Value).ToHashSet();
+        if (parents.Count == 0) return [];
+        var ready = new HashSet<int>();
+        var addons = await Forge.AddonsOf(parents, token);
+        foreach (var id in parents)
+            if (await Forge.BestVersion(id, spt, token) is { } version) ready.UnionWith(addons.Where(addon => addon.ModId == id && addon.Best(version.Version) is not null).Select(addon => addon.Id));
+        return ready;
+    }
+
+    internal static UpdatePlan Build((string Spt, string Eft) current, SptRelease release, GameInstall? game, bool withGame, List<InstalledMod> mods, HashSet<int> compatible, List<SptPatch> patches, HashSet<int>? readyAddons = null)
     {
         var to = release.FullVersion;
         var inPlace = SptInstaller.SameLine(current.Spt, to) && current.Eft.EndsWith("." + release.ClientVersion);
@@ -123,11 +135,13 @@ public static class UpdatePlanner
 
         var forge = mods.Where(mod => mod.ForgeId is not null).ToList();
         var ready = forge.Where(mod => compatible.Contains(mod.ForgeId!.Value)).ToList();
-        var missing = forge.Except(ready).Select(mod => mod.Name).Concat(mods.Where(mod => mod.ForgeId is null).Select(mod => mod.Name + " (von Hand installiert)")).ToList();
+        var addons = mods.Where(mod => mod.AddonId is not null).ToList();
+        var addonsReady = addons.Where(mod => readyAddons?.Contains(mod.AddonId!.Value) == true).ToList();
+        var missing = forge.Except(ready).Select(mod => mod.Name).Concat(addons.Except(addonsReady).Select(mod => mod.Name + " (Addon)")).Concat(mods.Where(mod => mod.ForgeId is null && mod.AddonId is null).Select(mod => mod.Name + " (von Hand installiert)")).ToList();
         var fikaMissing = forge.Any(mod => mod.ForgeId is 2326 or 2357 && !compatible.Contains(mod.ForgeId.Value));
-        steps.Add(new PlanStep(fikaMissing ? PlanState.Blocked : missing.Count > 0 ? PlanState.Warning : PlanState.Ok, $"{ready.Count} von {mods.Count} Mods bereit",
+        steps.Add(new PlanStep(fikaMissing ? PlanState.Blocked : missing.Count > 0 ? PlanState.Warning : PlanState.Ok, $"{ready.Count + addonsReady.Count} von {mods.Count} Mods bereit",
             fikaMissing ? "Fika fehlt noch, ohne geht kein Mehrspieler" : missing.Count > 0 ? "Es fehlen: " + string.Join(", ", missing) : "Alle Mods gibt es für die neue Version"));
-        return new UpdatePlan(current.Spt, to, inPlace, release, steps, ready.Select(mod => mod.ForgeId!.Value).ToList(), missing);
+        return new UpdatePlan(current.Spt, to, inPlace, release, steps, ready.Select(mod => mod.ForgeId!.Value).ToList(), missing) { ReadyAddons = addonsReady.Select(mod => mod.AddonId!.Value).ToList() };
     }
 
     /// <summary>Führt den Plan aus und liefert die danach gültige Installation.</summary>
@@ -141,7 +155,7 @@ public static class UpdatePlanner
         {
             await SptInstaller.UpdateInPlace(install, plan.Release, progress, token);
             var manager = new ModManager(install);
-            foreach (var update in await manager.Updates(plan.To, token)) await manager.InstallFromForge(update.Current.ModId, plan.To, progress, token);
+            await manager.UpdateAll(plan.To, progress, token);
             companion(manager);
             return install;
         }
@@ -154,6 +168,7 @@ public static class UpdatePlanner
         CopyFolder(Path.Combine(install.User, "certs"), Path.Combine(next.User, "certs"));
         var target = new ModManager(next);
         foreach (var id in plan.ReadyMods) await target.InstallFromForge(id, plan.To, progress, token);
+        foreach (var id in plan.ReadyAddons) await target.InstallAddon(id, progress, token);
         companion(target);
         if (File.Exists(install.FikaConfig)) FikaConfigFile.Save(next.FikaConfig, FikaConfigFile.Load(install.FikaConfig));
         return next;
