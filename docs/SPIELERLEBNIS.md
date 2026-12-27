@@ -14,12 +14,19 @@ Stand: 27.12.2026. Quellen: Antworten des Gastgebers (**A**), Einstellungen des 
 4. **Flexible Runde:** Koop, Teams oder alle gegen alle, je nach Spielerzahl.
 5. **Für alle spielbar:** auch für Neulinge und schwächere Rechner, ohne Einrichtungsarbeit.
 
+**Immersion und Progression sind extrem wichtig (A).** Im Zweifel entscheiden diese beiden:
+
+- **Immersion:** Die Welt soll glaubwürdig wirken und lebendig sein. Nichts, was wie ein Menü, eine Spielhilfe oder ein Regelwerk aussieht, gehört in den Raid. Dazu passen das karge HUD, echte Ballistik, KI mit eigenen Zielen und Raids ohne Vorwarnung.
+- **Progression:** Fortschritt ist erarbeitet, ständig spürbar und reicht lange. Nichts darf ihn abkürzen oder entwerten. Jeder Wert, der Geld, Loot, Erfahrung oder Händler verändert, wird daran gemessen.
+
 ## Anforderungen
 
 Muss = ohne das fangen wir nicht richtig an. Soll = wichtig, darf nachkommen.
 
 | Nr. | Anforderung | Rang | Quelle |
 |---|---|---|---|
+| I1 | Immersion: glaubwürdige, lebendige Welt, keine störenden Anzeigen im Raid | Muss | A |
+| P1 | Progression: langer, erarbeiteter Aufstieg mit ständig spürbaren Schritten | Muss | A |
 | R1 | Koop, Team-Raids und „alle gegen alle“ sind vor jedem Raid frei wählbar, bei 1 bis 8 Spielern (8 sehr selten) | Muss | A |
 | R2 | Einstiegsphase im Koop: Einige spielen Tarkov zum ersten Mal | Muss | A |
 | R3 | Keine Sonderhilfen für Neulinge: kein geteilter Quest-Fortschritt, kein Wiederbeleben | Muss | A |
@@ -30,6 +37,7 @@ Muss = ohne das fangen wir nicht richtig an. Soll = wichtig, darf nachkommen.
 | V2 | Jeder Boss kann auf jeder Karte spawnen, auch mehrere gleichzeitig | Muss | A |
 | V4 | Kein Hinweis vor dem Raid, wie er ausfällt. Auch extreme Raids dürfen einfach passieren | Muss | A |
 | V3 | Weitere Zufallsfaktoren je Raid, etwa Ereignisse, Wetter, Tageszeit, Airdrops | Soll | A |
+| R4 | Wer stirbt, verliert seine Ausrüstung, in jedem Modus und auch gegen Freunde | Muss | A |
 | Q1 | Zufällige Quests: Waffen, Karten und Abgaben wechseln | Muss | A |
 | G1 | Realistische Ballistik und Rüstung | Muss | A, E |
 | G2 | Rückstoß und Waffengefühl hängen spürbar von den Anbauteilen ab | Muss | A, E |
@@ -116,8 +124,8 @@ Das aktive SVM-Preset „Hideout“ auf 5.0 bildet das alte noch nicht ab. Geld-
 
 Reihenfolge nach Nutzen und danach, was ohne fremde Mods geht. Noch nicht beschlossen.
 
-1. **Raid-Würfel (V1, V2, V3):** Vor jedem Raid zieht der Server eine Stimmung, etwa „ruhig“, „normal“, „überlaufen“ oder „Boss-Nacht“, und setzt Dichte, Bosse und Ereignisse. Niemand erfährt das Ergebnis. Startwert: ruhig 25 %, normal 40 %, voll 25 %, Eskalation 10 %. Abschaltbar, falls ABPS oder SWAG erscheinen, denn zwei Spawnsysteme dürfen nie gleichzeitig laufen.
-2. **Feiner Stash (F2):** Empfehlung: Die vier Ausbaustufen bleiben bei 10, 20, 30 und 40 Zeilen und kosten Material. Dazu gibt jedes Level von 2 bis 45 zwei Zeilen, zusammen 128. Das Level wächst mit allem, was man tut, und gilt in jedem Spielmodus gleich.
+1. **Raid-Würfel (V1, V2, V3):** Keine festen Szenarien: Der Server würfelt vor jedem Raid KI-PMCs, Scavs, Bosse und Sondergruppen unabhängig voneinander, dadurch entstehen beliebige Mischungen. Alles ist in Hideout Control einstellbar. Niemand erfährt das Ergebnis. Startwert je Gegnerart: ruhig 25 %, normal 40 %, voll 25 %, Eskalation 10 %. Abschaltbar, falls ABPS oder SWAG erscheinen, denn zwei Spawnsysteme dürfen nie gleichzeitig laufen.
+2. **Feiner Stash (F2):** Beschlossen: Die vier Ausbaustufen bleiben bei 10, 20, 30 und 40 Zeilen und kosten Material. Dazu gibt jedes Level von 2 bis 45 zwei Zeilen, zusammen 128. Das Level wächst mit allem, was man tut, und gilt in jedem Spielmodus gleich.
 3. **Zufällige Quests (Q1)** mit den alten Wahrscheinlichkeiten als Startwert.
 4. **SVM-Werte** übernehmen, soweit sie nicht F1 und F2 widersprechen.
 5. **Händler (G3)**, falls Realism länger braucht.
@@ -135,9 +143,7 @@ Messbar über Satellite (Raid-Aufzeichnung) und die Rangliste von Hideout Contro
 
 ## Offene Fragen
 
-1. Was man bei Team-Raids und „alle gegen alle“ verliert: Ist beim Tod gegen einen Freund die Ausrüstung weg wie sonst auch, oder bekommt man sie nach dem Raid zurück?
-2. Stash-Empfehlung oben (Versteck plus Level) bestätigen.
-3. Soll der Zusatzboss Legion wiederkommen?
-4. Welcher Rechner ist der schwächste, und welche Bildrate ist das Ziel?
-5. Bleibt der Flohmarkt ab Level 15, oder passt später oder gar nicht besser zum kargen Start?
-6. Bot-Gruppen sind heute auf eigene Teams bis 5 Spieler ausgelegt. Reicht das auch für die seltenen Koop-Raids mit 6 bis 8?
+1. Soll der Zusatzboss Legion wiederkommen?
+2. Welcher Rechner ist der schwächste, und welche Bildrate ist das Ziel?
+3. Bleibt der Flohmarkt ab Level 15, oder passt später oder gar nicht besser zum kargen Start?
+4. Bot-Gruppen sind heute auf eigene Teams bis 5 Spieler ausgelegt. Reicht das auch für die seltenen Koop-Raids mit 6 bis 8?
