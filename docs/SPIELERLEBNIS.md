@@ -88,7 +88,7 @@ Gewünscht sind alle Bosse überall. **Der gespeicherte Stand tat das nicht:** S
 | Realism an | Ballistik, realistische Spielergesundheit, Rückstoß, Ausrüstungsgewicht, Nachladen, Headsets, Helm-Konflikte, Airdrops, Händler (Bestände, Preise, Stufen zufällig, Fence schwächer) |
 | Realism aus | Medizin, Stims, Essen, Bewegung, Gewichtsgrenzen, Fallschaden, Gefahrenzonen, Bots, Flohmarkt. Umwerfen und Entwaffnen im Client aus |
 | Quest Randomizer | 70 % Waffenvorgabe, 25 % Kartenvorgabe, 60 % zusätzliches Kill-Ziel, 50 % der Abgaben „im Raid gefunden“, halbe Quest-Erfahrung, dazu je 20 Waffen-, Abgabe- und Scharfschützen-Quests bei Prapor |
-| Raid Overhaul | Zusatzboss Legion an, Ereignisse bis auf Stromausfall aus |
+| Raid Overhaul | Zusatzboss Legion an, Ereignisse aus (alle drei Hauptschalter, „Blackout“ stand nur noch in der Liste) |
 | SVM | Geldstapel 1 Mio. ₽, Gewehrmunition 120 je Stapel, Flohmarkt ab Level 15, Scav-Wartezeit 60 s, Versicherung im Labs, Koop-Ausgänge ohne Bedingung, KI-PMCs mit Namen aus dem Freundeskreis |
 | Stash | Standard-Edition mit 38 Zeilen Start, bis 68 |
 | Fika | Eigenbeschuss an, Namensschilder an (ohne Lebensbalken), Quest-Fortschritt nicht geteilt, Items verschicken erlaubt, keine freie Kamera |

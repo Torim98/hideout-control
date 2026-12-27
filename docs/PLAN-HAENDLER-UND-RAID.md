@@ -1,0 +1,99 @@
+# Plan: Händler-Würfel (G3) und Raid-Würfel Teil 2 (V3)
+
+Freigegeben am 27.12.2026. Grundlage ist das Zielbild in [SPIELERLEBNIS.md](SPIELERLEBNIS.md). Aussagen mit **(V)** sind Vermutungen und nur im echten Spiel prüfbar.
+
+## Entscheidungen des Gastgebers
+- Händler: gemeinsamer Vorrat für alle, alles darf ausverkauft sein, Preise meist ±15 % und selten bis ±30 %, neue Ware alle 60 bis 90 Minuten.
+- Uhrzeit springt nach jedem Raid. Das Menü zeigt weiter zwei ehrliche Zeiten, die Spieler wählen selbst.
+- Wetter völlig zufällig.
+- Ereignisse: gesperrte Ausgänge, geplünderte Karte, Stromausfall, Artillerie. Alle nur selten.
+- Kein Hinweis auf das Ergebnis vor dem Raid, auch nicht im Server-Log. Nachmessen über `data/rolls.jsonl`.
+
+## Schritte
+Jeder Schritt enthält Einstellungen unter „Regeln“, Zeilen in „Was gilt?“ (`Effects`), Tests und Doku, ist einzeln abschaltbar und wird einzeln committet.
+
+| Nr. | Schritt | Stand |
+|---|---|---|
+| 1 | Händler: Bestände, Preise, Wechselzeit | offen |
+| 2 | Fence abgeschwächt | offen |
+| 3 | Airdrops | offen |
+| 4 | Wetter | offen |
+| 5 | Uhrzeit | offen |
+| 6 | Gesperrte Ausgänge, geplünderte Karte | offen |
+| 7 | Stromausfall, Artillerie (Client-Mod) | offen |
+
+## A) Händler
+
+### Verhalten und Startwerte
+- **Ausverkauft:** im Schnitt 35 % der Angebote, bei Munition je nach Durchschlag 25 bis 60 %. Schalter „Grundversorgung schützen“, Vorgabe aus: hält Verband, AI-2, Schiene, je Kaliber die einfachste Munition, einfache Magazine und per Quest freigeschaltete Angebote immer vorrätig.
+- **Menge:** 0,3 bis 1,5 mal `BuyRestrictionMax` des Angebots, mindestens 1. Der Vorrat gilt für alle zusammen, das Kauflimit pro Person bleibt.
+- **Preise:** 90 % der Angebote gleichverteilt bei ±15 %, 10 % zwischen 15 und 30 % Abweichung in eine Richtung. Der Durchschnitt bleibt gleich. Nur Angebote gegen Geld, Tauschangebote behalten ihren Preis.
+- **Ausnahme:** Angebote, die Geld verkaufen (Dollar, Euro), bleiben ganz unverändert.
+- **Wechsel:** je Händler zufällig alle 60 bis 90 Minuten. Dazu ein Knopf „Neue Ware jetzt“.
+- **Händlerstufen bleiben unverändert.** Realism senkte sie bei 20 % der Angebote, das kürzt den Aufstieg ab.
+
+### Was der Code vorgibt
+- `TraderAssortHelper.ResetExpiredTrader` stellt nichts wieder her: `GetPristineTraderAssorts` klont den aktuellen Stand aus `TradersTable`. Bestand, Preis (`BarterScheme`) und Grenzen müssen deshalb aus eigenen Originalen kommen.
+- Die Originale erst in `Startup` merken (`PostLoad + 100`). SVM läuft bei 100010 und 101000, `TraderCallbacks` bei 700000, der Flohmarkt bei 900000. So bauen wir auf den SVM-Preisen auf.
+- SVM hat einen Prefix auf `ResetExpiredTrader` (`RandomizeAssort`), der Bestände würfelt. Ein eigener Postfix überstimmt ihn.
+- Der Flohmarkt zeigt Händlerangebote. Nach jeder Änderung `trader.Base.RefreshTraderRagfairOffers = true` setzen.
+- `TradeHelper.BuyItem` läuft unter einer Sperre, zieht `StackObjectsCount` ab und meldet zu späte Käufe als Fehler, bevor Geld fließt. `UnlimitedCount` muss `false` sein.
+- `TraderController.Load` setzt `NextResupply` bei jedem Serverstart neu. Vorrat, Preise und Nachschubzeit gehören deshalb nach `data/traders.json`, auch direkt nach jedem Kauf, denn beim Beenden speichert SPT nicht von selbst. Ein Neustart darf die Regale nicht füllen.
+- Angebots-IDs müssen gleich bleiben: Quest-Freischaltungen und Kaufzähler im Profil hängen daran.
+- `TraderConfig.UpdateTime` steuert die Wechselzeit. `RemoveStalePurchasesFromProfiles` nutzt dieselben Werte.
+- Nachgerechnet mit den Originaldaten: Erst unter etwa 60 % des Preises lohnt sich der Weiterverkauf an andere Händler. 30 % Rabatt ist sicher.
+
+### Fence
+| | Original | neu |
+|---|---|---|
+| Einzelteile (`AssortSize`) | 106 | 40 |
+| Waffen | 31 bis 41 | 0 bis 5 |
+| Rüstungen | 6 bis 11 | 0 bis 2 |
+| Preisfaktor Teile und Presets | 1,62 | 2,0 |
+| Zustand (`current.min`) | 50 bis 55 | 30 |
+| Neue Ware (`PartialRefreshTimeSeconds`) | 240 s | 3600 s |
+
+- Der Rabattbereich ab Ruf 6 (`DiscountOptions`) wird mitverkleinert, bleibt aber günstiger als der normale.
+- `RegenerateAssortsOnRefresh` bleibt **aus**: Damit würfelt `GetFenceAssorts` bei jedem Öffnen durch irgendeinen Spieler für alle neu.
+- `ItemPriceMult` steckt schon im Grundsortiment (`FenceBaseAssortGenerator`). Nach einer Änderung muss es neu aufgebaut werden. `GenerateFenceBaseAssorts` hängt nur an, vorher also `Items`, `BarterScheme` und `LoyalLevelItems` von Fence leeren. Danach `FenceService.GenerateFenceAssorts`.
+- Abschalten stellt die vorherigen Werte (samt SVM) wieder her.
+
+## B) Raid-Würfel
+
+### Airdrops
+- Vorgabe je Raid: 65 % keiner, 27 % einer, 7 % zwei, 1 % drei, zu zufälliger Zeit. Mehr wäre eine Abkürzung zu guter Ausrüstung.
+- `AirdropParameters` in der Kartenkopie ändern (`RaidDiceService.Apply`). Fikas Host liest genau diese Kopie (`CoopGame`, `ServerAirdropManager`). Factory und Labs haben keine.
+- Ob `PlaneAirdropChance = 1` mit `PlaneAirdropMax = n` genau n Abwürfe ergibt, ist **(V)**.
+
+### Wetter
+- Wolken, Regen, Nebel und Wind werden unabhängig gewürfelt. Regen und Nebel kommen je in der Hälfte der Raids vor, in beliebiger Stärke. In jedem dritten Raid schlägt das Wetter um.
+- Eingriff: Postfix auf `WeatherController.GenerateLocal`. Den Abruf macht nur Fikas Host (`HostGameController.GenerateWeathers`), er verteilt das Ergebnis an alle.
+- Einmal pro Raid würfeln und merken, mehrfache Abrufe liefern dasselbe. `client/weather` (Menü) bleibt unverändert und verrät nichts.
+- Labs fragt kein Wetter ab. Jahreszeiten bleiben außen vor: Der Client von SPT 5 ist auf Herbst festgelegt.
+
+### Uhrzeit
+- Versatz auf `WeatherHelper.GetInRaidTime(long)`. Damit stimmen Menü, Raid und Nachtausrüstung der Bots (`IsNightTime`) überein **(V für den Client)**.
+- Neuer Versatz erst, wenn alle aus dem Raid sind. Er darf nie springen, solange noch jemand spielt, weil Bots auch während des Raids erzeugt werden. Versatz speichern, damit ein Neustart nichts ändert.
+
+### Ereignisse
+Unabhängig gewürfelt, zusammen in etwa jedem fünften Raid.
+
+| Ereignis | Chance | Regel |
+|---|---|---|
+| Gesperrte Ausgänge | 6 % | Ein oder zwei Ausgänge zu (`Chance`, `ChancePVE` = 0). Je `EntryPoints` bleiben mindestens zwei Ausgänge mit 100 % und ohne Bedingung. Nicht auf Factory, Labs und Reserve |
+| Geplündert | 6 % | 40 % der losen Beute entfernen. Container, `IsAlwaysSpawn` und Quest-Items bleiben |
+| Stromausfall | 5 % | Client-Mod |
+| Artillerie | 3 % | Client-Mod, nutzt die vorhandene Mechanik samt Vorwarnung |
+
+- Fika erzeugt die Kartenkopie in `MatchService.CreateMatch` und ab dem zweiten Raid desselben Matches in `StartLocalRaidOverride`.
+- `EscapeTimeLimit` aus der Kopie wird vom Client überschrieben, die Raidlänge ist so nicht würfelbar.
+- Die Artillerie-Gebiete stehen in `globals.json` (`ArtilleryShelling`), der Client lädt sie beim Anmelden. Fika startet und verteilt den Beschuss (`InitShellingController`).
+
+## „Was gilt?“
+Neue Zeilen für Bestände, Preise, Fence, Airdrops, Wetter, Uhrzeit und Ereignisse. SVM überschneidet sich in `Traders` (`EnableTraders`, `RandomizeAssort`, `Fence.EnableFence`, Mengen- und Preisfaktoren), `Loot` (`EnableLoot` mit `EnableAirdrops`) und `Raids` (`EnableRaids`: `Timeacceleration`, `ForceSeason`). TraderScarcity (Forge 3248), Realism und Forecaster (Forge 3241) sind Konflikte.
+
+## Nur im echten Spiel prüfbar
+- Wie „ausverkauft“ aussieht und wann Mitspieler neue Bestände sehen
+- Nebeldichte, Bildrate bei Regen
+- Ob die Uhr im Menü sofort nachzieht, Anzahl der Airdrops
+- Alles zu Stromausfall und Artillerie
