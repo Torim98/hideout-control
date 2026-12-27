@@ -29,7 +29,7 @@ public sealed record DiceSettings
         };
     }
 
-    private static int[] Row(int[]? own, int[] standard)
+    internal static int[] Row(int[]? own, int[] standard)
     {
         var row = Enumerable.Range(0, standard.Length).Select(i => own is not null && i < own.Length ? Math.Clamp(own[i], 0, 100) : 0).ToArray();
         return row.Sum() > 0 ? row : standard;
@@ -90,7 +90,7 @@ public static class RaidDice
         return from + (to - from) * random.NextDouble();
     }
 
-    private static int Index(int[] shares, Random random)
+    internal static int Index(int[] shares, Random random)
     {
         var hit = random.Next(shares.Sum());
         for (var i = 0; i < shares.Length; i++) if ((hit -= shares[i]) < 0) return i;

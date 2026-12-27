@@ -1,5 +1,4 @@
 using System.Reflection;
-using System.Text.Json;
 using Hideout.Shared;
 using SPTarkov.Common.Models.Logging;
 using SPTarkov.DI.Annotations;
@@ -8,7 +7,6 @@ using SPTarkov.Server.Core.Models.Eft.Common;
 using SPTarkov.Server.Core.Models.Enums;
 using SPTarkov.Server.Core.Models.Spt.Tables;
 using SPTarkov.Server.Core.Services.InRaid;
-using Path = System.IO.Path;
 
 namespace Hideout.ServerMod;
 
@@ -18,8 +16,6 @@ namespace Hideout.ServerMod;
 [Injectable(InjectionType.Singleton)]
 public sealed class RaidDiceService(RoundService rounds, LocationTable locations, Storage storage, ISptLogger<RaidDiceService> logger)
 {
-    private readonly Lock _gate = new();
-
     public void Apply(string name, LocationBase location)
     {
         var map = name.ToLowerInvariant();
@@ -117,26 +113,22 @@ public sealed class RaidDiceService(RoundService rounds, LocationTable locations
         ? 1 + supports.Sum(support => BotGroups.AverageSize(support.BossEscortAmount) - 1)
         : BotGroups.AverageSize(spawn.BossEscortAmount);
 
-    /// <summary>Nur zum Nachmessen. Steht absichtlich nicht im Log, damit der Host keinen Hinweis auf den Raid bekommt.</summary>
-    private void Record(string map, RaidRoll roll, List<BossLocationSpawn> spawns, double others, int limit)
+    private void Record(string map, RaidRoll roll, List<BossLocationSpawn> spawns, double others, int limit) => storage.Roll(new
     {
-        var line = JsonSerializer.Serialize(new
-        {
-            time = DateTimeOffset.UtcNow, map, pmcFactor = Math.Round(roll.Pmcs, 2), scavFactor = Math.Round(roll.Scavs, 2), roll.Bosses, roll.Groups,
-            pmcs = spawns.Where(IsPmcSquad).Sum(Size), special = Math.Round(others, 1), botLimit = limit,
-            zones = spawns.Where(spawn => roll.Bosses.Contains(spawn.BossName ?? "") && !IsTriggered(spawn)).Select(spawn => $"{spawn.BossName}:{spawn.BossZone}"),
-        }, new JsonSerializerOptions(JsonSerializerDefaults.Web));
-        lock (_gate) File.AppendAllText(Path.Combine(storage.Data, "rolls.jsonl"), line + "\n");
-    }
+        dice = "enemies", time = DateTimeOffset.UtcNow, map, pmcFactor = Math.Round(roll.Pmcs, 2), scavFactor = Math.Round(roll.Scavs, 2), roll.Bosses, roll.Groups,
+        pmcs = spawns.Where(IsPmcSquad).Sum(Size), special = Math.Round(others, 1), botLimit = limit,
+        zones = spawns.Where(spawn => roll.Bosses.Contains(spawn.BossName ?? "") && !IsTriggered(spawn)).Select(spawn => $"{spawn.BossName}:{spawn.BossZone}"),
+    });
 }
 
 [Injectable(InjectionType.Singleton)]
 public sealed class RaidDicePatch : AbstractPatch
 {
     private static RaidDiceService _dice = null!;
+    private static RaidConditionsService _conditions = null!;
     private static ISptLogger<RaidDicePatch> _logger = null!;
 
-    public RaidDicePatch(RaidDiceService dice, ISptLogger<RaidDicePatch> logger) => (_dice, _logger) = (dice, logger);
+    public RaidDicePatch(RaidDiceService dice, RaidConditionsService conditions, ISptLogger<RaidDicePatch> logger) => (_dice, _conditions, _logger) = (dice, conditions, logger);
 
     protected override MethodBase GetTargetMethod() =>
         typeof(LocationLifecycleService).GetMethod(nameof(LocationLifecycleService.GenerateLocationAndLoot))!;
@@ -146,5 +138,6 @@ public sealed class RaidDicePatch : AbstractPatch
     {
         try { _dice.Apply(name, __result); }
         catch (Exception ex) { _logger.Error($"[Hideout] Gegner nicht gewürfelt, der Raid läuft normal weiter: {ex.Message}", ex); }
+        _conditions.Apply(name, __result);
     }
 }

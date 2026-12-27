@@ -62,6 +62,12 @@ public sealed class Storage
         }
     }
 
+    /// <summary>Hält ein Würfelergebnis zum Nachmessen fest. Steht absichtlich nicht im Log, damit der Host keinen Hinweis auf den Raid bekommt.</summary>
+    public void Roll(object result)
+    {
+        lock (_gate) File.AppendAllText(Path.Combine(Data, "rolls.jsonl"), JsonSerializer.Serialize(result, JsonSerializerOptions.Web) + "\n");
+    }
+
     public bool Allows(string? key, bool adminRequired)
     {
         if (string.IsNullOrEmpty(key)) return false;

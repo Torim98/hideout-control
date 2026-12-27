@@ -29,7 +29,7 @@ public class EffectsTests
     [Fact]
     public void Ohne_Eingriff_von_Hideout_Control_gilt_SVM()
     {
-        var report = Build(new RoundSettings { Dice = new DiceSettings { Enabled = false }, Traders = new TraderDiceSettings { Enabled = false }, WeakFence = false, CustomStash = false }, Svm, apbs: false);
+        var report = Build(new RoundSettings { Dice = new DiceSettings { Enabled = false }, Conditions = new ConditionSettings { Airdrops = false }, Traders = new TraderDiceSettings { Enabled = false }, WeakFence = false, CustomStash = false }, Svm, apbs: false);
         Assert.All(new[] { "bosses", "stash", "levels", "groups" }, key => Assert.StartsWith("SVM", report[key]!.Winner));
         Assert.Empty(report.SvmRows);
         Assert.All(report.Effects, effect => Assert.Empty(effect.Overruled));
@@ -79,6 +79,18 @@ public class EffectsTests
     {
         Assert.Equal(EffectState.Conflict, Build(new RoundSettings(), null, true, mod)["stock"]!.State);
         Assert.Equal(EffectState.Fine, Build(new RoundSettings { Traders = new TraderDiceSettings { Enabled = false } }, null, true, mod)["stock"]!.State);
+    }
+
+    [Theory, InlineData(true), InlineData(false)]
+    public void Airdrops_laufen_auch_ohne_Gegner_Wuerfel_und_ueberstimmen_SVM(bool enemies)
+    {
+        var svm = JsonNode.Parse("""{ "Loot": { "EnableLoot": true, "EnableAirdrops": true } }""");
+        var settings = new RoundSettings { Dice = new DiceSettings { Enabled = enemies } };
+        Assert.Equal(EffectState.Overrules, Build(settings, svm)["airdrops"]!.State);
+        Assert.Contains("Loot/Airdrops/Woods_air", Build(settings, svm).SvmRows.Keys);
+        var off = Build(settings with { Conditions = new ConditionSettings { Airdrops = false } }, svm);
+        Assert.StartsWith("SVM", off["airdrops"]!.Winner);
+        Assert.DoesNotContain("Loot/Airdrops/Woods_air", off.SvmRows.Keys);
     }
 
     [Fact]

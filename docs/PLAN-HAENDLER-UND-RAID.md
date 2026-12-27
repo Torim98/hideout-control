@@ -16,7 +16,7 @@ Jeder Schritt enthält Einstellungen unter „Regeln“, Zeilen in „Was gilt?�
 |---|---|---|
 | 1 | Händler: Bestände, Preise, Wechselzeit (`TraderDice`, `TraderDiceService`) | **gebaut**, am Server geprüft, im Spiel noch nicht |
 | 2 | Fence abgeschwächt (`WeakFence`, `FenceTweaks`) | **gebaut**, am Server geprüft, im Spiel noch nicht |
-| 3 | Airdrops | offen |
+| 3 | Airdrops (`RaidConditions`, `RaidConditionsService`) | **gebaut**, am Server geprüft, im Spiel noch nicht |
 | 4 | Wetter | offen |
 | 5 | Uhrzeit | offen |
 | 6 | Gesperrte Ausgänge, geplünderte Karte | offen |
@@ -69,6 +69,8 @@ Jeder Schritt enthält Einstellungen unter „Regeln“, Zeilen in „Was gilt?�
 ### Airdrops
 - Vorgabe je Raid: 65 % keiner, 27 % einer, 7 % zwei, 1 % drei, zu zufälliger Zeit. Mehr wäre eine Abkürzung zu guter Ausrüstung.
 - `AirdropParameters` in der Kartenkopie ändern (`RaidDiceService.Apply`). Fikas Host liest genau diese Kopie (`CoopGame`, `ServerAirdropManager`). Factory und Labs haben keine.
+- Zeiten: frühestens nach 3 Minuten, spätestens nach 70 % des Raids, mindestens 3 Minuten Abstand. Ground Zero verlangt im Original 6 Spieler (`MinPlayersCountToSpawnAirdrop`), mit dem Würfel genügt einer.
+- Ohne Abwurf wird nur die Chance 0, die Höchstzahl bleibt. Sonst könnte auch die rote Leuchtrakete keinen mehr rufen **(V)**.
 - Ob `PlaneAirdropChance = 1` mit `PlaneAirdropMax = n` genau n Abwürfe ergibt, ist **(V)**.
 
 ### Wetter

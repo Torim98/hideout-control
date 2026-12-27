@@ -30,7 +30,7 @@ public sealed record EffectReport(List<Effect> Effects, IReadOnlyDictionary<stri
 public static class Effects
 {
     private const string Own = "Hideout Control", Dice = "Raid-Würfel (Hideout Control)", Apbs = "APBS", Original = "Original von Tarkov";
-    private const string Enemies = "Gegner", Progress = "Fortschritt", Market = "Händler", Rest = "Alles andere";
+    private const string Enemies = "Gegner", Conditions = "Raid", Progress = "Fortschritt", Market = "Händler", Rest = "Alles andere";
 
     private static readonly string[] BossChances = [.. new[] { "Kaban", "KolontayGZ", "KolontayStreets", "Reshala", "Sanitar", "Killa", "Tagilla", "TagillaNight", "TagillaInterchange", "Glukhar", "Shturman", "Trio", "TrioShoreline", "TrioLighthouse", "TrioWoods", "ForceGoons", "DisableWeeklyBoss" }.Select(name => "Bots/AIChance/" + name)];
     private static readonly (string Key, string Name, string[] More)[] BossEvents =
@@ -38,6 +38,7 @@ public static class Effects
         ("BossesOnCustoms", "Alle Bosse auf Customs", []), ("BossesOnReserve", "Alle Bosse auf Reserve", []), ("BossesOnHealthResort", "Alle Bosse im Health Resort", ["HealthResortIncludeGuards"]),
         ("KillaFactory", "Killa auf Factory", ["KillaFactoryChance"]), ("GoonsFactory", "Goons auf Factory", ["GoonsFactoryChance"]), ("GlukharLabs", "Glukhar im Labs", []),
     ];
+    private static readonly string[] AirdropChances = [.. new[] { "Bigmap_air", "Shoreline_air", "Reserve_air", "Lighthouse_air", "Interchange_air", "Streets_air", "Sandbox_air", "Woods_air", "AirtimeMin", "AirtimeMax" }.Select(name => "Loot/Airdrops/" + name)];
     private static readonly (string Section, string Master, string Name)[] SvmSections =
     [
         ("Items", "EnableItems", "Gegenstände"), ("Hideout", "EnableHideout", "Versteck"), ("Traders", "EnableTraders", "Händler"), ("Services", "EnableServices", "Dienste"), ("Loot", "EnableLoot", "Beute"),
@@ -121,6 +122,18 @@ public static class Effects
             dice.Enabled ? $"{(svmChances ? "Die Chancen auf den Heimatkarten kommen aus SVM" : "Auf ihren Heimatkarten leben sie wie im Original")}. Dazu würfelt Hideout Control: {Shares(dice.Groups, ["keine", "eine", "zwei", "drei"])} zusätzliche Gruppen." : "Nur auf ihren Heimatkarten.")
             { State = dice.Enabled && svmChances ? EffectState.Together : EffectState.Fine });
         effects.Add(new("squads", Enemies, "Gruppengröße der KI-PMCs", settings.ScaleBotGroups ? Own : Original, settings.ScaleBotGroups ? "Richtet sich nach eurer Teamgröße, Tabelle unter „Regeln“." : "Anpassung ist unter „Regeln“ ausgeschaltet."));
+
+        // Airdrops, Wetter, Uhrzeit und Ereignisse
+        var conditions = ConditionSettings.Clean(settings.Conditions);
+        var svmDrops = Flag("Loot", "EnableLoot") && Flag("Loot", "EnableAirdrops");
+        if (conditions.Airdrops) Mark(AirdropChances, "Wirkt nicht: Anzahl und Zeit der Airdrops bestimmt der Raid-Würfel.");
+        effects.Add(conditions.Airdrops
+            ? new("airdrops", Conditions, "Airdrops", Dice, $"Je Raid: {Shares(conditions.AirdropShares, ["keiner", "einer", "zwei", "drei"])}, zu zufälliger Zeit. Factory und Labs haben keine.")
+            {
+                State = svmDrops ? EffectState.Overrules : EffectState.Fine, Overruled = svmDrops ? [new("SVM", "Chance und Zeit der Airdrops", AirdropChances)] : [],
+                Note = svmDrops ? "Den Inhalt der Kisten bestimmt weiter SVM." : null,
+            }
+            : new("airdrops", Conditions, "Airdrops", svmDrops ? svmName : Original, "Der Würfel für Airdrops ist aus."));
 
         // Wie die Bots sind
         var svmPmc = Flag("PMC", "EnablePMC");

@@ -64,16 +64,20 @@ await session.Dispatch<int>(async () =>
             {
                 rules.Shares[1].Cells[9].Text = "30";
                 rules.Counts[0].Cells[4].Text = "50";
+                rules.Drops[0].Cells[3].Text = "40";
                 (rules.TraderSoldOut, rules.TraderStockMin, rules.TraderStockMax, rules.WeakFence) = (55, 80, 40, false);
                 await rules.SaveCommand.ExecuteAsync(null);
                 await rules.Load();
                 if (rules.Shares[1].Cells[9].Value != 30 || rules.Shares[1].Sum != "130 %") throw new InvalidOperationException("Gruppentabelle wurde nicht gespeichert");
                 if (rules.Counts[0].Cells[4].Value != 50 || rules.Counts[1].Cells.Count != DiceSettings.GroupColumns) throw new InvalidOperationException("Raid-Würfel wurde nicht gespeichert");
+                if (rules.Drops[0].Cells[3].Value != 40) throw new InvalidOperationException("Airdrops wurden nicht gespeichert");
                 if ((rules.TraderSoldOut, rules.TraderStockMin, rules.TraderStockMax, rules.WeakFence) != (55, 80, 80, false)) throw new InvalidOperationException("Händler wurden nicht gespeichert");
                 rules.ResetTradersCommand.Execute(null);
                 rules.WeakFence = true;
                 if (rules.TraderSoldOut != 35) throw new InvalidOperationException("Vorgabe der Händler fehlt");
                 rules.ResetDiceCommand.Execute(null);
+                rules.ResetConditionsCommand.Execute(null);
+                if (rules.Drops[0].Cells[3].Value != 1) throw new InvalidOperationException("Vorgabe der Raid-Bedingungen fehlt");
                 rules.ResetSharesCommand.Execute(null);
                 await rules.SaveCommand.ExecuteAsync(null);
             }

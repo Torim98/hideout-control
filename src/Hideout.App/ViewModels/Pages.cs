@@ -589,6 +589,18 @@ public sealed partial class RulesViewModel(ShellViewModel shell) : PageViewModel
         Counts.Add(new ShareRow("Sondergruppen", dice.Groups));
     }
     [RelayCommand] private void ResetDice() => ShowDice(new DiceSettings { Enabled = Dice });
+    [ObservableProperty] public partial bool Airdrops { get; set; }
+    [ObservableProperty] public partial string? AirdropEffect { get; set; }
+    public ObservableCollection<ShareRow> Drops { get; } = [];
+    public static IReadOnlyList<int> AirdropNames { get; } = Enumerable.Range(0, ConditionSettings.AirdropColumns).ToList();
+    private void ShowConditions(ConditionSettings conditions)
+    {
+        conditions = ConditionSettings.Clean(conditions);
+        Airdrops = conditions.Airdrops;
+        Drops.Clear();
+        Drops.Add(new ShareRow("Airdrops", conditions.AirdropShares));
+    }
+    [RelayCommand] private void ResetConditions() => ShowConditions(new ConditionSettings { Airdrops = Airdrops });
     private static int[] Values(ShareRow row) => row.Cells.Select(cell => cell.Value!.Value).ToArray();
     [RelayCommand] private void ResetShares() => ShowShares(BotGroups.DefaultShares());
     [ObservableProperty] public partial bool TeamPlates { get; set; }
@@ -669,6 +681,7 @@ public sealed partial class RulesViewModel(ShellViewModel shell) : PageViewModel
         (EnforceMap, ScaleBots, TeamPlates, CustomStash, ZeroToHero) = (settings.EnforceMap, settings.ScaleBotGroups, settings.TeamOnlyNamePlates, settings.CustomStash, settings.ZeroToHeroOnly);
         ShowShares(settings.BotGroupShares);
         ShowDice(settings.Dice);
+        ShowConditions(settings.Conditions);
         var quests = QuestDiceSettings.Clean(settings.Quests);
         (QuestsOn, QuestWeapon, QuestLocation, QuestSpecial, QuestKills, QuestItems, QuestExperience) = (quests.Enabled, quests.Weapon, quests.Location, quests.Special, quests.AddKills, quests.Items, quests.Experience);
         (_draw, QuestDraw) = (quests.Draw, $"Auslosung Nr. {quests.Draw}");
@@ -679,6 +692,7 @@ public sealed partial class RulesViewModel(ShellViewModel shell) : PageViewModel
         (Stash1, Stash2, Stash3, Stash4) = (rows[0], rows[1], rows[2], rows[3]);
         (StashPerLevel, StashLevel) = (settings.StashRowsPerLevel, settings.StashMaxLevel);
         var effects = await EffectsViewModel.Read(Shell);
+        AirdropEffect = Clash(effects["airdrops"]);
         (DiceEffect, StashEffect, TraderEffect, FenceEffect) = (Clash(effects["bosses"]), Clash(effects["stash"]), Clash(effects["stock"]), Clash(effects["fence"]));
         var fika = FikaConfigFile.Load(Shell.HostInstall!.FikaConfig);
         (FriendlyFire, Transits, SharedQuests, ItemSending, FreeCam, AnyoneStarts, Revive) = (fika.FriendlyFire, fika.Transits, fika.SharedQuests, fika.ItemSending, fika.FreeCam, fika.AnyoneCanStart, fika.Revive);
@@ -687,7 +701,7 @@ public sealed partial class RulesViewModel(ShellViewModel shell) : PageViewModel
     [RelayCommand] private Task Save() => Shell.Guard(async () =>
     {
         if (Shares.Any(row => row.Cells.Any(cell => cell.Value is null))) throw new HideoutException("Bei den KI-PMC-Gruppen sind nur ganze Zahlen von 0 bis 100 erlaubt");
-        if (Moods.Concat(Counts).Any(row => row.Cells.Any(cell => cell.Value is null))) throw new HideoutException("Beim Raid-Würfel sind nur ganze Zahlen von 0 bis 100 erlaubt");
+        if (Moods.Concat(Counts).Concat(Drops).Any(row => row.Cells.Any(cell => cell.Value is null))) throw new HideoutException("Beim Raid-Würfel sind nur ganze Zahlen von 0 bis 100 erlaubt");
         var install = Shell.HostInstall!;
         var control = new RoundControl(install, Shell.Settings.Port);
         var settings = (await control.Load()).Settings;
@@ -703,11 +717,12 @@ public sealed partial class RulesViewModel(ShellViewModel shell) : PageViewModel
                 MinutesMin = (int)TraderMinutesMin, MinutesMax = (int)TraderMinutesMax, Protect = TraderProtect, Draw = _delivery,
             },
             Dice = new DiceSettings { Enabled = Dice, Pmcs = Values(Moods[0]), Scavs = Values(Moods[1]), Bosses = Values(Counts[0]), Groups = Values(Counts[1]), HomeBoss = (int)HomeBoss, MaxBots = (int)MaxBots },
+            Conditions = new ConditionSettings { Airdrops = Airdrops, AirdropShares = Values(Drops[0]) },
             StashRows = [(int)Stash1, (int)Stash2, (int)Stash3, (int)Stash4], StashRowsPerLevel = (int)StashPerLevel, StashMaxLevel = (int)StashLevel,
         });
         FikaConfigFile.Save(install.FikaConfig, FikaConfigFile.Load(install.FikaConfig) with { FriendlyFire = FriendlyFire, Transits = Transits, SharedQuests = SharedQuests, ItemSending = ItemSending, FreeCam = FreeCam, AnyoneCanStart = AnyoneStarts, Revive = Revive });
         await Load();
-        Shell.Show(Shell.Server is { IsRunning: true } ? "Gespeichert. Punkte und Bots gelten ab dem nächsten Raid, Händler sofort, Fika- und Stash-Einstellungen nach einem Neustart des Servers." : "Gespeichert");
+        Shell.Show(Shell.Server is { IsRunning: true } ? "Gespeichert. Punkte und Raid-Würfel gelten ab dem nächsten Raid, Händler sofort, Fika- und Stash-Einstellungen nach einem Neustart des Servers." : "Gespeichert");
     });
 
     [RelayCommand] private void OpenMods() => Shell.Desktop.Open(Shell.HostInstall!.ServerMods);

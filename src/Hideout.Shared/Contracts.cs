@@ -36,6 +36,8 @@ public sealed record RoundSettings
     /// <summary>Anteile der KI-PMC-Gruppengrößen je eigener Teamgröße, siehe <see cref="BotGroups"/>.</summary>
     public int[][] BotGroupShares { get; init; } = BotGroups.DefaultShares();
     public DiceSettings Dice { get; init; } = new();
+    /// <summary>Airdrops und alles andere, was je Raid wechselt, unabhängig vom Gegner-Würfel.</summary>
+    public ConditionSettings Conditions { get; init; } = new();
     public QuestDiceSettings Quests { get; init; } = new();
     public TraderDiceSettings Traders { get; init; } = new();
     /// <summary>Fence verkauft weniger, schlechter und teurer, siehe <see cref="WeakFence"/>.</summary>

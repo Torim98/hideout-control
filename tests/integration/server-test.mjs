@@ -132,12 +132,14 @@ try {
     assert.equal((await plan(ids[0], "raid2", "woods")).ranked, false);
     assert.equal((await api("GET", "round")).body.nextMap, "bigmap");
   });
+  const rollFile = join(mod, "data/rolls.jsonl");
+  const rolled = dice => existsSync(rollFile) ? readFileSync(rollFile, "utf8").trim().split("\n").map(JSON.parse).filter(r => r.dice === dice) : [];
   await check("Raid-Würfel besetzt jeden Raid neu, ohne die Datenbank zu verändern", async () => {
     const maps = ["bigmap", "factory4_day", "factory4_night", "interchange", "laboratory", "lighthouse", "rezervbase", "shoreline", "tarkovstreets", "woods", "sandbox", "sandbox_high"];
     const fika = existsSync(join(runtime, "user/mods/fika-server")); // Fika versteht den Loot-Schalter umgekehrt
-    const current = (await api("GET", "round")).body.settings, path = join(mod, "data/rolls.jsonl");
+    const current = (await api("GET", "round")).body.settings;
     const start = map => game("/client/match/local/start", { serverId: "x", location: map, timeVariant: "CURR", mode: "PVE_OFFLINE", playerSide: "Pmc", sptSkipLootGeneration: !fika, transitionType: 0 }, ids[0]);
-    const rolls = async count => { rmSync(path, { force: true }); for (let i = 0; i < count; i++) for (const map of maps) assert.equal(await start(map), 200, map); return existsSync(path) ? readFileSync(path, "utf8").trim().split("\n").map(JSON.parse) : []; };
+    const rolls = async count => { rmSync(rollFile, { force: true }); for (let i = 0; i < count; i++) for (const map of maps) assert.equal(await start(map), 200, map); return rolled("enemies"); };
     await api("POST", "round", { ...current, dice: { ...current.dice, bosses: [0, 0, 0, 0, 100], groups: [0, 0, 0, 100] } });
     const full = await rolls(5);
     assert.equal(full.length, 60);
@@ -155,6 +157,33 @@ try {
     await api("POST", "round", { ...current, dice: { ...current.dice, enabled: false } });
     assert.equal((await rolls(1)).length, 0);
     await api("POST", "round", current);
+  });
+  // Startet einen Raid wie der Client und liefert die Karte, die er bekommt
+  const raid = async (map, id = ids[0], side = "Pmc") => (await load("/client/match/local/start", { serverId: "x", location: map, timeVariant: "CURR", mode: "PVE_OFFLINE", playerSide: side, sptSkipLootGeneration: !existsSync(join(runtime, "user/mods/fika-server")), transitionType: 0 }, id)).data.locationLoot;
+  const conditions = async change => { const { settings: s } = (await api("GET", "round")).body; await api("POST", "round", { ...s, conditions: { ...s.conditions, ...change } }); return s; };
+  const logged = text => log.split("\n").filter(l => l.includes("[Hideout]") && text.test(l));
+  await check("Airdrops: gewürfelte Zahl und Zeit stehen in der Karte, auch ohne Gegner-Würfel", async () => {
+    const maps = ["bigmap", "sandbox", "shoreline", "woods", "tarkovstreets", "interchange", "lighthouse", "rezervbase"], before = (await api("GET", "round")).body.settings;
+    await api("POST", "round", { ...before, dice: { ...before.dice, enabled: false }, conditions: { ...before.conditions, airdrops: false } });
+    const original = {}; for (const map of maps) original[map] = (await raid(map)).AirdropParameters;
+    for (const shares of [[0, 100, 0, 0], [0, 0, 100, 0], [0, 0, 0, 100], [100, 0, 0, 0]]) {
+      rmSync(rollFile, { force: true });
+      await conditions({ airdrops: true, airdropShares: shares });
+      for (const map of maps) {
+        const served = await raid(map), [drop] = served.AirdropParameters, roll = rolled("airdrops").at(-1), n = shares.indexOf(100);
+        assert.equal(roll.map, map); assert.equal(roll.count, n); assert.equal(served.AirdropParameters.length, 1);
+        if (n === 0) assert.deepEqual(drop, { ...original[map][0], PlaneAirdropChance: 0 });
+        else {
+          assert.deepEqual([drop.PlaneAirdropChance, drop.PlaneAirdropMax, drop.PlaneAirdropStartMin, drop.PlaneAirdropStartMax, drop.PlaneAirdropCooldownMin, drop.PlaneAirdropCooldownMax], [1, n, roll.start, roll.start, roll.gap, roll.gap]);
+          assert.ok(roll.start >= 180 && roll.start + (n - 1) * roll.gap < drop.PlaneAirdropEnd && drop.PlaneAirdropEnd <= served.EscapeTimeLimit * 60, JSON.stringify(roll));
+        }
+      }
+      assert.ok(!(await raid("factory4_day")).AirdropParameters?.length); assert.equal(rolled("airdrops").length, maps.length);
+    }
+    await conditions({ airdrops: false });
+    for (const map of maps) assert.deepEqual((await raid(map)).AirdropParameters, original[map], "Abschalten stellt das Original her");
+    assert.equal(rolled("enemies").length, 0); assert.deepEqual(logged(/irdrop/), [], "steht im Log");
+    await api("POST", "round", before);
   });
   const grants = () => existsSync(join(mod, "data/stash.json")) ? JSON.parse(readFileSync(join(mod, "data/stash.json"))) : {};
   await check("Stash wächst mit dem Level, SVM kommt nicht dazwischen", async () => {
