@@ -592,6 +592,7 @@ public sealed partial class RulesViewModel(ShellViewModel shell) : PageViewModel
     [ObservableProperty] public partial bool Airdrops { get; set; }
     [ObservableProperty] public partial string? AirdropEffect { get; set; }
     [ObservableProperty] public partial bool Weather { get; set; }
+    [ObservableProperty] public partial bool Clock { get; set; }
     [ObservableProperty] public partial decimal Fog { get; set; }
     [ObservableProperty] public partial string? WeatherEffect { get; set; }
     public ObservableCollection<ShareRow> Drops { get; } = [];
@@ -599,11 +600,11 @@ public sealed partial class RulesViewModel(ShellViewModel shell) : PageViewModel
     private void ShowConditions(ConditionSettings conditions)
     {
         conditions = ConditionSettings.Clean(conditions);
-        (Airdrops, Weather, Fog) = (conditions.Airdrops, conditions.Weather, conditions.Fog);
+        (Airdrops, Weather, Fog, Clock) = (conditions.Airdrops, conditions.Weather, conditions.Fog, conditions.Time);
         Drops.Clear();
         Drops.Add(new ShareRow("Airdrops", conditions.AirdropShares));
     }
-    [RelayCommand] private void ResetConditions() => ShowConditions(new ConditionSettings { Airdrops = Airdrops, Weather = Weather });
+    [RelayCommand] private void ResetConditions() => ShowConditions(new ConditionSettings { Airdrops = Airdrops, Weather = Weather, Time = Clock });
     private static int[] Values(ShareRow row) => row.Cells.Select(cell => cell.Value!.Value).ToArray();
     [RelayCommand] private void ResetShares() => ShowShares(BotGroups.DefaultShares());
     [ObservableProperty] public partial bool TeamPlates { get; set; }
@@ -720,7 +721,7 @@ public sealed partial class RulesViewModel(ShellViewModel shell) : PageViewModel
                 MinutesMin = (int)TraderMinutesMin, MinutesMax = (int)TraderMinutesMax, Protect = TraderProtect, Draw = _delivery,
             },
             Dice = new DiceSettings { Enabled = Dice, Pmcs = Values(Moods[0]), Scavs = Values(Moods[1]), Bosses = Values(Counts[0]), Groups = Values(Counts[1]), HomeBoss = (int)HomeBoss, MaxBots = (int)MaxBots },
-            Conditions = new ConditionSettings { Airdrops = Airdrops, AirdropShares = Values(Drops[0]), Weather = Weather, Fog = (int)Fog },
+            Conditions = new ConditionSettings { Airdrops = Airdrops, AirdropShares = Values(Drops[0]), Weather = Weather, Fog = (int)Fog, Time = Clock },
             StashRows = [(int)Stash1, (int)Stash2, (int)Stash3, (int)Stash4], StashRowsPerLevel = (int)StashPerLevel, StashMaxLevel = (int)StashLevel,
         });
         FikaConfigFile.Save(install.FikaConfig, FikaConfigFile.Load(install.FikaConfig) with { FriendlyFire = FriendlyFire, Transits = Transits, SharedQuests = SharedQuests, ItemSending = ItemSending, FreeCam = FreeCam, AnyoneCanStart = AnyoneStarts, Revive = Revive });

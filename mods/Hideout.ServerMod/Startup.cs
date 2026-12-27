@@ -6,18 +6,23 @@ using SPTarkov.Reflection.Patching;
 using SPTarkov.Server.Core.DI;
 using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Eft.Match;
+using SPTarkov.Server.Core.Models.Enums;
 using SPTarkov.Server.Core.Services.InRaid;
 
 namespace Hideout.ServerMod;
 
 [Injectable(TypePriority = OnLoadOrder.PostLoad + 100)]
-public sealed class Startup(RoundService rounds, Storage storage, RaidEndPatch patch, RaidDicePatch dice, RaidWeatherPatch weather, StashPatch stashPatch, StashService stash, QuestDiceService quests, ISptLogger<Startup> logger) : IOnLoad
+public sealed class Startup(RoundService rounds, Storage storage, RaidEndPatch patch, RaidDicePatch dice, RaidWeatherPatch weather, RaidTimePatch time, MenuTimePatch menuTime, RaidStartPatch start, GameStartPatch gameStart, StashPatch stashPatch, StashService stash, QuestDiceService quests, ISptLogger<Startup> logger) : IOnLoad
 {
     public Task OnLoadAsync(CancellationToken cancellationToken)
     {
         patch.Enable();
         dice.Enable();
         weather.Enable();
+        time.Enable();
+        menuTime.Enable();
+        start.Enable();
+        gameStart.Enable();
         stashPatch.Enable();
         rounds.ApplyWorld();
         stash.ApplyAll();
@@ -33,9 +38,10 @@ public sealed class Startup(RoundService rounds, Storage storage, RaidEndPatch p
 public sealed class RaidEndPatch : AbstractPatch
 {
     private static RoundService _rounds = null!;
+    private static RaidClock _clock = null!;
     private static ISptLogger<RaidEndPatch> _logger = null!;
 
-    public RaidEndPatch(RoundService rounds, ISptLogger<RaidEndPatch> logger) => (_rounds, _logger) = (rounds, logger);
+    public RaidEndPatch(RoundService rounds, RaidClock clock, ISptLogger<RaidEndPatch> logger) => (_rounds, _clock, _logger) = (rounds, clock, logger);
 
     protected override MethodBase GetTargetMethod() =>
         typeof(LocationLifecycleService).GetMethod(nameof(LocationLifecycleService.EndLocalRaidAsync))!;
@@ -50,8 +56,10 @@ public sealed class RaidEndPatch : AbstractPatch
 
     /// <summary>Fika überspringt das Original bei reinen Zuschauern, die dürfen keine Extract-Punkte bekommen.</summary>
     [PatchPostfix]
-    public static void Postfix((PlayerRaid Player, string Map)? __state, bool __runOriginal)
+    public static void Postfix(MongoId sessionId, EndLocalRaidRequestData request, (PlayerRaid Player, string Map)? __state, bool __runOriginal)
     {
+        try { _clock.Leave(sessionId, request.Results?.Result == ExitStatus.TRANSIT); }
+        catch (Exception ex) { _logger.Error($"[Hideout] Raid-Ende für die Uhr nicht vermerkt: {ex.Message}", ex); }
         if (__state is not { } result || !__runOriginal) return;
         try { _rounds.Commit(result.Player, result.Map); }
         catch (Exception ex) { _logger.Error($"[Hideout] Raid-Ergebnis nicht gespeichert: {ex.Message}", ex); }

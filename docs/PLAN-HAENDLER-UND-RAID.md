@@ -18,7 +18,7 @@ Jeder Schritt enthält Einstellungen unter „Regeln“, Zeilen in „Was gilt?�
 | 2 | Fence abgeschwächt (`WeakFence`, `FenceTweaks`) | **gebaut**, am Server geprüft, im Spiel noch nicht |
 | 3 | Airdrops (`RaidConditions`, `RaidConditionsService`) | **gebaut**, am Server geprüft, im Spiel noch nicht |
 | 4 | Wetter (`RaidConditions`, `RaidWeatherPatch`) | **gebaut**, am Server geprüft, im Spiel noch nicht |
-| 5 | Uhrzeit | offen |
+| 5 | Uhrzeit (`RaidClock`) | **gebaut**, am Server geprüft, im Spiel noch nicht |
 | 6 | Gesperrte Ausgänge, geplünderte Karte | offen |
 | 7 | Stromausfall, Artillerie (Client-Mod) | offen |
 
@@ -87,6 +87,11 @@ Jeder Schritt enthält Einstellungen unter „Regeln“, Zeilen in „Was gilt?�
 ### Uhrzeit
 - Versatz auf `WeatherHelper.GetInRaidTime(long)`. Damit stimmen Menü, Raid und Nachtausrüstung der Bots (`IsNightTime`) überein **(V für den Client)**.
 - Neuer Versatz erst, wenn alle aus dem Raid sind. Er darf nie springen, solange noch jemand spielt, weil Bots auch während des Raids erzeugt werden. Versatz speichern, damit ein Neustart nichts ändert.
+- Die Uhr springt nur in dem Moment, in dem ein Menü die Zeit abfragt (`client/weather`), nicht schon beim Raid-Ende. Sonst zeigte ein Menü die alte Zeit, während der Server schon mit der neuen rechnet. Wann der Client genau fragt, ist **(V)**.
+- „Im Raid“ heißt: Fika führt noch ein Match (`MatchService.Matches`, über den Namen gelesen, weil Fika keine Pflicht ist). Das endet erst, wenn der Host geht, auch wenn er schon tot ist. Bricht seine Verbindung ab, räumt Fika nach 5 Minuten selbst auf (`SessionTimeout`).
+- Ohne Fika und nach einem Serverneustart mitten im Raid zählen Start und Ende jedes Spielers. Wer das Spiel neu startet, sich 10 Minuten nicht meldet oder nach 3 Stunden noch eingetragen ist, gilt als draußen. Ein Transit zählt 10 Minuten lang weiter als Raid.
+- Versatz und laufende Raids stehen in `data/clock.json`. Auch Ein- und Ausschalten wirkt erst, wenn niemand spielt.
+- Die Vorhersage von SPT ist für einen Tag im Voraus berechnet, ihre Uhrzeiten werden deshalb bei jedem Abruf angepasst.
 
 ### Ereignisse
 Unabhängig gewürfelt, zusammen in etwa jedem fünften Raid.

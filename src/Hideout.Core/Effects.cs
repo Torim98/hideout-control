@@ -85,6 +85,7 @@ public static class Effects
     public static EffectReport Build(RoundSettings settings, JsonNode? svm, string? preset, IReadOnlyList<InstalledMod> mods, IReadOnlyList<string> folders, bool apbs, WorldReport? world)
     {
         bool Flag(params string[] path) => path.Aggregate(svm, (node, key) => (node as JsonObject)?[key]) is JsonValue value && value.TryGetValue(out bool on) && on;
+        double Number(params string[] path) => path.Aggregate(svm, (node, key) => (node as JsonObject)?[key]) is JsonValue value && double.TryParse(value.ToJsonString(), System.Globalization.CultureInfo.InvariantCulture, out var number) ? number : 1;
         bool Has(int id) => mods.Any(mod => mod.ForgeId == id);
         bool Folder(string part) => folders.Any(name => name.Contains(part, StringComparison.OrdinalIgnoreCase));
         var svmName = $"SVM (Preset „{preset}“)";
@@ -143,6 +144,10 @@ public static class Effects
                 Note = forecaster ? "Forecaster bestimmt das Wetter ebenfalls. Lass nur eins von beiden an, sonst überschreiben sie sich gegenseitig." : season ? "Die Jahreszeit kommt aus SVM." : null,
             }
             : new("weather", Conditions, "Wetter", forecaster ? "Forecaster" : Original, "Der Würfel für das Wetter ist aus."));
+        var pace = Flag("Raids", "EnableRaids") ? Number("Raids", "Timeacceleration") : 7;
+        effects.Add(new("time", Conditions, "Uhrzeit", conditions.Time ? pace != 7 ? $"SVM und {Dice}" : Dice : pace != 7 ? svmName : Original,
+            $"{(conditions.Time ? "Nach jedem Raid eine neue Uhrzeit für alle, sobald niemand mehr spielt. Das Menü zeigt beide Zeiten ehrlich an." : "Die Uhr läuft ohne Sprünge durch.")}{(pace != 7 ? $" Die Zeit vergeht dank SVM {pace:0.#}-mal so schnell wie in Wirklichkeit." : "")}")
+            { State = conditions.Time && pace != 7 ? EffectState.Together : EffectState.Fine });
 
         // Wie die Bots sind
         var svmPmc = Flag("PMC", "EnablePMC");
@@ -175,7 +180,6 @@ public static class Effects
         // Händler
         var traders = TraderDiceSettings.Clean(settings.Traders);
         var svmTraders = Flag("Traders", "EnableTraders");
-        double Number(params string[] path) => path.Aggregate(svm, (node, key) => (node as JsonObject)?[key]) is JsonValue value && double.TryParse(value.ToJsonString(), System.Globalization.CultureInfo.InvariantCulture, out var number) ? number : 1;
         var rival = Has(3248) || Folder("TraderScarcity") ? "TraderScarcity" : Has(416) || folders.Contains("SPT-Realism", StringComparer.OrdinalIgnoreCase) ? "Realism" : null;
         var clash = rival is null ? null : $"{rival} ändert die Händler ebenfalls. Lass nur eins von beiden an, sonst überschreiben sie sich gegenseitig.";
         if (traders.Enabled)

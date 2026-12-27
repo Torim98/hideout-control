@@ -208,6 +208,52 @@ try {
     await conditions({ weather: false }); assert.deepEqual(await local(ids[0]), original, "Abschalten stellt das Original her");
     await conditions({ weather: true });
   });
+  await check("Uhrzeit: springt erst, wenn niemand mehr im Raid ist, auch über Neustart, Transit und Absturz", async () => {
+    const [anna, bert, cleo] = ids, clock = join(mod, "data/clock.json"), saved = () => JSON.parse(readFileSync(clock)).offset;
+    const seconds = text => text.split(/[ :]/).slice(-3).reduce((sum, part) => sum * 60 + +part, 0), apart = (a, b) => Math.min((a - b + 86400) % 86400, (b - a + 86400) % 86400);
+    // Abstand der Menüuhr zur Uhr, wie SPT sie ohne uns zeigen würde
+    const menu = async () => { const w = (await load("/client/weather", {}, cleo)).data, now = Date.now() / 1000 % 86400; assert.ok(apart(seconds(w.weather.time), (seconds(w.time) - (Date.now() / 1000 - w.weather.timestamp) * w.acceleration % 86400 + 86400) % 86400) < 30, "Vorhersage passt nicht zur Uhr"); return (seconds(w.time) - 10800 - now * w.acceleration % 86400 + 2 * 86400) % 86400; };
+    const same = async (offset, why) => assert.ok(apart(await menu(), offset) < 30, `${why}: ${await menu()} statt ${offset}`);
+    const jumps = async (offset, why) => { const next = await menu(); assert.notEqual(saved(), offset, why); assert.ok(apart(next, saved()) < 30, why); await same(saved(), "zweiter Blick ins Menü"); return saved(); };
+    const start = id => game("/client/game/start", {}, id), restart = async () => { await stop(); launch(); await online(); };
+    for (const id of ids) await start(id);
+    await conditions({ time: false }); await same(0, "ausgeschaltet");
+    await conditions({ time: true });
+    let now = await jumps(0, "erster Blick ins Menü");
+    await raid("woods", anna); await raid("woods", bert); await same(now, "zwei im Raid");
+    assert.ok(apart(seconds((await load("/client/localGame/weather", {}, anna)).data.weather[0].time), (seconds((await load("/client/weather", {}, cleo)).data.time) - 420 + 86400) % 86400) < 30, "Raid und Menü");
+    await end(anna, [], "Killed"); await same(now, "einer ist tot, der andere spielt noch");
+    await end(bert, [], "Survived"); now = await jumps(now, "alle draußen");
+    await raid("bigmap", anna); await end(anna, [], "Transit"); await same(now, "unterwegs zur nächsten Karte");
+    await raid("woods", anna); await end(anna, [], "Survived"); now = await jumps(now, "nach dem Transit");
+    await raid("woods", anna); await restart(); await same(now, "Serverneustart mitten im Raid");
+    await start(anna); now = await jumps(now, "nach Absturz neu gestartet");
+    await restart(); await same(now, "Neustart ohne Raid");
+    if (existsSync(join(runtime, "user/mods/fika-server"))) {
+      const settings = { location: "Woods", timeVariant: "CURR", metabolismDisabled: false, side: "Pmc", raidMode: "Local", playersSpawnPlace: "SamePlace", timeAndWeatherSettings: { isRandomTime: false, isRandomWeather: false, cloudinessType: "Clear", rainType: "NoRain", fogType: "NoFog", windType: "Light", timeFlowType: "x1", hourOfDay: -1 }, botSettings: { isScavWars: false, botAmount: "AsOnline" }, wavesSettings: { botAmount: "AsOnline", botDifficulty: "AsOnline", isBosses: true, isTaggedAndCursed: false } };
+      const created = await load("/fika/raid/create", { raidCode: "test", serverId: anna, serverGuid: "11111111-1111-1111-1111-111111111111", hostUsername: "Anna", timestamp: 1, settings, gameVersion: "x", crc32: 1, side: 0, time: 0, isSpectator: false }, anna);
+      assert.equal(created.success, true, JSON.stringify(created)); await same(now, "Fika lädt den Raid");
+      const first = await raid("woods", anna), drop = rolled("airdrops").at(-1); assert.equal(first.AirdropParameters[0].PlaneAirdropChance, drop.count ? 1 : 0);
+      await end(anna, [], "Killed"); await same(now, "Fikas Host ist tot, das Match läuft weiter");
+      await game("/fika/raid/leave", { serverId: anna, profileId: anna }, anna); now = await jumps(now, "Fikas Host ist weg");
+    }
+    // Dieser Boss kommt nachts mit eingeschaltetem Nachtsichtgerät, tagsüber nicht. Beide Male zeigt das Menü die passende Zeit
+    const goggles = Object.entries(JSON.parse(readFileSync(join(runtime, "SPT_Data/database/templates/items.json")))).filter(([, i]) => i._parent === "5a2c3a9486f774688b05e574").map(([id]) => id), lit = {};
+    for (const hour of [0, 12]) {
+      await stop(); const t = Date.now() / 1000;
+      writeFileSync(clock, JSON.stringify({ offset: Math.round((hour * 3600 - 10800 - (t % 86400) * 7 % 86400 + 3 * 86400) % 86400) || 1, played: false, raids: {} }));
+      launch(); await online();
+      const shown = Math.floor(seconds((await load("/client/weather", {}, anna)).data.time) / 3600); assert.ok([hour, hour + 1].includes(shown), `Menü zeigt ${shown} Uhr`);
+      await load("/client/raid/configuration", { keyId: "", location: "Woods", timeVariant: "CURR", metabolismDisabled: false, side: "Pmc", raidMode: "Local", playersSpawnPlace: "SamePlace", botSettings: { isScavWars: false, botAmount: "AsOnline" }, wavesSettings: { botAmount: "AsOnline", botDifficulty: "AsOnline", isBosses: true, isTaggedAndCursed: false } }, anna);
+      await raid("woods", anna);
+      const bots = (await load("/client/game/bot/generate", { conditions: ["bossWedge"].map(Role => ({ Role, Limit: 60, Difficulty: "normal" })) }, anna)).data;
+      const worn = bots.flatMap(b => b.Inventory.items).filter(i => goggles.includes(i._tpl) && i.upd?.Togglable); lit[hour] = worn.filter(i => i.upd.Togglable.On).length / bots.length;
+      console.log(`      ${hour} Uhr: ${bots.length} Bosse, ${(lit[hour] * 100).toFixed(0)} % mit eingeschaltetem Nachtsichtgerät`); await start(anna);
+    }
+    assert.ok(lit[0] > lit[12] + 0.4, JSON.stringify(lit)); assert.deepEqual(logged(/Uhr/), [], "steht im Log");
+    await conditions({ time: false }); await same(0, "Abschalten stellt das Original her");
+    await conditions({ time: true });
+  });
   const grants = () => existsSync(join(mod, "data/stash.json")) ? JSON.parse(readFileSync(join(mod, "data/stash.json"))) : {};
   await check("Stash wächst mit dem Level, SVM kommt nicht dazwischen", async () => {
     const round = (await api("GET", "round")).body.settings, list = () => game("/client/game/profile/list", {}, ids[3]);

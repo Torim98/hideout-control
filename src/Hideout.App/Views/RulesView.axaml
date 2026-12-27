@@ -34,6 +34,8 @@
           <TextBlock Classes="muted" Text="Regen und Nebel kommen je in der Hälfte der Raids vor, in beliebiger Stärke. In jedem dritten Raid schlägt das Wetter um. Das Menü verrät nichts davon. Tarkov selbst würfelt Nebel bis 17. Seht ihr im dichtesten Nebel keine 50 m weit, stell den Höchstwert niedriger."/>
           <StackPanel><TextBlock Classes="muted small" Text="Dichtester Nebel"/><NumericUpDown Width="180" HorizontalAlignment="Left" Minimum="5" Maximum="100" Increment="1" FormatString="0" Value="{Binding Fog}"/></StackPanel>
         </StackPanel>
+        <CheckBox IsChecked="{Binding Clock}" Content="Nach jedem Raid eine andere Uhrzeit"/>
+        <TextBlock Classes="muted" Text="Die Uhr springt für alle gemeinsam, sobald niemand mehr im Raid ist. Das Menü zeigt weiter beide Zeiten, ihr wählt selbst."/>
         <Button Command="{Binding ResetConditionsCommand}" Content="Vorgabe wiederherstellen"/></StackPanel></Border>
       <Border Classes="card"><StackPanel Spacing="10"><local:Caps Classes="h2" Text="KI-PMC-Gruppen"/><CheckBox IsChecked="{Binding ScaleBots}" Content="Gruppen an die Teamgröße anpassen"/>
         <StackPanel Spacing="6" IsEnabled="{Binding ScaleBots}">

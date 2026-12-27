@@ -13,6 +13,9 @@ public sealed record ConditionSettings
     /// <summary>Dichtester möglicher Nebel in Tausendsteln. Tarkov selbst würfelt bis 17. Bei 35 bleiben rechnerisch 50 bis 90 m Sicht, je nachdem, wie der Client den Wert verrechnet.</summary>
     public int Fog { get; init; } = 35;
 
+    /// <summary>Nach jedem Raid eine neue Uhrzeit, sobald auf dem ganzen Server niemand mehr spielt.</summary>
+    public bool Time { get; init; } = true;
+
     public static ConditionSettings Clean(ConditionSettings? own)
     {
         var standard = new ConditionSettings();

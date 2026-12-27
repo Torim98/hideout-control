@@ -101,6 +101,14 @@ public class EffectsTests
         Assert.Equal(EffectState.Together, Build(new RoundSettings(), JsonNode.Parse("""{ "Raids": { "EnableRaids": true, "ForceSeason": true } }"""))["weather"]!.State);
     }
 
+    [Theory, InlineData(true, 7, "Raid-Würfel", EffectState.Fine), InlineData(true, 3, "SVM und", EffectState.Together), InlineData(false, 3, "SVM (", EffectState.Fine), InlineData(false, 7, "Original", EffectState.Fine)]
+    public void Uhrzeit_springt_und_SVM_bestimmt_das_Tempo(bool random, int pace, string winner, EffectState state)
+    {
+        var time = Build(new RoundSettings { Conditions = new ConditionSettings { Time = random } }, JsonNode.Parse($$"""{ "Raids": { "EnableRaids": true, "Timeacceleration": {{pace}} } }"""))["time"]!;
+        Assert.StartsWith(winner, time.Winner);
+        Assert.Equal(state, time.State);
+    }
+
     [Fact]
     public void Stash_waechst_je_Level_bis_zur_Grenze()
     {

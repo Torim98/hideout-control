@@ -43,7 +43,11 @@ public sealed class RaidConditionsService(RoundService rounds, WeatherHelper clo
         lock (_gate)
         {
             // Karten außerhalb der Liste behalten ihr eigenes Wetter
-            if (!settings.Weather || !_raids.TryGetValue(host, out var raid) || !RaidDice.Maps.Contains(raid.Map)) return;
+            if (!settings.Weather || !_raids.TryGetValue(host, out var raid) || !RaidDice.Maps.Contains(raid.Map))
+            {
+                response.Weather = response.Weather?.ConvertAll(weather => MenuTimePatch.Retime(weather, clock));
+                return;
+            }
             if (raid.Weather is null)
             {
                 var plan = RaidConditions.Weather(settings, Random.Shared);
@@ -67,7 +71,7 @@ public sealed class RaidConditionsService(RoundService rounds, WeatherHelper clo
             var inRaid = clock.GetInRaidTime(at);
             return template with
             {
-                Timestamp = at, SptInRaidTimestamp = at, Date = time.GetDateTimeFromTimeStamp(at).FormatToBsgDate(), Time = $"{inRaid.FormatToBsgDate()} {inRaid.GetBsgFormattedWeatherTime()}",
+                Timestamp = at, SptInRaidTimestamp = at, Date = time.GetDateTimeFromTimeStamp(at).FormatToBsgDate(), Time = MenuTimePatch.Show(inRaid),
                 Cloud = sky.Cloud, SptTargetCloud = sky.Cloud, Rain = sky.Rain, RainIntensity = sky.RainIntensity, Fog = sky.Fog, WindSpeed = sky.Wind, WindDirection = (WindDirection)sky.WindDirection,
                 WindGustiness = sky.Gusts, Pressure = sky.Pressure, Temperature = weather.Weather.Temperature.ByInRaidHour[inRaid.Hour] + sky.Warmth,
             };
