@@ -40,6 +40,7 @@
       <Border Classes="row"><Grid ColumnDefinitions="*,16,Auto,Auto">
         <StackPanel VerticalAlignment="Center" Background="Transparent" ToolTip.Tip="{Binding Key}"><TextBlock FontWeight="SemiBold" Text="{Binding Title}"/>
           <TextBlock Classes="muted small" Text="{Binding Note}" IsVisible="{Binding Note, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+          <TextBlock Classes="small" Foreground="{StaticResource Accent}" Text="{Binding Overruled}" IsVisible="{Binding Overruled, Converter={x:Static ObjectConverters.IsNotNull}}"/>
           <TextBlock Classes="small" Foreground="{StaticResource Bad}" Text="{Binding Problem}" IsVisible="{Binding Problem, Converter={x:Static ObjectConverters.IsNotNull}}"/></StackPanel>
         <Button Grid.Column="2" Classes="link" Command="{Binding ResetCommand}" IsVisible="{Binding CanReset}" Content="Standard" VerticalAlignment="Center"/>
         <ContentControl Grid.Column="3" VerticalAlignment="Center" Content="{Binding}" ContentTemplate="{StaticResource Editor}"/>
@@ -47,6 +48,7 @@
     </StackPanel></DataTemplate>
     <DataTemplate DataType="vm:LeaderboardViewModel"><v:LeaderboardView/></DataTemplate>
     <DataTemplate DataType="vm:RulesViewModel"><v:RulesView/></DataTemplate>
+    <DataTemplate DataType="vm:EffectsViewModel"><v:EffectsView/></DataTemplate>
     <DataTemplate DataType="vm:UpdateViewModel"><v:UpdateView/></DataTemplate>
     <DataTemplate DataType="vm:BackupViewModel"><v:BackupView/></DataTemplate>
     <DataTemplate DataType="vm:SystemViewModel"><v:SystemView/></DataTemplate>

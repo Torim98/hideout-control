@@ -594,10 +594,23 @@ public sealed partial class RulesViewModel(ShellViewModel shell) : PageViewModel
     [ObservableProperty] public partial bool TeamPlates { get; set; }
     [ObservableProperty] public partial bool CustomStash { get; set; }
     [ObservableProperty] public partial bool ZeroToHero { get; set; }
+    [ObservableProperty] public partial string? DiceEffect { get; set; }
+    [ObservableProperty] public partial string? StashEffect { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(StashTotal))] public partial decimal StashPerLevel { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(StashTotal))] public partial decimal StashLevel { get; set; }
+    public string StashTotal => $"Größter Stash: {StashGrowth.Largest(new RoundSettings { StashRows = [(int)Stash4], StashRowsPerLevel = (int)StashPerLevel, StashMaxLevel = (int)StashLevel })} Zeilen";
+    /// <summary>Was diese Karte gerade überstimmt, null wenn sich niemand in die Quere kommt.</summary>
+    private static string? Clash(Effect? effect) => effect switch
+    {
+        { State: EffectState.Conflict } => "Konflikt: " + effect.Note,
+        { Overruled.Count: > 0 } => $"Gilt gerade und überstimmt: {string.Join(", ", effect.Overruled.Select(entry => $"{entry.Source} „{entry.What}“"))}",
+        _ => null,
+    };
+    [RelayCommand] private void OpenEffects() => Shell.Open<EffectsViewModel>();
     [ObservableProperty] public partial decimal Stash1 { get; set; }
     [ObservableProperty] public partial decimal Stash2 { get; set; }
     [ObservableProperty] public partial decimal Stash3 { get; set; }
-    [ObservableProperty] public partial decimal Stash4 { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(StashTotal))] public partial decimal Stash4 { get; set; }
     [ObservableProperty] public partial bool FriendlyFire { get; set; }
     [ObservableProperty] public partial bool Transits { get; set; }
     [ObservableProperty] public partial bool SharedQuests { get; set; }
@@ -618,6 +631,9 @@ public sealed partial class RulesViewModel(ShellViewModel shell) : PageViewModel
         ShowDice(settings.Dice);
         var rows = settings.StashRows.Concat(new[] { 10, 20, 30, 40 }.Skip(settings.StashRows.Length)).ToArray();
         (Stash1, Stash2, Stash3, Stash4) = (rows[0], rows[1], rows[2], rows[3]);
+        (StashPerLevel, StashLevel) = (settings.StashRowsPerLevel, settings.StashMaxLevel);
+        var effects = await EffectsViewModel.Read(Shell);
+        (DiceEffect, StashEffect) = (Clash(effects["bosses"]), Clash(effects["stash"]));
         var fika = FikaConfigFile.Load(Shell.HostInstall!.FikaConfig);
         (FriendlyFire, Transits, SharedQuests, ItemSending, FreeCam, AnyoneStarts, Revive) = (fika.FriendlyFire, fika.Transits, fika.SharedQuests, fika.ItemSending, fika.FreeCam, fika.AnyoneCanStart, fika.Revive);
     }
@@ -634,7 +650,7 @@ public sealed partial class RulesViewModel(ShellViewModel shell) : PageViewModel
             Rules = settings.Rules with { Scav = (int)Scav, Elite = (int)Elite, PmcBot = (int)PmcBot, Human = (int)Human, Boss = (int)Boss, Extract = (int)Extract, RunThrough = (int)RunThrough },
             EnforceMap = EnforceMap, ScaleBotGroups = ScaleBots, BotGroupShares = Shares.Select(row => row.Cells.Select(cell => cell.Value!.Value).ToArray()).ToArray(), TeamOnlyNamePlates = TeamPlates, CustomStash = CustomStash, ZeroToHeroOnly = ZeroToHero,
             Dice = new DiceSettings { Enabled = Dice, Pmcs = Values(Moods[0]), Scavs = Values(Moods[1]), Bosses = Values(Counts[0]), Groups = Values(Counts[1]), HomeBoss = (int)HomeBoss, MaxBots = (int)MaxBots },
-            StashRows = [(int)Stash1, (int)Stash2, (int)Stash3, (int)Stash4],
+            StashRows = [(int)Stash1, (int)Stash2, (int)Stash3, (int)Stash4], StashRowsPerLevel = (int)StashPerLevel, StashMaxLevel = (int)StashLevel,
         });
         FikaConfigFile.Save(install.FikaConfig, FikaConfigFile.Load(install.FikaConfig) with { FriendlyFire = FriendlyFire, Transits = Transits, SharedQuests = SharedQuests, ItemSending = ItemSending, FreeCam = FreeCam, AnyoneCanStart = AnyoneStarts, Revive = Revive });
         await Load();

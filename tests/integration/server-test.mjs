@@ -141,9 +141,32 @@ try {
     assert.equal((await rolls(1)).length, 0);
     await api("POST", "round", current);
   });
+  const grants = () => existsSync(join(mod, "data/stash.json")) ? JSON.parse(readFileSync(join(mod, "data/stash.json"))) : {};
+  await check("Stash wächst mit dem Level, SVM kommt nicht dazwischen", async () => {
+    const round = (await api("GET", "round")).body.settings, list = () => game("/client/game/profile/list", {}, ids[3]);
+    assert.deepEqual((await api("GET", "world")).body.stashRows, [10, 20, 30, 40]);
+    await list();
+    assert.equal(grants()[ids[3]], undefined, "Level 1 bekommt nichts");
+    const profile = JSON.parse(readFileSync(join(runtime, "user/profiles", ids[3] + ".json"))).characters.pmc;
+    Object.assign(profile.Info, { Experience: 900000, Level: 20 });
+    Object.assign(profile, { Stats: { Eft: { SessionCounters: { Items: [] }, OverallCounters: { Items: [] }, Victims: [], CarriedQuestItems: [], DamageHistory: { BodyParts: {} } } } });
+    assert.equal(await game("/client/match/local/end", { serverId: "bigmap.Pmc.1", results: { profile, result: "Survived", exitName: "Crossroads", playTime: 900 } }, ids[3]), 200);
+    await list();
+    const level = (await api("GET", "players")).body.find(p => p.id === ids[3]).level, rows = grants()[ids[3]].rows;
+    console.log(`      Level ${level} ergibt ${rows} Zeilen`);
+    assert.ok(level > 5 && rows === (Math.min(level, 45) - 1) * 2);
+    await list();
+    assert.equal(grants()[ids[3]].rows, rows, "zählt nicht doppelt");
+    await api("POST", "round", { ...round, stashRowsPerLevel: 1 });
+    assert.equal(grants()[ids[3]].rows, rows / 2);
+    await api("POST", "round", round);
+    assert.equal(grants()[ids[3]].rows, rows);
+  });
   await check("Server fährt sauber über die API herunter", async () => {
     assert.equal((await api("POST", "shutdown")).status, 200);
     assert.notEqual(await Promise.race([exited, sleep(20000).then(() => "timeout")]), "timeout");
+    const bonuses = JSON.parse(readFileSync(join(runtime, "user/profiles", ids[3] + ".json"))).characters.pmc.Bonuses.filter(b => b.type === "StashRows");
+    assert.deepEqual(bonuses.map(b => b.value), [grants()[ids[3]].rows]);
   });
 } finally {
   if (server.exitCode === null) server.kill();

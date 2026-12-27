@@ -95,7 +95,7 @@ public sealed partial class ShellViewModel : ObservableObject
         if (NeedsRole) return;
         if (Server is null) CreateServer();
         if (IsHost)
-            foreach (var page in new PageViewModel[] { new HostViewModel(this), new ModsViewModel(this), new ReadinessViewModel(this), new ConfigViewModel(this), new GameSettingsViewModel(this), new ProfilesViewModel(this), new NetworkViewModel(this), new LeaderboardViewModel(this), new RulesViewModel(this), new UpdateViewModel(this), new BackupViewModel(this), new SystemViewModel(this) }) Pages.Add(page);
+            foreach (var page in new PageViewModel[] { new HostViewModel(this), new ModsViewModel(this), new ReadinessViewModel(this), new ConfigViewModel(this), new EffectsViewModel(this), new GameSettingsViewModel(this), new ProfilesViewModel(this), new NetworkViewModel(this), new LeaderboardViewModel(this), new RulesViewModel(this), new UpdateViewModel(this), new BackupViewModel(this), new SystemViewModel(this) }) Pages.Add(page);
         Pages.Insert(IsHost ? 1 : 0, new PlayerViewModel(this));
         if (!IsHost) { Pages.Add(new GameSettingsViewModel(this)); Pages.Add(new ConfigViewModel(this)); Pages.Add(new NetworkViewModel(this)); Pages.Add(new LeaderboardViewModel(this)); Pages.Add(new SystemViewModel(this)); }
         OnPropertyChanged(nameof(IsHost));
@@ -193,6 +193,7 @@ public static class Icons
     public const string People = "M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 20c0-4 3-6 6-6s6 2 6 6M16 5a3 3 0 0 1 0 6M17 14c2 .5 4 2.500 4 6";
     public const string Network = "M12 4v5M12 9l-6 6M12 9l6 6M10 2h4v3h-4zM4 15h4v4H4zM16 15h4v4h-4z";
     public const string Trophy = "M7 4h10v6a5 5 0 0 1-10 0zM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4M12 15v5M8 20h8";
+    public const string Eye = "M2 12c3-5 6-7 10-7s7 2 10 7c-3 5-6 7-10 7s-7-2-10-7zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z";
     public const string Rules = "M4 7h10M18 7h2M4 17h2M10 17h10M14 5v4M6 15v4";
     public const string Update = "M20 11a8 8 0 0 0-14-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14 4l2-2M20 20v-5h-5";
     public const string Backup = "M4 5h16v4H4zM6 9v10h12V9M10 13h4";

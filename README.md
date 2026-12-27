@@ -25,6 +25,7 @@ Der SPT-Launcher prüft vor jedem Spielstart nur die Existenz eines lokalen EFT-
 | Mods | Installieren samt Abhängigkeiten und Addons (etwa für Fika), aktualisieren (auch Hotfixes ohne neue Versionsnummer), deaktivieren, aus Datei hinzufügen |
 | Mod-Ampel | Welche Mods eurer Liste gibt es für eine SPT-Version schon? Liste anpassbar, Mods einzeln installierbar und aktualisierbar |
 | Mod-Einstellungen | Werte von Server- und Client-Mods nach Bereichen geordnet ändern, für SVM, Fika und weitere mit deutschen Beschriftungen. SVM-Presets anlegen, eigene Oberflächen der Mods öffnen, alte Dateien übernehmen, als Vorgabe verteilen |
+| Was gilt? | Welche Einstellung greift, wenn mehrere Mods dasselbe ändern, und welche dadurch wirkungslos ist |
 | Spieleinstellungen | Maus, FOV, Leistung, Grafik und Ton von Tarkov, samt Übernahme alter Einstellungen und Tasten |
 | Profile | Spielerprofile ansehen, zurücksetzen (Wipe) und löschen, immer mit Backup |
 | Netzwerk | ZeroTier installieren, starten, beenden, beitreten, Geräte freigeben, Verbindung testen |

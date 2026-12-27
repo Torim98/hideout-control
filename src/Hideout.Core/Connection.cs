@@ -75,6 +75,7 @@ public sealed class HideoutClient : IDisposable
     }
 
     public Task<ServerStatus> Status(CancellationToken token = default) => Get<ServerStatus>("status", token);
+    public Task<WorldReport> World(CancellationToken token = default) => Get<WorldReport>("world", token);
     public Task<SyncManifest> Manifest(CancellationToken token = default) => Get<SyncManifest>("manifest", token);
     public Task<List<PlayerInfo>> Players(CancellationToken token = default) => Get<List<PlayerInfo>>("players", token);
     public Task<List<RaidRecord>> Raids(CancellationToken token = default) => Get<List<RaidRecord>>("raids", token);

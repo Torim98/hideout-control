@@ -1,0 +1,62 @@
+using System.Text.Json.Nodes;
+using Hideout.Core;
+using Hideout.Shared;
+
+namespace Hideout.Tests;
+
+public class EffectsTests
+{
+    private static readonly JsonNode Svm = JsonNode.Parse("""
+        { "Bots": { "EnableBots": true }, "Hideout": { "EnableHideout": true, "EnableStash": true }, "PMC": { "EnablePMC": true },
+          "Raids": { "EnableRaids": true, "RaidEvents": { "BossesOnReserve": true, "KillaFactory": false } } }
+        """)!;
+
+    private static EffectReport Build(RoundSettings settings, JsonNode? svm, bool apbs = true, params int[] mods) =>
+        Effects.Build(settings, svm, "Hideout", mods.Select(id => new InstalledMod { ForgeId = id }).ToList(), [], apbs, null);
+
+    [Fact]
+    public void Wuerfel_Stash_und_APBS_ueberstimmen_SVM()
+    {
+        var report = Build(new RoundSettings(), Svm);
+        Assert.Equal(["Boss-Chancen je Karte", "Alle Bosse auf Reserve"], report["bosses"]!.Overruled.Select(entry => entry.What));
+        Assert.Equal((EffectState.Overrules, EffectState.Overrules, EffectState.Overrules), (report["bosses"]!.State, report["stash"]!.State, report["levels"]!.State));
+        Assert.Equal(EffectState.Together, report["groups"]!.State);
+        Assert.Contains("128 Zeilen", report["stash"]!.Detail);
+        foreach (var id in new[] { "Bots/AIChance/Reshala", "Raids/RaidEvents/BossesOnReserve", "Hideout/Stash/StashLvl1", "PMC/LevelUpMargin" }) Assert.Contains(id, report.SvmRows.Keys);
+        Assert.DoesNotContain("Bots/AIChance/Rogue", report.SvmRows.Keys);
+    }
+
+    [Fact]
+    public void Ohne_Eingriff_von_Hideout_Control_gilt_SVM()
+    {
+        var report = Build(new RoundSettings { Dice = new DiceSettings { Enabled = false }, CustomStash = false }, Svm, apbs: false);
+        Assert.All(new[] { "bosses", "stash", "levels", "groups" }, key => Assert.StartsWith("SVM", report[key]!.Winner));
+        Assert.Empty(report.SvmRows);
+        Assert.All(report.Effects, effect => Assert.Empty(effect.Overruled));
+    }
+
+    [Fact]
+    public void Ausgeschaltete_SVM_Bereiche_gelten_nicht_als_ueberstimmt()
+    {
+        var off = JsonNode.Parse("""{ "Bots": { "EnableBots": false }, "Raids": { "EnableRaids": false, "RaidEvents": { "BossesOnReserve": true } }, "Hideout": { "EnableHideout": false, "EnableStash": true } }""");
+        Assert.All(Build(new RoundSettings(), off).Effects, effect => Assert.Empty(effect.Overruled));
+        Assert.Null(Build(new RoundSettings(), null)["svm"]);
+    }
+
+    [Theory, InlineData(2097), InlineData(644)]
+    public void Zwei_Spawnsysteme_sind_ein_Konflikt(int mod)
+    {
+        Assert.Equal(EffectState.Conflict, Build(new RoundSettings(), null, true, mod)["bosses"]!.State);
+        Assert.Equal(EffectState.Fine, Build(new RoundSettings { Dice = new DiceSettings { Enabled = false } }, null, true, mod)["bosses"]!.State);
+    }
+
+    [Fact]
+    public void Stash_waechst_je_Level_bis_zur_Grenze()
+    {
+        var settings = new RoundSettings();
+        Assert.Equal([0, 2, 88, 88], new[] { 1, 2, 45, 70 }.Select(level => StashGrowth.Rows(settings, level)));
+        Assert.Equal(128, StashGrowth.Largest(settings));
+        Assert.Equal(0, StashGrowth.Rows(settings with { CustomStash = false }, 40));
+        Assert.Equal((10, 2), RoundLogic.Configure(new RoundState(), settings with { StashRowsPerLevel = 99, StashMaxLevel = 0 }).Settings is var clean ? (clean.StashRowsPerLevel, clean.StashMaxLevel) : default);
+    }
+}

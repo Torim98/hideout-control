@@ -113,9 +113,10 @@ Mod-Ampel vom 27.12.2026: 8 von 38 Mods bereit, 4 mit Ersatz. Aktueller Stand je
 | G1, G2 | Realism endet bei 3.11. Einzelteile (Recoil Rework, Stance Overhaul) prüfen | fehlt |
 | G3 | bisher Teil von Realism, serverseitig selbst baubar | offen |
 | F1 | Hideout Control: Zero to hero, 10 Zeilen | vorhanden |
-| F2 | Heute nur vier Stufen (10, 20, 30, 40 Zeilen), das Versteck kennt nicht mehr. SPT 5 kann aber zusätzliche Zeilen je Spieler vergeben (`AddStashRowsBonusToProfile`) | **Ausbau nötig** |
+| F2 | Vier Ausbaustufen plus zwei Zeilen je Level (`StashGrowth`, `StashService`), einstellbar unter „Regeln“ | **gebaut**, am Server geprüft, im Spiel noch nicht |
 | B1 | Quest Tracker und Item Valuation bereit, UI Fixes, MoreCheckmarks, Item Info und Suche fehlen | teilweise |
 | L1 | Bot-Obergrenze und KI-Reichweite je Karte, Messung mit allen | offen |
+| – | Seite „Was gilt?“ in Hideout Control: zeigt, welche Einstellung greift und welche überstimmt ist (`Effects`) | vorhanden, bei neuen Mods ergänzen |
 | L2 | Hideout Control: Abgleich vor jedem Start | vorhanden |
 
 Das aktive SVM-Preset „Hideout“ auf 5.0 bildet das alte noch nicht ab. Geld- und Munitionsstapel, Händler, Versteck, freie Koop-Ausgänge und Labs-Versicherung sind dort aus.
@@ -125,7 +126,7 @@ Das aktive SVM-Preset „Hideout“ auf 5.0 bildet das alte noch nicht ab. Geld-
 Reihenfolge nach Nutzen und danach, was ohne fremde Mods geht. Punkt 1 und 2 sind beschlossen.
 
 1. **Raid-Würfel (V1, V2, V3):** Keine festen Szenarien: Der Server würfelt vor jedem Raid KI-PMCs, Scavs, Bosse und Sondergruppen unabhängig voneinander, dadurch entstehen beliebige Mischungen. Alles ist in Hideout Control einstellbar. **Stand:** Gegner und Bosse sind fertig, Ereignisse, Wetter und Airdrops (V3) fehlen noch. Jeder Wurf steht zum Nachmessen in `data/rolls.jsonl` der Server-Mod. Niemand erfährt das Ergebnis. Startwert je Gegnerart: ruhig 25 %, normal 40 %, voll 25 %, Eskalation 10 %. Abschaltbar, falls ABPS oder SWAG erscheinen, denn zwei Spawnsysteme dürfen nie gleichzeitig laufen.
-2. **Feiner Stash (F2):** Beschlossen: Die vier Ausbaustufen bleiben bei 10, 20, 30 und 40 Zeilen und kosten Material. Dazu gibt jedes Level von 2 bis 45 zwei Zeilen, zusammen 128. Das Level wächst mit allem, was man tut, und gilt in jedem Spielmodus gleich.
+2. **Feiner Stash (F2):** Beschlossen: Die vier Ausbaustufen bleiben bei 10, 20, 30 und 40 Zeilen und kosten Material. Dazu gibt jedes Level von 2 bis 45 zwei Zeilen, zusammen 128. Das Level wächst mit allem, was man tut, und gilt in jedem Spielmodus gleich. **Stand:** fertig.
 3. **Zufällige Quests (Q1)** mit den alten Wahrscheinlichkeiten als Startwert.
 4. **SVM-Werte** übernehmen, soweit sie nicht F1 und F2 widersprechen.
 5. **Händler (G3)**, falls Realism länger braucht.

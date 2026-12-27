@@ -14,9 +14,10 @@ namespace Hideout.ServerMod;
 /// /hideout/client/* für die Client-Mod, ausgewiesen über die Spielsitzung
 /// </summary>
 [Injectable(TypePriority = 0)]
-public sealed class Api(Storage storage, SyncService sync, RoundService rounds, SaveServer saveServer, IHostApplicationLifetime lifetime,
+public sealed class Api(Storage storage, SyncService sync, RoundService rounds, WorldTweaks world, StashService stash, SaveServer saveServer, IHostApplicationLifetime lifetime,
     ISptLogger<Api> logger) : IHttpListener
 {
+    private static readonly DateTimeOffset Started = DateTimeOffset.UtcNow;
     private const long MaxBody = 256 * 1024;
 
     public bool CanHandle(HttpContext context) => context.Request.Path.StartsWithSegments("/hideout");
@@ -61,11 +62,18 @@ public sealed class Api(Storage storage, SyncService sync, RoundService rounds, 
                 break;
             case "GET /api/players": await Send(context, rounds.Players()); break;
             case "GET /api/round": await Send(context, rounds.State); break;
+            case "GET /api/world": await Send(context, new WorldReport(Started, world.StashRows())); break;
             case "GET /api/raids": await Send(context, rounds.Raids()); break;
-            case "POST /api/round": await Send(context, rounds.Configure(await Read<RoundSettings>(context, token))); break;
+            case "POST /api/round":
+                var configured = rounds.Configure(await Read<RoundSettings>(context, token));
+                stash.ApplyAll();
+                await Send(context, configured);
+                break;
             case "POST /api/draw": await Send(context, rounds.DrawTeams(await Read<List<string>>(context, token))); break;
             case "POST /api/map": await Send(context, rounds.DrawMap()); break;
             case "POST /api/shutdown":
+                // SPT speichert nur in Abständen, beim Beenden ginge sonst das Letzte verloren
+                await saveServer.SaveAsync(CancellationToken.None);
                 await Send(context, true);
                 await context.Response.CompleteAsync();
                 lifetime.StopApplication();

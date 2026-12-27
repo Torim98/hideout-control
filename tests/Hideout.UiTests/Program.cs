@@ -57,7 +57,8 @@ await session.Dispatch<int>(async () =>
             // Regler und Auswahlen dürfen beim Anzeigen nichts verändern
             var rows = page switch { ConfigViewModel config => config.Rows, GameSettingsViewModel game => game.Rows, _ => null };
             if (rows?.FirstOrDefault(row => row.IsChanged) is { } touched) throw new InvalidOperationException($"{touched.Title} änderte sich beim Anzeigen von {touched.Entry.Value} auf {touched.Value}");
-            Shot(window, $"{role}-{page.Title}");
+            Shot(window, $"{role}-{page.Title.TrimEnd('?')}");
+            if (page is EffectsViewModel effects && role == "host" && (effects.Groups.Count < 2 || effects.Groups.Sum(group => group.Rows.Count) < 9)) throw new InvalidOperationException("„Was gilt?“ ist leer");
             if (page is ModsViewModel mods && mods.Installed.FirstOrDefault(row => row.HasMore) is { } many) { many.ToggleAddonsCommand.Execute(null); Shot(window, $"{role}-{page.Title}-addons"); }
             if (page is RulesViewModel rules && role == "host")
             {

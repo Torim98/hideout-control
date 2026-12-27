@@ -15,6 +15,8 @@ public sealed partial class SettingRow(ConfigEntry entry, double step = 0, Actio
     public string? Key => Entry.Title is null || Entry.Title == Entry.Key ? null : string.Join(" › ", Entry.Path.Append(Entry.Key));
     public string? Note => Entry.Description;
     public string? Header { get; init; }
+    /// <summary>Warum dieser Wert gerade nichts bewirkt.</summary>
+    public string? Overruled { get; init; }
     public bool IsFlag => Entry.Kind == ConfigKind.Flag;
     public bool IsChoice => Entry.Kind == ConfigKind.Choice;
     public bool IsText => !IsFlag && !IsChoice;
@@ -59,7 +61,7 @@ public sealed record SettingGroup(string? Title, List<SettingRow> Rows)
 {
     public bool HasTitle => Title is not null;
     /// <summary>Kurze Karten stehen nebeneinander.</summary>
-    public bool Compact => HasTitle && Rows.Count <= 4 && Rows.All(row => row is { Note: null, IsChoice: false } && row.Entry.Kind != ConfigKind.Text && row.Title.Length <= 22);
+    public bool Compact => HasTitle && Rows.Count <= 4 && Rows.All(row => row is { Note: null, Overruled: null, IsChoice: false } && row.Entry.Kind != ConfigKind.Text && row.Title.Length <= 22);
 }
 
 public sealed record ConfigHeader(string Text);
@@ -95,6 +97,7 @@ public sealed partial class ConfigViewModel(ShellViewModel shell) : PageViewMode
     private ConfigDocument? _document;
     private GameNames? _names;
     private Svm? _svm;
+    private IReadOnlyDictionary<string, string> _overruled = new Dictionary<string, string>();
     private string? _area;
     private bool _loading;
 
@@ -134,6 +137,7 @@ public sealed partial class ConfigViewModel(ShellViewModel shell) : PageViewMode
     {
         var (keep, keepMod) = (Selected?.Path, Mod);
         var mods = await Task.Run(Find);
+        if (Shell.IsHost && Shell.HostInstall is { HasServer: true }) _overruled = (await EffectsViewModel.Read(Shell)).SvmRows;
         _names = null;
         _loading = true;
         Files.Clear();
@@ -260,7 +264,7 @@ public sealed partial class ConfigViewModel(ShellViewModel shell) : PageViewMode
         foreach (var entry in found.OrderByDescending(entry => entry.IsMaster).Take(MaxRows))
         {
             SettingRow? row = null;
-            row = new SettingRow(entry, 0, () => Track(row!));
+            row = new SettingRow(entry, 0, () => Track(row!)) { Overruled = _svm is not null && Selected is { } shown && IsPreset(shown) ? _overruled.GetValueOrDefault(entry.Id) : null };
             if (changes.TryGetValue(entry.Id, out var value)) row.Value = value;
             Rows.Add(row);
         }

@@ -41,6 +41,9 @@ public sealed record RoundSettings
     /// <summary>Zeilen des Stashs je Ausbaustufe (10 Felder breit).</summary>
     public int[] StashRows { get; init; } = [10, 20, 30, 40];
     public bool CustomStash { get; init; } = true;
+    /// <summary>Zusätzliche Zeilen je Level ab Level 2, siehe <see cref="StashGrowth"/>.</summary>
+    public int StashRowsPerLevel { get; init; } = 2;
+    public int StashMaxLevel { get; init; } = 45;
     /// <summary>Nur „Zero to hero“ anbieten: Andere Editionen starten mit mehr Items, als in einen kleinen Stash passen.</summary>
     public bool ZeroToHeroOnly { get; init; } = true;
 }

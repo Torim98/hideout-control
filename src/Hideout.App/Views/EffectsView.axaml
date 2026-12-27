@@ -1,0 +1,19 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="using:Hideout.App" xmlns:vm="using:Hideout.App.ViewModels" x:Class="Hideout.App.Views.EffectsView" x:DataType="vm:EffectsViewModel">
+  <ScrollViewer Classes="page"><Panel>
+    <TextBlock Classes="muted" IsVisible="{Binding !Available}" Text="Installiere zuerst den Server, dann siehst du hier, welche Einstellungen greifen."/>
+    <StackPanel Spacing="16" IsVisible="{Binding Available}" MaxWidth="860" HorizontalAlignment="Left">
+      <StackPanel Spacing="4"><local:Caps Classes="h1" Text="Was gilt?"/><TextBlock Text="{Binding Summary}"/><TextBlock Classes="muted" Text="{Binding Status}"/>
+        <TextBlock Foreground="{StaticResource Accent}" Text="{Binding Pending}" IsVisible="{Binding Pending, Converter={x:Static ObjectConverters.IsNotNull}}"/></StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="10"><Button Command="{Binding RefreshCommand}" Content="Neu prüfen"/><Button Command="{Binding OpenRulesCommand}" Content="Regeln öffnen"/><Button Command="{Binding OpenConfigsCommand}" Content="Mod-Einstellungen öffnen"/></StackPanel>
+      <ItemsControl ItemsSource="{Binding Groups}"><ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:EffectGroup"><StackPanel Margin="0,0,0,12">
+        <local:Caps Classes="h2" Margin="0,0,0,8" Text="{Binding Title}"/>
+        <ItemsControl ItemsSource="{Binding Rows}"><ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:EffectRow"><Border Classes="row"><Grid ColumnDefinitions="210,*">
+          <StackPanel Spacing="4"><TextBlock FontWeight="SemiBold" Text="{Binding Effect.Topic}"/><StackPanel Orientation="Horizontal" Spacing="7"><Ellipse Width="8" Height="8" Fill="{Binding Color, Converter={StaticResource Hex}}"/><TextBlock Classes="muted small" Text="{Binding State}"/></StackPanel></StackPanel>
+          <StackPanel Grid.Column="1" Spacing="3"><TextBlock FontWeight="SemiBold" Foreground="{StaticResource Accent}" Text="{Binding Effect.Winner}"/><TextBlock Text="{Binding Effect.Detail}"/>
+            <TextBlock Classes="muted" Text="{Binding Overruled}" IsVisible="{Binding HasOverruled}"/>
+            <TextBlock Classes="muted small" Text="{Binding Effect.Note}" IsVisible="{Binding Effect.Note, Converter={x:Static ObjectConverters.IsNotNull}}"/></StackPanel>
+        </Grid></Border></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+      </StackPanel></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+    </StackPanel>
+  </Panel></ScrollViewer>
+</UserControl>

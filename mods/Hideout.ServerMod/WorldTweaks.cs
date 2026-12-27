@@ -1,8 +1,8 @@
 using Hideout.Shared;
 using SPTarkov.Common.Models.Logging;
 using SPTarkov.DI.Annotations;
-using SPTarkov.Server.Core.Extensions;
 using SPTarkov.Server.Core.Models.Common;
+using SPTarkov.Server.Core.Models.Eft.Common;
 using SPTarkov.Server.Core.Models.Spt.Tables;
 using SPTarkov.Server.Core.Servers;
 using SPTarkov.Server.Core.Services.Locales;
@@ -93,23 +93,12 @@ public sealed class WorldTweaks(LocationTable locations, TemplateTable templates
         }
     }
 
-    /// <summary>Unterste belegte Zeile über alle Profile. Ein kleinerer Stash würde diese Items unerreichbar machen.</summary>
-    private int UsedRows()
-    {
-        var max = 0;
-        foreach (var profile in saveServer.GetProfiles().Values)
-        {
-            var inventory = profile.CharacterData?.PmcData?.Inventory;
-            if (inventory?.Items is null || inventory.Stash is null) continue;
-            foreach (var item in inventory.Items.Where(item => item.ParentId == inventory.Stash.ToString()))
-            {
-                if (item.GetParsedLocation() is not { } location) continue;
-                var size = templates.Items.TryGetValue(item.Template, out var template) ? Math.Max(template.Properties?.Height ?? 1, template.Properties?.Width ?? 1) : 1;
-                max = Math.Max(max, (location.Y ?? 0) + size);
-            }
-        }
-        return max;
-    }
+    /// <summary>Unterste belegte Zeile über alle Profile, ohne Zeilen aus Boni. Ein kleinerer Stash würde diese Items unerreichbar machen.</summary>
+    private int UsedRows() => saveServer.GetProfiles().Values.Select(profile => profile.CharacterData?.PmcData).OfType<PmcData>()
+        .Select(pmc => StashSpace.UsedRows(pmc, templates) - StashSpace.BonusRows(pmc)).DefaultIfEmpty().Max();
+
+    /// <summary>Zeilen je Ausbaustufe, wie sie gerade in der Datenbank stehen.</summary>
+    public int[] StashRows() => StashIds.Select(id => templates.Items.GetValueOrDefault(new MongoId(id))?.Properties?.Grids?.FirstOrDefault()?.Properties?.CellsV ?? 0).ToArray();
 
     private void ApplyEditions(RoundSettings settings)
     {

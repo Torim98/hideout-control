@@ -11,6 +11,9 @@ public sealed class RoundControl(SptInstall install, int port)
     public async Task<RoundState> Load() => await Online(client => client.Status()) is { } status ? status.Round
         : RoundLogic.EnsureMap(CoreJson.Load<RoundState>(StatePath) ?? new RoundState());
 
+    /// <summary>Messwerte des laufenden Servers, null wenn er aus ist.</summary>
+    public Task<WorldReport?> World() => Online(client => client.World());
+
     public async Task<List<PlayerInfo>> Players() => await Online(client => client.Players()) ?? OfflinePlayers();
 
     public Task<RoundState> Configure(RoundSettings settings) => Change(client => client.Configure(settings), state => RoundLogic.Configure(state, settings));

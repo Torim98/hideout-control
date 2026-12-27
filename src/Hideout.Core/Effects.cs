@@ -1,0 +1,164 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Hideout.Shared;
+
+namespace Hideout.Core;
+
+public enum EffectState { Fine, Overrules, Together, Conflict }
+
+/// <summary>Eine Einstellung, die gerade nichts bewirkt.</summary>
+/// <param name="Entries">Kennungen der Werte in der Einstellungsdatei der Mod.</param>
+public sealed record Overruled(string Source, string What, IReadOnlyList<string> Entries);
+
+/// <summary>Wer in einem Bereich das Sagen hat.</summary>
+public sealed record Effect(string Key, string Group, string Topic, string Winner, string Detail)
+{
+    public EffectState State { get; init; }
+    public List<Overruled> Overruled { get; init; } = [];
+    public string? Note { get; init; }
+}
+
+public sealed record EffectReport(List<Effect> Effects, IReadOnlyDictionary<string, string> SvmRows, string Status, string? Pending)
+{
+    public Effect? this[string key] => Effects.Find(effect => effect.Key == key);
+}
+
+/// <summary>
+/// Stellt fest, welche Einstellung wirklich greift, wenn mehrere Mods dasselbe ändern. Grundlage ist die Reihenfolge, in der SPT sie anwendet:
+/// zuerst SVM beim Serverstart, danach Hideout Control, der Raid-Würfel zuletzt für jeden einzelnen Raid.
+/// </summary>
+public static class Effects
+{
+    private const string Own = "Hideout Control", Dice = "Raid-Würfel (Hideout Control)", Apbs = "APBS", Original = "Original von Tarkov";
+    private const string Enemies = "Gegner", Progress = "Fortschritt", Rest = "Alles andere";
+
+    private static readonly string[] BossChances = [.. new[] { "Kaban", "KolontayGZ", "KolontayStreets", "Reshala", "Sanitar", "Killa", "Tagilla", "TagillaNight", "TagillaInterchange", "Glukhar", "Shturman", "Trio", "TrioShoreline", "TrioLighthouse", "TrioWoods", "ForceGoons", "DisableWeeklyBoss" }.Select(name => "Bots/AIChance/" + name)];
+    private static readonly (string Key, string Name, string[] More)[] BossEvents =
+    [
+        ("BossesOnCustoms", "Alle Bosse auf Customs", []), ("BossesOnReserve", "Alle Bosse auf Reserve", []), ("BossesOnHealthResort", "Alle Bosse im Health Resort", ["HealthResortIncludeGuards"]),
+        ("KillaFactory", "Killa auf Factory", ["KillaFactoryChance"]), ("GoonsFactory", "Goons auf Factory", ["GoonsFactoryChance"]), ("GlukharLabs", "Glukhar im Labs", []),
+    ];
+    private static readonly (string Section, string Master, string Name)[] SvmSections =
+    [
+        ("Items", "EnableItems", "Gegenstände"), ("Hideout", "EnableHideout", "Versteck"), ("Traders", "EnableTraders", "Händler"), ("Services", "EnableServices", "Dienste"), ("Loot", "EnableLoot", "Beute"),
+        ("Fleamarket", "EnableFleamarket", "Flohmarkt"), ("Player", "EnablePlayer", "Spieler"), ("Raids", "EnableRaids", "Raids"), ("Quests", "EnableQuests", "Quests"), ("Bots", "EnableBots", "Bots und Bosse"),
+        ("CSM", "EnableCSM", "Behälter und Taschen"), ("Scav", "EnableScav", "Scav"), ("PMC", "EnablePMC", "KI-PMCs"), ("Prestige", "EnablePrestige", "Prestige"), ("Custom", "EnableCustom", "Eigene Eingriffe"),
+    ];
+    private static readonly (int Id, string Name, string Does)[] BotBrains =
+    [
+        (791, "SAIN", "Kampfverhalten"), (1109, "Questing Bots", "eigene Ziele"), (812, "Looting Bots", "Looten"), (827, "Waypoints", "Wege"), (1055, "That's Lit", "Sicht bei Dunkelheit"), (3450, "That's Lit", "Sicht bei Dunkelheit"),
+    ];
+
+    public static async Task<EffectReport> Read(SptInstall install, RoundControl control)
+    {
+        var settings = (await control.Load()).Settings;
+        var (world, old) = ((WorldReport?)null, false);
+        try { world = await control.World(); } catch (HideoutException) { old = true; }
+        var folder = Directory.Exists(install.ServerMods) ? Directory.GetDirectories(install.ServerMods) : [];
+        var svm = folder.FirstOrDefault(Svm.IsSvm) is { } path ? Preset(path) : null;
+        var mods = new ModManager(install).List().Where(mod => mod.Enabled).ToList();
+        var report = Build(settings, svm?.Values, svm?.Name, mods, folder.Select(Path.GetFileName).OfType<string>().ToList(), ApbsLevels(folder), world);
+        var changed = world is null ? [] : new[] { svm?.Path, svm?.Loader, install.FikaConfig }.OfType<string>().Where(File.Exists).Where(file => File.GetLastWriteTimeUtc(file) > world.Started.UtcDateTime)
+            .Select(file => file == install.FikaConfig ? "Fika" : "SVM").Distinct().ToList();
+        return report with
+        {
+            Status = world is not null ? $"Der Server läuft seit {world.Started.ToLocalTime():HH:mm} Uhr. Stash-Größen sind direkt bei ihm nachgemessen." : old ? "Der Server läuft noch mit einer älteren Fassung der Hideout-Control-Mod. Bitte neu starten." : "Der Server ist aus. So gilt es ab dem nächsten Start.",
+            Pending = changed.Count > 0 ? $"Seit dem Serverstart geändert: {string.Join(" und ", changed)}. Das wirkt erst nach einem Neustart des Servers." : null,
+        };
+    }
+
+    private static (string Name, JsonNode Values, string Path, string Loader)? Preset(string folder)
+    {
+        if (new Svm(folder).Active is not { } name || Path.Combine(folder, "Presets", name + ".json") is var path && !File.Exists(path)) return null;
+        try { return JsonNode.Parse(File.ReadAllText(path)) is { } values ? (name, values, path, Path.Combine(folder, "Loader", "loader.json")) : null; }
+        catch (JsonException) { return null; }
+    }
+
+    private static bool ApbsLevels(string[] folders)
+    {
+        if (folders.FirstOrDefault(folder => Path.GetFileName(folder).Contains("progressivebotsystem", StringComparison.OrdinalIgnoreCase)) is not { } folder) return false;
+        try { return JsonNode.Parse(File.ReadAllText(Path.Combine(folder, "config.json")), documentOptions: new() { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true })?["pmcBots"]?["enable"]?.GetValue<bool>() != false; }
+        catch (Exception ex) when (ex is JsonException or IOException or InvalidOperationException) { return true; }
+    }
+
+    public static EffectReport Build(RoundSettings settings, JsonNode? svm, string? preset, IReadOnlyList<InstalledMod> mods, IReadOnlyList<string> folders, bool apbs, WorldReport? world)
+    {
+        bool Flag(params string[] path) => path.Aggregate(svm, (node, key) => (node as JsonObject)?[key]) is JsonValue value && value.TryGetValue(out bool on) && on;
+        bool Has(int id) => mods.Any(mod => mod.ForgeId == id);
+        bool Folder(string part) => folders.Any(name => name.Contains(part, StringComparison.OrdinalIgnoreCase));
+        var svmName = $"SVM (Preset „{preset}“)";
+        var dice = DiceSettings.Clean(settings.Dice);
+        var rows = new Dictionary<string, string>();
+        void Mark(IEnumerable<string> ids, string reason) { foreach (var id in ids) rows[id] = reason; }
+        var effects = new List<Effect>();
+
+        // Bosse
+        var svmChances = Flag("Bots", "EnableBots");
+        var svmEvents = Flag("Raids", "EnableRaids") ? BossEvents.Where(boss => Flag("Raids", "RaidEvents", boss.Key)).ToList() : [];
+        var losers = new List<Overruled>();
+        if (svmChances) losers.Add(new("SVM", "Boss-Chancen je Karte", BossChances));
+        losers.AddRange(svmEvents.Select(boss => new Overruled("SVM", boss.Name, ["Raids/RaidEvents/" + boss.Key])));
+        var spawner = Has(2097) || Folder("botplacement") ? "ABPS" : Has(644) || Folder("SWAG") || Folder("donuts") ? "SWAG + Donuts" : null;
+        if (dice.Enabled)
+        {
+            Mark(BossChances.Concat(BossEvents.SelectMany(boss => boss.More.Append(boss.Key)).Append("IncludeStreetBosses").Select(key => key.Contains('/') ? key : "Raids/RaidEvents/" + key)), "Wirkt nicht: Der Raid-Würfel bestimmt die Bosse.");
+            effects.Add(new("bosses", Enemies, "Bosse", Dice, $"Alle Bosse auf allen Karten. Je Raid: {Shares(dice.Bosses, ["keiner", "einer", "zwei", "drei", "vier"])}")
+            {
+                State = spawner is not null ? EffectState.Conflict : losers.Count > 0 ? EffectState.Overrules : EffectState.Fine, Overruled = losers,
+                Note = spawner is not null ? $"{spawner} verteilt ebenfalls Gegner. Lass nur eins von beiden an, sonst mischen sich beide unvorhersehbar." : "Zryachiy und Partisan behalten ihre eigenen Regeln.",
+            });
+        }
+        else effects.Add(new("bosses", Enemies, "Bosse", spawner ?? (svmChances || svmEvents.Count > 0 ? svmName : Original), "Der Raid-Würfel ist aus." + (svmEvents.Count > 0 ? $" Aktiv in SVM: {string.Join(", ", svmEvents.Select(boss => boss.Name))}." : "")));
+
+        // Menge
+        effects.Add(dice.Enabled
+            ? new("pmcs", Enemies, "Anzahl KI-PMCs", Dice, $"Je Raid: {Shares(dice.Pmcs, ["ruhig", "normal", "voll", "eskaliert"])}") { State = spawner is null ? EffectState.Fine : EffectState.Conflict }
+            : new("pmcs", Enemies, "Anzahl KI-PMCs", spawner ?? Original, "Jeder Raid einer Karte ist ähnlich voll."));
+        effects.Add(dice.Enabled
+            ? new("scavs", Enemies, "Anzahl Scavs", Dice, $"Je Raid: {Shares(dice.Scavs, ["ruhig", "normal", "voll", "eskaliert"])}. Zusammen höchstens etwa {dice.MaxBots} Bots gleichzeitig.") { State = spawner is null ? EffectState.Fine : EffectState.Conflict }
+            : new("scavs", Enemies, "Anzahl Scavs", spawner ?? Original, "Grenzen der jeweiligen Karte."));
+        effects.Add(new("groups", Enemies, "Raider, Rogues, Kultisten", dice.Enabled ? svmChances ? $"SVM und {Dice}" : Dice : svmChances ? svmName : Original,
+            dice.Enabled ? $"{(svmChances ? "Die Chancen auf den Heimatkarten kommen aus SVM" : "Auf ihren Heimatkarten leben sie wie im Original")}. Dazu würfelt Hideout Control: {Shares(dice.Groups, ["keine", "eine", "zwei", "drei"])} zusätzliche Gruppen." : "Nur auf ihren Heimatkarten.")
+            { State = dice.Enabled && svmChances ? EffectState.Together : EffectState.Fine });
+        effects.Add(new("squads", Enemies, "Gruppengröße der KI-PMCs", settings.ScaleBotGroups ? Own : Original, settings.ScaleBotGroups ? "Richtet sich nach eurer Teamgröße, Tabelle unter „Regeln“." : "Anpassung ist unter „Regeln“ ausgeschaltet."));
+
+        // Wie die Bots sind
+        var svmPmc = Flag("PMC", "EnablePMC");
+        string[] margins = ["PMC/LevelUpMargin", "PMC/LevelDownMargin"];
+        if (apbs) Mark(margins, "Wirkt nicht: APBS bestimmt die Level der KI-PMCs.");
+        effects.Add(new("levels", Enemies, "Level der KI-PMCs", apbs ? Apbs : svmPmc ? svmName : Original, apbs ? "Richtet sich nach eurem Level, einstellbar in APBS." : svmPmc ? "Abstand zu eurem Level aus SVM." : "Abstand zu eurem Level wie im Original.")
+            { State = apbs && svmPmc ? EffectState.Overrules : EffectState.Fine, Overruled = apbs && svmPmc ? [new("SVM", "Abstand zu eurem Level", margins)] : [] });
+        effects.Add(new("gear", Enemies, "Ausrüstung der Bots", apbs ? Apbs : Original, apbs ? "Waffen, Rüstung und Munition steigen in Stufen mit dem Level." : "Zufällig wie im Original.")
+            { Note = apbs ? "Nicht verwechseln: APBS rüstet Bots aus. ABPS ist eine andere Mod und bestimmt, wo und wie viele spawnen." : null });
+        var brains = BotBrains.Where(brain => Has(brain.Id)).ToList();
+        effects.Add(new("brains", Enemies, "Verhalten der Bots", brains.Count > 0 ? string.Join(", ", brains.Select(brain => brain.Name)) : Original,
+            (brains.Count > 0 ? $"Geändert: {string.Join(", ", brains.Select(brain => brain.Does))}. " : "") + (Has(791) ? "Das Kampfverhalten kommt von SAIN." : "Das Kampfverhalten ist noch das von Tarkov, SAIN ist nicht installiert.")));
+
+        // Fortschritt
+        var svmStash = Flag("Hideout", "EnableHideout") && Flag("Hideout", "EnableStash");
+        string[] sizes = ["Hideout/EnableStash", "Hideout/Stash/StashLvl1", "Hideout/Stash/StashLvl2", "Hideout/Stash/StashLvl3", "Hideout/Stash/StashLvl4"];
+        if (settings.CustomStash) Mark(sizes, "Wirkt nicht: Die Stash-Größe stellt Hideout Control unter „Regeln“ ein.");
+        var measured = world is { StashRows.Length: > 0 } ? $" Gemessen im laufenden Server: {string.Join(", ", world.StashRows)} Zeilen." : "";
+        effects.Add(new("stash", Progress, "Stash", settings.CustomStash ? Own : svmStash ? svmName : Original,
+            (settings.CustomStash ? $"Ausbaustufen mit {string.Join(", ", settings.StashRows)} Zeilen, dazu {settings.StashRowsPerLevel} je Level bis Level {settings.StashMaxLevel}. Am Ende {StashGrowth.Largest(settings)} Zeilen." : "Eigene Stash-Größe ist unter „Regeln“ aus.") + measured)
+            { State = settings.CustomStash && svmStash ? EffectState.Overrules : EffectState.Fine, Overruled = settings.CustomStash && svmStash ? [new("SVM", "Lagergröße", sizes)] : [] });
+        effects.Add(new("edition", Progress, "Start neuer Profile", settings is { CustomStash: true, ZeroToHeroOnly: true } ? Own : Original, settings is { CustomStash: true, ZeroToHeroOnly: true } ? "Nur „Zero to hero“." : "Alle Editionen wählbar."));
+
+        // Der Rest von SVM greift ungestört
+        if (svm is not null)
+        {
+            var on = SvmSections.Where(section => Flag(section.Section, section.Master)).Select(section => section.Name).ToList();
+            var off = SvmSections.Where(section => !Flag(section.Section, section.Master)).Select(section => section.Name).ToList();
+            effects.Add(new("svm", Rest, "SVM-Bereiche", on.Count > 0 ? svmName : "SVM ändert nichts", $"{(on.Count > 0 ? $"An: {string.Join(", ", on)}. " : "")}{(off.Count > 0 ? $"Aus: {string.Join(", ", off)}." : "")}")
+                { Note = "Alles aus den eingeschalteten Bereichen gilt, soweit es oben nicht als überstimmt steht." });
+        }
+        else if (folders.Count > 0 && mods.Any(mod => mod.ForgeId == 236)) effects.Add(new("svm", Rest, "SVM-Bereiche", "SVM ändert nichts", "Es ist kein Preset aktiv."));
+        return new EffectReport(effects, rows, "", null);
+    }
+
+    private static string Shares(int[] shares, string[] names)
+    {
+        double sum = shares.Sum();
+        return string.Join(", ", shares.Zip(names).Where(pair => pair.First > 0).Select(pair => $"{pair.First * 100 / sum:0.#} % {pair.Second}"));
+    }
+}

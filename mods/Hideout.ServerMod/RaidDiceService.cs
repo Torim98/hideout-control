@@ -51,7 +51,8 @@ public sealed class RaidDiceService(RoundService rounds, LocationTable locations
 
         foreach (var boss in roll.Bosses)
         {
-            var home = location.BossLocationSpawn.Find(spawn => spawn.BossName == boss && !IsTriggered(spawn) && !string.IsNullOrEmpty(spawn.BossZone));
+            // Von anderen Mods hinzugefügte Bosse zählen nicht als heimisch, sonst stünden sie immer am selben Ort
+            var home = !RaidDice.Bosses[boss].Contains(map) ? null : location.BossLocationSpawn.Find(spawn => spawn.BossName == boss && !IsTriggered(spawn) && !string.IsNullOrEmpty(spawn.BossZone));
             if ((home ?? Template(boss, RaidDice.Bosses[boss][0])) is { } template) spawns.Add(Place(template, home?.BossZone, -1));
         }
         foreach (var group in roll.Groups)
