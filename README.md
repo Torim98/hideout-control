@@ -54,6 +54,9 @@ Eine vollständige Liste zeigt `--help`. Offen sein müssen TCP 6969 (Server) un
 - **`src/Hideout.App`** ist das Programm, **`src/Hideout.Core`** die Logik, **`src/Hideout.Shared`** Wertung und Auslosung.
 - Der Einladungscode enthält den Fingerabdruck des Serverzertifikats. Mods nimmt ein Client nur von genau diesem Server an, und nur in den BepInEx-Ordner.
 
+## Unser Zielbild
+Welche Spielerfahrung das Setup schaffen soll, steht in [docs/SPIELERLEBNIS.md](docs/SPIELERLEBNIS.md).
+
 ## Bauen
 .NET 10 SDK, dann `bash tools/build.sh` (mit `publish` für fertige Programme). Der Servertest `tests/integration/server-test.mjs` braucht einen Wegwerf-SPT-Ordner, er löscht dort die Profile.
 

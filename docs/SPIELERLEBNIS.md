@@ -1,0 +1,143 @@
+# Spielerlebnis für SPT 5
+
+Was wir spielen wollen und woran wir messen, ob das Setup passt. Grundlage für jede Mod-Auswahl und jeden Einstellwert.
+
+Stand: 27.12.2026. Quellen: Antworten des Gastgebers (**A**), Einstellungen des alten 3.9.8-Setups (**E**), Auswertung der alten Spielstände und Raid-Aufzeichnungen (**D**). Bei Widersprüchen gilt A vor E vor D.
+
+## Leitbild
+
+> Ein Tarkov-Abend mit Freunden, bei dem kein Raid dem anderen gleicht. Waffen und Rüstung fühlen sich echt an, die KI ist klug, aber fair. Man fängt mit fast nichts an und erarbeitet sich alles.
+
+1. **Unvorhersehbar:** mal ruhig, mal völlig überlaufen, jeder Boss kann überall auftauchen.
+2. **Realistisch im Gefecht,** nicht mühsam im Alltag.
+3. **Karger Start, langer Aufstieg** in kleinen, spürbaren Schritten.
+4. **Flexible Runde:** Koop, Teams oder alle gegen alle, je nach Spielerzahl.
+5. **Für alle spielbar:** auch für Neulinge und schwächere Rechner, ohne Einrichtungsarbeit.
+
+## Anforderungen
+
+Muss = ohne das fangen wir nicht richtig an. Soll = wichtig, darf nachkommen.
+
+| Nr. | Anforderung | Rang | Quelle |
+|---|---|---|---|
+| R1 | Koop, Team-Raids und „alle gegen alle“ sind vor jedem Raid frei wählbar, bei wechselnder Spielerzahl | Muss | A |
+| R2 | Einstiegsphase im Koop: Einige spielen Tarkov zum ersten Mal | Muss | A |
+| K1 | KI so stark wie zuletzt: kluges Verhalten, langsamere Reaktion, mehr Streuung | Muss | A, E |
+| K2 | KI-PMCs verfolgen Ziele, looten und verlassen den Raid | Muss | E |
+| K3 | Ausrüstung der KI wächst mit dem Spielerlevel | Soll | E |
+| V1 | Gegnerdichte schwankt stark von Raid zu Raid, im Mittel wie zuletzt | Muss | A, D |
+| V2 | Jeder Boss kann auf jeder Karte spawnen, auch mehrere gleichzeitig | Muss | A |
+| V3 | Weitere Zufallsfaktoren je Raid, etwa Ereignisse, Wetter, Tageszeit, Airdrops | Soll | A |
+| Q1 | Zufällige Quests: Waffen, Karten und Abgaben wechseln | Muss | A |
+| G1 | Realistische Ballistik und Rüstung | Muss | A, E |
+| G2 | Rückstoß und Waffengefühl hängen spürbar von den Anbauteilen ab | Muss | A, E |
+| G3 | Händler mit zufälligen Beständen und Preisen, Fence abgeschwächt | Muss | A, E |
+| G4 | Medizin, Essen, Bewegung und Gefahrenzonen bleiben wie im Original | Muss | E |
+| F1 | Start als „Zero to hero“ mit sehr kleinem Stash | Muss | A |
+| F2 | Stash wächst in vielen feinen Schritten bis zu einer sehr großen Endgröße | Muss | A |
+| B1 | Bequeme Oberfläche: Suche, Preise, Quest-Markierungen, Munitionswerte | Soll | E |
+| L1 | Läuft auch auf den schwächeren Rechnern der Runde flüssig | Muss | A |
+| L2 | Mitspieler richten nichts von Hand ein, Hideout Control gleicht alles ab | Muss | A |
+
+**Startbedingung (A):** Richtig los geht es erst, wenn die großen KI- und Realismus-Mods für SPT 5 da sind. Bis dahin bauen und testen wir das Setup.
+
+## Was das alte Setup zeigt
+
+### So habt ihr gespielt (D)
+Raid-Aufzeichnung von November 2024 bis Oktober 2025: 235 Raids an 30 Tagen, davon 150 länger als 10 Minuten.
+
+- **Gruppe:** zu dritt 123 Raids, zu zweit 53, zu viert 48, allein 16. Kills untereinander: 4, also praktisch reiner Koop.
+- **Rhythmus:** im Median 6 Raids pro Tag, meist zwischen 17 und 22 Uhr, vor allem sonntags, donnerstags und montags. Volle Raids dauern im Median 26 Minuten.
+- **Karten:** Factory (61) und Customs (52) vor Shoreline (36), Reserve (24), Interchange (23) und Woods (18). Streets (10), Lighthouse (6) und Ground Zero (5) kaum.
+- **Gefecht:** eigene Kills im Median auf 26 m, eigene Tode auf 18 m, nur ein Tod über 100 m. Die KI tötet also nicht aus unfairer Entfernung. Meistgenutzt: G36, AKMN, AKMS, MPX.
+- **Überleben:** die drei Stammspieler 66, 75 und 76 % ihrer PMC-Raids.
+- **Fortschritt:** nach 46 bis 60 Stunden Level 24 bis 29, Händler meist auf Stufe 2, 41 bis 61 Quests fertig.
+
+### Gegner je Raid (D, nur die 150 vollen Raids)
+Über den ganzen Raid erschienene Figuren, nicht gleichzeitig lebende.
+
+| | ruhigste 10 % | Median | vollste 10 % |
+|---|---|---|---|
+| KI-PMCs | bis 12 | 22 | ab 40 |
+| Scavs und übrige | bis 27 | 59 | ab 98 |
+
+Diese Spanne ist der Maßstab für V1. Gleichzeitig lebten höchstens 16 (Factory) bis 26 Bots (Woods, Lighthouse, Streets).
+
+### Bosse: Wunsch und Wirklichkeit
+Gewünscht sind alle Bosse überall. **Der gespeicherte Stand tat das nicht:** SWAG nutzte `useGlobalBossSpawnChance: true`, und in `bossConfig.json` hat jeder Boss nur auf seiner Heimatkarte eine Chance (15 bis 35 %, Zryachiy 100 %). In 120 von 150 vollen Raids gab es keinen Boss, in 22 einen und in 8 zwei (Goons als einer gezählt). Alle Originalbosse standen auf ihren Heimatkarten. Der Zusatzboss Legion war mit 92,5 % je Karte eingetragen, erschien aber nur in 2 Raids. Warum, ist ungeklärt. Dazu passt die alte SVM-Notiz „Alle Bosse auf allen Maps?“ als offener Punkt. V2 ist also ein neues Ziel und kein Wert zum Übernehmen.
+
+### Eingestellte Werte (E)
+
+| Bereich | Alter Stand |
+|---|---|
+| SAIN | eigenes Preset „Less Difficult“: Sichtweite 0,8, Erkennen 1,5, Streuung 2,25, Hören 0,8, Zielgeschwindigkeit 1,9. „Baby Bots“ lag bereit, war nicht aktiv |
+| Spawns | SWAG + Donuts, „Live Like (Random)“ für PMCs und Scavs, Bosse und Begleiter „normal“ |
+| Questing Bots | an für PMCs und Spieler-Scavs, aus für Scavs und Bosse |
+| Looting Bots | alle Bot-Arten looten Leichen |
+| Bot-Ausrüstung | Algorithmic Level Progression, fünf Stufen nach Level, streng |
+| Realism an | Ballistik, realistische Spielergesundheit, Rückstoß, Ausrüstungsgewicht, Nachladen, Headsets, Helm-Konflikte, Airdrops, Händler (Bestände, Preise, Stufen zufällig, Fence schwächer) |
+| Realism aus | Medizin, Stims, Essen, Bewegung, Gewichtsgrenzen, Fallschaden, Gefahrenzonen, Bots, Flohmarkt. Umwerfen und Entwaffnen im Client aus |
+| Quest Randomizer | 70 % Waffenvorgabe, 25 % Kartenvorgabe, 60 % zusätzliches Kill-Ziel, 50 % der Abgaben „im Raid gefunden“, halbe Quest-Erfahrung, dazu je 20 Waffen-, Abgabe- und Scharfschützen-Quests bei Prapor |
+| Raid Overhaul | Zusatzboss Legion an, Ereignisse bis auf Stromausfall aus |
+| SVM | Geldstapel 1 Mio. ₽, Gewehrmunition 120 je Stapel, Flohmarkt ab Level 15, Scav-Wartezeit 60 s, Versicherung im Labs, Koop-Ausgänge ohne Bedingung, KI-PMCs mit Namen aus dem Freundeskreis |
+| Stash | Standard-Edition mit 38 Zeilen Start, bis 68 |
+| Fika | Eigenbeschuss an, Namensschilder an (ohne Lebensbalken), Quest-Fortschritt nicht geteilt, Items verschicken erlaubt, keine freie Kamera |
+| Komfort | MoreCheckmarks, UI Fixes, Stash Search, LootValue, Item Info, Quest Tracker, Expanded Task Text |
+| Bewusst abgeschaltet | Hitmarker und Kill-Anzeigen, Kompass, Lebens-, Waffen- und Granaten-HUD, Fikas Kill-Feed |
+
+Das Muster dahinter: viele Informationen im Menü, wenige Hilfen im Gefecht.
+
+## Lücken auf SPT 5.0
+
+Mod-Ampel vom 27.12.2026: 8 von 38 Mods bereit, 4 mit Ersatz. Aktueller Stand jederzeit mit `HideoutControl ready 5.0.0`.
+
+| Anforderung | Weg | Stand |
+|---|---|---|
+| R1 | Hideout Control: Runde, Teams, Wertung | vorhanden |
+| K1 | SAIN, altes Preset übertragen | fehlt, zuletzt SPT 4.1.3 |
+| K2 | Questing Bots, Looting Bots, Waypoints. ORBIT steht zusätzlich auf der Ampel | fehlt, BigBrain ist da |
+| K3 | APBS als Ersatz für Algorithmic Level Progression | installiert, Standardwerte |
+| V1, V2 | SWAG endet bei SPT 3.10, ABPS bei 4.1. Alternativ eigene Raid-Würfel in `WorldTweaks` | **größte Lücke, selbst baubar** |
+| V3 | Raid Overhaul endet bei 4.0. Teile selbst baubar | offen |
+| Q1 | Quest Randomizer endet bei 3.11. Kein Ersatz auf der Ampel | **Lücke, selbst baubar** |
+| G1, G2 | Realism endet bei 3.11. Einzelteile (Recoil Rework, Stance Overhaul) prüfen | fehlt |
+| G3 | bisher Teil von Realism, serverseitig selbst baubar | offen |
+| F1 | Hideout Control: Zero to hero, 10 Zeilen | vorhanden |
+| F2 | Heute nur vier Stufen (10, 20, 30, 40 Zeilen), das Versteck kennt nicht mehr | **Ausbau nötig** |
+| B1 | Quest Tracker und Item Valuation bereit, UI Fixes, MoreCheckmarks, Item Info und Suche fehlen | teilweise |
+| L1 | Bot-Obergrenze und KI-Reichweite je Karte, Messung mit allen | offen |
+| L2 | Hideout Control: Abgleich vor jedem Start | vorhanden |
+
+Das aktive SVM-Preset „Hideout“ auf 5.0 bildet das alte noch nicht ab. Geld- und Munitionsstapel, Händler, Versteck, freie Koop-Ausgänge und Labs-Versicherung sind dort aus.
+
+## Vorschlag für die Umsetzung
+
+Reihenfolge nach Nutzen und danach, was ohne fremde Mods geht. Noch nicht beschlossen.
+
+1. **Raid-Würfel (V1, V2, V3):** Vor jedem Raid zieht der Server eine Stimmung, etwa „ruhig“, „normal“, „überlaufen“ oder „Boss-Nacht“, und setzt Dichte, Bosse und Ereignisse. Abschaltbar, falls ABPS oder SWAG erscheinen, denn zwei Spawnsysteme dürfen nie gleichzeitig laufen.
+2. **Feiner Stash (F2):** viele kleine Ausbauschritte statt vier, gekoppelt an erarbeiteten Fortschritt.
+3. **Zufällige Quests (Q1)** mit den alten Wahrscheinlichkeiten als Startwert.
+4. **SVM-Werte** übernehmen, soweit sie nicht F1 und F2 widersprechen.
+5. **Händler (G3)**, falls Realism länger braucht.
+6. **SAIN, Questing Bots, Looting Bots, Realism** einbauen, sobald verfügbar, einzeln und mit Testraid.
+
+## Woran wir Erfolg messen
+
+- **Vielfalt:** Über 20 Raids liegt die Zahl der Gegner etwa in der Spanne der Tabelle oben. Bosse tauchen auch außerhalb ihrer Heimatkarte auf, mehrere zugleich kommen vor.
+- **Schwierigkeit:** Erfahrene Spieler überleben im Koop etwa 65 bis 75 % der Raids. Tode über 100 m bleiben selten.
+- **Aufstieg:** Jeder Spielabend bringt mindestens eine spürbare Verbesserung, etwa einen Stash-Schritt.
+- **Leistung:** flüssig auf dem schwächsten Rechner der Runde, auch im vollen Raid. Zielwert offen.
+- **Einrichtung:** Einladungscode einfügen, „Alles einrichten“, spielen.
+
+Messbar über Satellite (Raid-Aufzeichnung) und die Rangliste von Hideout Control.
+
+## Offene Fragen
+
+1. Wie viele Spieler sind höchstens gleichzeitig dabei? Davon hängen Bot-Grenzen und Spawns ab.
+2. Wodurch wächst der Stash: Ausbau im Versteck mit Material, Level, Quests, Geld oder Rangpunkte? Und wie groß soll er am Ende sein (früher 68 Zeilen)?
+3. Wie oft soll ein Raid eskalieren, und sollen die Spieler vorher einen Hinweis bekommen?
+4. Bekommen Neulinge Hilfen, etwa geteilten Quest-Fortschritt, Wiederbeleben über Fika oder eine Karte im Raid?
+5. Behält man bei Team-Raids und „alle gegen alle“ Beute und Verluste, oder zählen dort nur Punkte?
+6. Soll der Zusatzboss Legion wiederkommen?
+7. Welcher Rechner ist der schwächste, und welche Bildrate ist das Ziel?
+8. Bleibt der Flohmarkt ab Level 15, oder passt später oder gar nicht besser zum kargen Start?
