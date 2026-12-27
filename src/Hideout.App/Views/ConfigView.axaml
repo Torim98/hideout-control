@@ -1,19 +1,62 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="using:Hideout.App" xmlns:vm="using:Hideout.App.ViewModels" xmlns:core="using:Hideout.Core" x:Class="Hideout.App.Views.ConfigView" x:DataType="vm:ConfigViewModel">
-  <Grid RowDefinitions="Auto,*" Margin="30,14,0,0">
-    <StackPanel Spacing="12" MaxWidth="860" HorizontalAlignment="Left" Margin="0,0,30,12">
-      <StackPanel><local:Caps Classes="h1" Text="Mod-Einstellungen"/><TextBlock Classes="muted" Text="Geändert wird nur der einzelne Wert, der Rest der Datei bleibt unberührt. Die vorige Fassung liegt als .bak daneben."/></StackPanel>
-      <Grid ColumnDefinitions="*,10,240"><ComboBox ItemsSource="{Binding Files}" SelectedItem="{Binding Selected}" HorizontalAlignment="Stretch" PlaceholderText="Mod wählen"/><TextBox Grid.Column="2" Text="{Binding Filter}" PlaceholderText="Einstellung suchen"/></Grid>
-      <WrapPanel IsEnabled="{Binding HasFile}">
-        <Button Classes="primary" Margin="0,0,8,8" Command="{Binding SaveCommand}" IsEnabled="{Binding HasChanges}" Content="Speichern"/>
-        <Button Margin="0,0,8,8" Command="{Binding DiscardCommand}" IsVisible="{Binding HasChanges}" Content="Verwerfen"/>
-        <Button Margin="0,0,8,8" Command="{Binding ImportCommand}" Content="Aus alter Datei übernehmen"/>
-        <Button Margin="0,0,8,8" Command="{Binding ShareCommand}" IsVisible="{Binding CanShare}" Content="Als Vorgabe für alle"/>
-        <Button Classes="link" Margin="0,0,8,8" Command="{Binding OpenFileCommand}" Content="Ordner öffnen"/>
-      </WrapPanel>
-      <CheckBox IsChecked="{Binding ShowAll}" IsVisible="{Binding Shell.IsHost}" Content="Auch Datendateien der Server-Mods zeigen"/>
-      <TextBlock Foreground="{StaticResource Accent}" Text="{Binding ChangeText}" IsVisible="{Binding HasChanges}"/>
-      <TextBlock Classes="muted" Text="{Binding Hint}" IsVisible="{Binding Hint, Converter={x:Static ObjectConverters.IsNotNull}}"/>
-    </StackPanel>
-    <ScrollViewer Grid.Row="1" Padding="0,0,30,26"><ItemsControl ItemsSource="{Binding Rows}"/></ScrollViewer>
+  <UserControl.Styles>
+    <Style Selector="Button.nav"><Setter Property="Padding" Value="11,8"/></Style>
+    <Style Selector="Button.sub"><Setter Property="Padding" Value="23,5,8,5"/><Setter Property="FontSize" Value="13"/></Style>
+  </UserControl.Styles>
+  <Grid RowDefinitions="Auto,*" ColumnDefinitions="224,20,*" Margin="30,14,0,0">
+    <Grid Grid.ColumnSpan="3" ColumnDefinitions="*,240" Margin="0,0,30,14">
+      <StackPanel><local:Caps Classes="h1" Text="Mod-Einstellungen"/><TextBlock Classes="muted" Text="Nur geänderte Werte werden geschrieben. Die vorige Fassung liegt als .bak daneben."/></StackPanel>
+      <TextBox Grid.Column="1" Text="{Binding Filter}" PlaceholderText="In dieser Mod suchen" VerticalAlignment="Bottom" IsVisible="{Binding HasFile}"/>
+    </Grid>
+
+    <Border Grid.Row="1" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="1" Margin="0,0,0,26"><DockPanel>
+      <CheckBox DockPanel.Dock="Bottom" Margin="12,6" IsChecked="{Binding ShowAll}" IsVisible="{Binding Shell.IsHost}" ToolTip.Tip="Viele Server-Mods liefern Datendateien mit, die man selten von Hand ändert"><TextBlock Classes="small" Text="Auch Datendateien zeigen"/></CheckBox>
+      <ScrollViewer><ItemsControl ItemsSource="{Binding Navigation}" Margin="0,4,0,10"><ItemsControl.DataTemplates>
+        <DataTemplate DataType="vm:ConfigHeader"><local:Caps Classes="tag" Margin="14,14,8,6" Text="{Binding Text}"/></DataTemplate>
+        <DataTemplate DataType="vm:ConfigMod"><StackPanel>
+          <Button Classes="nav" Classes.on="{Binding IsSelected}" Command="{Binding $parent[UserControl].((vm:ConfigViewModel)DataContext).OpenModCommand}" CommandParameter="{Binding}">
+            <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Title}"/><Ellipse Grid.Column="1" Width="7" Height="7" Margin="8,0,0,0" Fill="{StaticResource Accent}" IsVisible="{Binding IsChanged}"/></Grid></Button>
+          <ItemsControl ItemsSource="{Binding Areas}" IsVisible="{Binding IsSelected}"><ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:ConfigArea">
+            <Button Classes="nav sub" Classes.on="{Binding IsSelected}" Command="{Binding $parent[UserControl].((vm:ConfigViewModel)DataContext).OpenAreaCommand}" CommandParameter="{Binding}">
+              <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Title}"/><Ellipse Grid.Column="1" Width="7" Height="7" Margin="8,0,0,0" Fill="{StaticResource Accent}" IsVisible="{Binding IsChanged}"/></Grid></Button>
+          </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+        </StackPanel></DataTemplate>
+      </ItemsControl.DataTemplates></ItemsControl></ScrollViewer>
+    </DockPanel></Border>
+
+    <Grid Grid.Row="1" Grid.Column="2" RowDefinitions="Auto,*,Auto">
+      <StackPanel Spacing="10" Margin="0,0,30,12">
+        <StackPanel Spacing="2"><TextBlock FontSize="19" FontWeight="SemiBold" Text="{Binding Mod.Title, FallbackValue=''}"/>
+          <TextBlock Classes="muted" Text="{Binding Heading}" IsVisible="{Binding Heading, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/></StackPanel>
+        <ComboBox ItemsSource="{Binding ModFiles}" SelectedItem="{Binding Selected}" IsVisible="{Binding HasManyFiles}" HorizontalAlignment="Stretch"><ComboBox.ItemTemplate><DataTemplate x:DataType="core:ConfigFile"><TextBlock Text="{Binding Name}"/></DataTemplate></ComboBox.ItemTemplate></ComboBox>
+        <WrapPanel>
+          <Button Classes="primary" Margin="0,0,8,6" Command="{Binding CreatePresetCommand}" IsVisible="{Binding CanCreate}" Content="Preset anlegen"/>
+          <Button Classes="primary" Margin="0,0,8,6" Command="{Binding ActivateCommand}" IsVisible="{Binding CanActivate}" Content="Dieses Preset verwenden"/>
+          <Button Margin="0,0,8,6" Command="{Binding OpenPageCommand}" IsVisible="{Binding HasPage}" Content="Weboberfläche öffnen" ToolTip.Tip="Eigene Seite der Mod im Browser. Der Server muss laufen. Die Zertifikatswarnung ist normal, der Server steht auf diesem PC."/>
+          <Button Margin="0,0,8,6" Command="{Binding OpenProgramCommand}" IsVisible="{Binding HasProgram}" Content="{Binding ProgramText}" ToolTip.Tip="Eigenes Programm der Mod, wird bei Bedarf aus ihrem Archiv in den Spielordner gelegt"/>
+          <Button Margin="0,0,8,6" Command="{Binding ShareCommand}" IsVisible="{Binding CanShare}" Content="Als Vorgabe für alle"/>
+          <Button Classes="link" Margin="0,0,4,6" Command="{Binding ImportCommand}" IsVisible="{Binding HasFile}" Content="Alte Datei übernehmen"/>
+          <Button Classes="link" Margin="0,0,4,6" Command="{Binding OpenFileCommand}" IsVisible="{Binding CanOpenFolder}" Content="Ordner öffnen"/>
+          <Button Classes="link" Margin="0,0,4,6" Command="{Binding RefreshCommand}" Content="Neu laden"/>
+        </WrapPanel>
+        <WrapPanel>
+          <CheckBox Margin="0,0,18,0" IsChecked="{Binding OnlyCustom}" IsVisible="{Binding HasDefaults}" Content="Nur Abweichungen vom Standard"/>
+          <CheckBox IsChecked="{Binding ShowInternal}" IsVisible="{Binding HasInternal}" Content="Interne Kennungen zeigen"/>
+        </WrapPanel>
+        <TextBlock Foreground="{StaticResource Accent}" Text="{Binding Warning}" IsVisible="{Binding Warning, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+        <TextBlock Classes="muted" Text="{Binding Hint}" IsVisible="{Binding Hint, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+      </StackPanel>
+      <ScrollViewer Grid.Row="1" Padding="0,0,30,26"><ItemsControl ItemsSource="{Binding Groups}" VerticalAlignment="Top"><ItemsControl.ItemsPanel><ItemsPanelTemplate><local:CardPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel><ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:SettingGroup">
+        <Border Classes="group" Classes.compact="{Binding Compact}"><StackPanel>
+          <local:Caps Classes="h2" Margin="14,11,14,9" Text="{Binding Title}" IsVisible="{Binding HasTitle}"/>
+          <ItemsControl ItemsSource="{Binding Rows}"/>
+        </StackPanel></Border>
+      </DataTemplate></ItemsControl.ItemTemplate></ItemsControl></ScrollViewer>
+      <Border Grid.Row="2" Background="{StaticResource Raised}" BorderBrush="{StaticResource Accent}" BorderThickness="0,2,0,0" Padding="14,10" Margin="0,0,30,26" IsVisible="{Binding HasChanges}"><Grid ColumnDefinitions="*,Auto,8,Auto">
+        <TextBlock Foreground="{StaticResource Accent}" Text="{Binding ChangeText}" VerticalAlignment="Center"/>
+        <Button Grid.Column="1" Command="{Binding DiscardCommand}" Content="Verwerfen"/>
+        <Button Grid.Column="3" Classes="primary" Command="{Binding SaveCommand}" Content="Speichern"/>
+      </Grid></Border>
+    </Grid>
   </Grid>
 </UserControl>

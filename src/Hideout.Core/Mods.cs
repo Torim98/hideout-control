@@ -1,6 +1,7 @@
 namespace Hideout.Core;
 
-public enum ModArea { Server, Client }
+/// <summary>Root ist der Spielordner, dorthin kommen nur Programme, die der Nutzer selbst öffnet.</summary>
+public enum ModArea { Server, Client, Root }
 public sealed record ModFile(ModArea Area, string Path, string Sha256);
 public sealed record InstalledMod
 {
@@ -361,14 +362,41 @@ public sealed class ModManager(SptInstall install)
     private static bool IsPaper(string path) => Path.GetExtension(path).Equals(".md", StringComparison.OrdinalIgnoreCase)
         || Path.GetFileNameWithoutExtension(path).ToUpperInvariant() is "LICENSE" or "LICENCE" or "README" or "CHANGELOG" or "CREDITS" or "NOTICE";
     private static string SafeKey(string key) => string.Concat(key.Select(c => char.IsLetterOrDigit(c) ? c : '_'));
-    private string AreaRoot(ModArea area) => area == ModArea.Server ? install.ServerMods : install.SyncRoot;
+    private string AreaRoot(ModArea area) => area switch { ModArea.Server => install.ServerMods, ModArea.Client => install.SyncRoot, _ => install.Root };
     private string Locate(ModArea area, string path) => SafePath.Combine(AreaRoot(area), path);
 
     private void Delete(ModFile file)
     {
         var path = Locate(file.Area, file.Path);
         if (!File.Exists(path)) return;
-        File.Delete(path);
+        try { File.Delete(path); }
+        // Das Programm der Mod läuft gerade noch, daran soll ein Update nicht scheitern
+        catch (UnauthorizedAccessException) when (file.Area == ModArea.Root) { return; }
         SafePath.DeleteEmptyParents(path, AreaRoot(file.Area));
     }
+
+    /// <summary>Eigenes Einstellungsprogramm einer Server-Mod, etwa Greed.exe von SVM. Es liegt lose im Archiv und wird nicht mitinstalliert.</summary>
+    public string? Program(string folder)
+    {
+        if (!OperatingSystem.IsWindows() || Owner(folder) is not { } mod || CacheFile(mod.ForgeId.ToString()!, mod.Version) is var archive && !File.Exists(archive)) return null;
+        return Archives.List(archive).FirstOrDefault(entry => !entry.Contains('/') && entry.EndsWith(".exe", StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>Legt das Programm in den Spielordner, wo es seine Mod sucht, und liefert den Pfad.</summary>
+    public async Task<string> PlaceProgram(string folder, CancellationToken token = default)
+    {
+        if (Program(folder) is not { } name || Owner(folder) is not { } mod) throw new HideoutException("Diese Mod hat kein eigenes Programm");
+        var target = Locate(ModArea.Root, name);
+        if (File.Exists(target)) return target;
+        var staging = Path.Combine(install.State, "staging", Guid.NewGuid().ToString("N"));
+        try { await Task.Run(() => Archives.Extract(CacheFile(mod.ForgeId.ToString()!, mod.Version), staging, entry => entry == name ? target : null, null, token), token); }
+        finally { if (Directory.Exists(staging)) Directory.Delete(staging, true); }
+        var mods = List();
+        mods.Find(other => other.Key == mod.Key)?.Files.Add(new ModFile(ModArea.Root, name, Hashes.Sha256(target)));
+        Save(mods);
+        return target;
+    }
+
+    /// <summary>Verwaltete Mod, zu der ein Ordner in user/mods gehört.</summary>
+    public InstalledMod? Owner(string folder) => List().Find(mod => mod is { Enabled: true, ForgeId: not null } && mod.Files.Exists(file => file.Area == ModArea.Server && file.Path.StartsWith(Path.GetFileName(folder) + "/", StringComparison.OrdinalIgnoreCase)));
 }

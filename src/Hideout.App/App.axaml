@@ -17,6 +17,14 @@
     <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#87857A"/><SolidColorBrush x:Key="ComboBoxBackground" Color="#0A0B0A"/><SolidColorBrush x:Key="ComboBoxBackgroundPointerOver" Color="#1A1B18"/><SolidColorBrush x:Key="ComboBoxBorderBrush" Color="#5C5A4E"/>
     <SolidColorBrush x:Key="ComboBoxDropDownBackground" Color="#161715"/><SolidColorBrush x:Key="MenuFlyoutPresenterBackground" Color="#161715"/>
     <local:GeometryConverter x:Key="Geo"/><local:BrushConverter x:Key="Hex"/><local:LogBrushConverter x:Key="LogBrush"/>
+    <local:SettingEditor x:Key="Editor">
+      <local:SettingEditor.Flag><DataTemplate x:DataType="vm:SettingRow"><ToggleSwitch IsChecked="{Binding Flag}" OnContent="An" OffContent="Aus" MinWidth="0"/></DataTemplate></local:SettingEditor.Flag>
+      <local:SettingEditor.Choice><DataTemplate x:DataType="vm:SettingRow"><ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding Choice}" MinWidth="180"/></DataTemplate></local:SettingEditor.Choice>
+      <local:SettingEditor.Input><DataTemplate x:DataType="vm:SettingRow"><StackPanel Orientation="Horizontal" Spacing="12">
+        <Slider IsVisible="{Binding HasRange}" Minimum="{Binding Min}" Maximum="{Binding Max}" Value="{Binding Slide}" VerticalAlignment="Center"/>
+        <Border Width="24" Height="24" BorderBrush="{StaticResource Line}" BorderThickness="1" IsVisible="{Binding Color, Converter={x:Static ObjectConverters.IsNotNull}}" Background="{Binding Color, Converter={StaticResource Hex}, TargetNullValue={x:Null}}"/>
+        <TextBox Text="{Binding Value}" Width="{Binding EditorWidth}" Height="{Binding EditorHeight}" AcceptsReturn="{Binding IsMultiline}" VerticalAlignment="Center"/></StackPanel></DataTemplate></local:SettingEditor.Input>
+    </local:SettingEditor>
   </Application.Resources>
   <Application.DataTemplates>
     <DataTemplate DataType="vm:HostViewModel"><v:HostView/></DataTemplate>
@@ -30,15 +38,11 @@
     <DataTemplate DataType="vm:SettingRow"><StackPanel>
       <local:Caps Classes="h2" Margin="0,14,0,8" Text="{Binding Header}" IsVisible="{Binding Header, Converter={x:Static ObjectConverters.IsNotNull}}"/>
       <Border Classes="row"><Grid ColumnDefinitions="*,16,Auto,Auto">
-        <StackPanel VerticalAlignment="Center"><TextBlock FontWeight="SemiBold" Text="{Binding Title}"/>
+        <StackPanel VerticalAlignment="Center" Background="Transparent" ToolTip.Tip="{Binding Key}"><TextBlock FontWeight="SemiBold" Text="{Binding Title}"/>
           <TextBlock Classes="muted small" Text="{Binding Note}" IsVisible="{Binding Note, Converter={x:Static ObjectConverters.IsNotNull}}"/>
           <TextBlock Classes="small" Foreground="{StaticResource Bad}" Text="{Binding Problem}" IsVisible="{Binding Problem, Converter={x:Static ObjectConverters.IsNotNull}}"/></StackPanel>
         <Button Grid.Column="2" Classes="link" Command="{Binding ResetCommand}" IsVisible="{Binding CanReset}" Content="Standard" VerticalAlignment="Center"/>
-        <Panel Grid.Column="3" VerticalAlignment="Center">
-          <ToggleSwitch IsVisible="{Binding IsFlag}" IsChecked="{Binding Flag}" OnContent="An" OffContent="Aus"/>
-          <ComboBox IsVisible="{Binding IsChoice}" ItemsSource="{Binding Choices}" SelectedItem="{Binding Choice}" MinWidth="180"/>
-          <StackPanel IsVisible="{Binding IsText}" Orientation="Horizontal" Spacing="12"><Slider IsVisible="{Binding HasRange}" Width="200" Minimum="{Binding Min}" Maximum="{Binding Max}" Value="{Binding Slide}" VerticalAlignment="Center"/><TextBox Text="{Binding Value}" MinWidth="90" MaxWidth="260" VerticalAlignment="Center"/></StackPanel>
-        </Panel>
+        <ContentControl Grid.Column="3" VerticalAlignment="Center" Content="{Binding}" ContentTemplate="{StaticResource Editor}"/>
       </Grid></Border>
     </StackPanel></DataTemplate>
     <DataTemplate DataType="vm:LeaderboardViewModel"><v:LeaderboardView/></DataTemplate>
@@ -62,6 +66,11 @@
     <Style Selector="TextBlock.small"><Setter Property="FontSize" Value="12"/></Style>
     <Style Selector="Border.card"><Setter Property="Background" Value="{StaticResource Panel}"/><Setter Property="BorderBrush" Value="{StaticResource Edge}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Padding" Value="18"/></Style>
     <Style Selector="Border.row"><Setter Property="Background" Value="{StaticResource Panel}"/><Setter Property="BorderBrush" Value="{StaticResource Line}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Padding" Value="14,10"/><Setter Property="Margin" Value="0,0,0,4"/></Style>
+    <Style Selector="Border.row Slider"><Setter Property="Width" Value="180"/><Setter Property="Margin" Value="0,-8"/></Style>
+    <!-- In einer Karte trennen Linien die Werte, nicht eigene Kästen -->
+    <Style Selector="Border.group"><Setter Property="Background" Value="{StaticResource Panel}"/><Setter Property="BorderBrush" Value="{StaticResource Edge}"/><Setter Property="BorderThickness" Value="1"/></Style>
+    <Style Selector="Border.group Border.row"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderBrush" Value="#2A2A26"/><Setter Property="BorderThickness" Value="0,1,0,0"/><Setter Property="Margin" Value="0"/><Setter Property="Padding" Value="14,6"/><Setter Property="MinHeight" Value="46"/></Style>
+    <Style Selector="Border.compact Slider"><Setter Property="Width" Value="72"/></Style>
     <Style Selector="Border.row:pointerover"><Setter Property="BorderBrush" Value="#6B685A"/></Style>
     <Style Selector="Button, ToggleButton"><Setter Property="Padding" Value="14,8"/><Setter Property="Background" Value="{StaticResource Raised}"/><Setter Property="Foreground" Value="{StaticResource Fg}"/><Setter Property="BorderBrush" Value="#4A4940"/><Setter Property="BorderThickness" Value="1"/><Setter Property="FontWeight" Value="Medium"/></Style>
     <!-- Wie im Spielmenü: Unter der Maus kehrt sich die Schaltfläche um -->

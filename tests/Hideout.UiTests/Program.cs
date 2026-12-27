@@ -70,6 +70,20 @@ await session.Dispatch<int>(async () =>
             }
             if (page is ConfigViewModel files && role == "host")
             {
+                // Mit echten Mods im SPT-Ordner: jeden Bereich jeder Mod anzeigen, nichts darf sich dabei ändern
+                foreach (var mod in files.Navigation.OfType<ConfigMod>().ToList())
+                {
+                    await files.OpenModCommand.ExecuteAsync(mod);
+                    if (files.CanCreate) { Shot(window, $"{role}-{page.Title}-svm-leer"); await files.CreatePresetCommand.ExecuteAsync(null); }
+                    foreach (var area in files.Mod!.Areas.Select(area => (ConfigArea?)area).DefaultIfEmpty().ToList())
+                    {
+                        if (area is not null) files.OpenAreaCommand.Execute(area);
+                        var clock = System.Diagnostics.Stopwatch.StartNew();
+                        Shot(window, $"{role}-{page.Title}-{string.Concat($"{mod.Category}-{mod.Title}-{area?.Title}".Select(c => char.IsLetterOrDigit(c) || c == '-' ? c : '_'))}");
+                        if (clock.ElapsedMilliseconds > 1000) Console.WriteLine($"  langsam: {clock.ElapsedMilliseconds} ms bei {files.Rows.Count} Werten");
+                        if (files.HasChanges || files.Rows.Any(row => row.IsChanged)) throw new InvalidOperationException($"{mod.Title} ändert sich beim Anzeigen: {files.Rows.FirstOrDefault(row => row.IsChanged)?.Entry.Id}");
+                    }
+                }
                 files.Selected = files.Files.Single(file => file.Path.EndsWith("fov.cfg"));
                 await Task.Delay(400);
                 Dispatcher.UIThread.RunJobs();

@@ -10,7 +10,9 @@ namespace Hideout.App.ViewModels;
 public sealed partial class SettingRow(ConfigEntry entry, double step = 0, Action? changed = null) : ObservableObject
 {
     public ConfigEntry Entry { get; } = entry;
-    public string Title => Entry.Key;
+    public string Title => Entry.Title ?? Entry.Key;
+    /// <summary>Schlüssel in der Datei, für Anleitungen und Foren.</summary>
+    public string? Key => Entry.Title is null || Entry.Title == Entry.Key ? null : string.Join(" › ", Entry.Path.Append(Entry.Key));
     public string? Note => Entry.Description;
     public string? Header { get; init; }
     public bool IsFlag => Entry.Kind == ConfigKind.Flag;
@@ -19,18 +21,24 @@ public sealed partial class SettingRow(ConfigEntry entry, double step = 0, Actio
     public bool HasRange => Entry is { Kind: ConfigKind.Number, Min: not null, Max: not null } && Entry.Max > Entry.Min;
     public double Min => Entry.Min ?? 0;
     public double Max => Entry.Max ?? 1;
-    public IReadOnlyList<string> Choices => Entry.Choices;
-    public bool CanReset => Entry.Default is { } standard && standard != Value && Entry.Problem(standard) is null;
+    public IReadOnlyList<string> Choices { get; } = entry.Choices.Select(choice => Name(entry, choice)).ToList();
+    private static string Name(ConfigEntry entry, string value) => entry.Names?.GetValueOrDefault(value) ?? value;
+    public bool IsMultiline => Entry.Multiline && (Entry.Value.Contains('\n') || Entry.Default?.Contains('\n') == true);
+    public double EditorWidth => Entry.Kind == ConfigKind.Number ? 96 : Entry.Value.Length > 24 || IsMultiline ? 280 : 180;
+    public double EditorHeight => IsMultiline ? 140 : double.NaN;
+    /// <summary>Farbwert als Vorschau, sonst null.</summary>
+    public string? Color => Entry.Kind == ConfigKind.Text && Value.Length is 7 or 9 && Value[0] == '#' && Value.Skip(1).All(char.IsAsciiHexDigit) ? Value : null;
+    public bool CanReset => Entry.Default is { } standard && !Entry.IsDefault(Value) && Entry.Problem(standard) is null;
     public bool IsChanged => Value != Entry.Value;
     public string? Problem => Entry.Problem(Value);
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(Flag), nameof(Slide), nameof(Choice), nameof(Problem), nameof(IsChanged), nameof(CanReset))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(Flag), nameof(Slide), nameof(Choice), nameof(Problem), nameof(IsChanged), nameof(CanReset), nameof(Color))]
     public partial string Value { get; set; } = entry.Value;
     partial void OnValueChanged(string value) => changed?.Invoke();
 
     public bool Flag { get => Value == "true"; set => Value = value ? "true" : "false"; }
     // Beim Neuaufbau der Liste meldet die Auswahl kurz null, das ist keine Eingabe
-    public string? Choice { get => Value; set { if (value is not null) Value = value; } }
+    public string? Choice { get => Name(Entry, Value); set { if (value is not null) Value = Entry.Choices.FirstOrDefault(choice => Name(Entry, choice) == value) ?? value; } }
     public double Slide
     {
         get => ConfigEntry.Number(Value, out var number) ? number : Min;
@@ -38,7 +46,7 @@ public sealed partial class SettingRow(ConfigEntry entry, double step = 0, Actio
         {
             // Auch ein unsichtbarer Regler meldet seinen begrenzten Wert zurück, das ist keine Eingabe
             if (!HasRange || !ConfigEntry.Number(Value, out var current) || current < Min || current > Max || Math.Abs(current - value) < 1e-9) return;
-            var unit = step > 0 ? step : Entry.Value.Contains('.') || Max - Min <= 5 ? 0.01 : 1;
+            var unit = step > 0 ? step : Entry.Whole is { } whole ? whole ? 1 : 0.01 : Entry.Value.Contains('.') || Max - Min <= 5 ? 0.01 : 1;
             Value = Math.Clamp(Math.Round(value / unit) * unit, Min, Max).ToString("0.####", CultureInfo.InvariantCulture);
         }
     }
@@ -46,62 +54,185 @@ public sealed partial class SettingRow(ConfigEntry entry, double step = 0, Actio
     [RelayCommand] private void Reset() { if (Entry.Default is { } standard) Value = standard; }
 }
 
+/// <summary>Karte mit zusammengehörigen Werten.</summary>
+public sealed record SettingGroup(string? Title, List<SettingRow> Rows)
+{
+    public bool HasTitle => Title is not null;
+    /// <summary>Kurze Karten stehen nebeneinander.</summary>
+    public bool Compact => HasTitle && Rows.Count <= 4 && Rows.All(row => row is { Note: null, IsChoice: false } && row.Entry.Kind != ConfigKind.Text && row.Title.Length <= 22);
+}
+
+public sealed record ConfigHeader(string Text);
+
+/// <summary>Bereich einer Mod in der Navigation.</summary>
+public sealed partial class ConfigArea(string title) : ObservableObject
+{
+    public string Title { get; } = title;
+    [ObservableProperty] public partial bool IsSelected { get; set; }
+    [ObservableProperty] public partial bool IsChanged { get; set; }
+}
+
+/// <summary>Mod in der Navigation, samt ihren Dateien und ihrer eigenen Oberfläche.</summary>
+public sealed partial class ConfigMod(string title, string category) : ObservableObject
+{
+    public string Title { get; } = title;
+    public string Category { get; } = category;
+    public string? Folder { get; init; }
+    public string? Page { get; init; }
+    public string? Program { get; init; }
+    public List<ConfigFile> Files { get; } = [];
+    public ObservableCollection<ConfigArea> Areas { get; } = [];
+    [ObservableProperty] public partial bool IsSelected { get; set; }
+    [ObservableProperty] public partial bool IsChanged { get; set; }
+}
+
 /// <summary>Einstellungen aller Mods, ohne Dateien von Hand zu bearbeiten.</summary>
 public sealed partial class ConfigViewModel(ShellViewModel shell) : PageViewModel(shell, "Mod-Einstellungen", Icons.Sliders)
 {
     private const int MaxRows = 250;
-    private const string Own = "Client (nur bei dir)", Shared = "Vorgabe für alle", Game = "Spiel (alle Werte)";
+    private const string Own = "Client (nur bei dir)", Shared = "Vorgabe für alle", Game = "Spiel (alle Werte)", Servers = "Server-Mods";
     private readonly Dictionary<string, Dictionary<string, string>> _open = [];
     private ConfigDocument? _document;
+    private GameNames? _names;
+    private Svm? _svm;
+    private string? _area;
     private bool _loading;
 
+    /// <summary>Überschriften und Mods in einer Liste.</summary>
+    public ObservableCollection<object> Navigation { get; } = [];
     public ObservableCollection<ConfigFile> Files { get; } = [];
+    public ObservableCollection<ConfigFile> ModFiles { get; } = [];
     public ObservableCollection<SettingRow> Rows { get; } = [];
+    [ObservableProperty] public partial IReadOnlyList<SettingGroup> Groups { get; set; } = [];
     [ObservableProperty] public partial ConfigFile? Selected { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasPage), nameof(HasProgram), nameof(ProgramText), nameof(IsSvm), nameof(CanOpenFolder))] public partial ConfigMod? Mod { get; set; }
+    [ObservableProperty] public partial string Heading { get; set; } = "";
     [ObservableProperty] public partial string Filter { get; set; } = "";
     [ObservableProperty] public partial bool ShowAll { get; set; }
+    [ObservableProperty] public partial bool OnlyCustom { get; set; }
+    [ObservableProperty] public partial bool HasDefaults { get; set; }
+    [ObservableProperty] public partial bool ShowInternal { get; set; }
+    [ObservableProperty] public partial bool HasInternal { get; set; }
     [ObservableProperty] public partial string? Hint { get; set; }
+    [ObservableProperty] public partial string? Warning { get; set; }
     [ObservableProperty] public partial string ChangeText { get; set; } = "";
     [ObservableProperty] public partial bool HasChanges { get; set; }
     [ObservableProperty] public partial bool CanShare { get; set; }
     [ObservableProperty] public partial bool HasFile { get; set; }
+    [ObservableProperty] public partial bool HasManyFiles { get; set; }
+    [ObservableProperty] public partial bool CanCreate { get; set; }
+    [ObservableProperty] public partial bool CanActivate { get; set; }
 
-    public override Task Load()
+    public bool HasPage => Mod?.Page is not null;
+    public bool HasProgram => Mod?.Program is not null;
+    public string ProgramText => $"{Path.GetFileNameWithoutExtension(Mod?.Program)} öffnen";
+    public bool IsSvm => Svm.IsSvm(Mod?.Folder);
+    public bool CanOpenFolder => Mod is not null;
+    private IEnumerable<ConfigMod> Mods => Navigation.OfType<ConfigMod>();
+
+    public override async Task Load()
     {
-        var keep = Selected?.Path;
-        var files = new List<ConfigFile>();
+        var (keep, keepMod) = (Selected?.Path, Mod);
+        var mods = await Task.Run(Find);
+        _names = null;
+        _loading = true;
+        Files.Clear();
+        Navigation.Clear();
+        foreach (var category in mods.GroupBy(mod => mod.Category))
+        {
+            Navigation.Add(new ConfigHeader(category.Key));
+            foreach (var mod in category) { Navigation.Add(mod); foreach (var file in mod.Files) Files.Add(file); mod.IsChanged = mod.Files.Exists(IsOpen); }
+        }
+        _loading = false;
+        var target = Mods.FirstOrDefault(mod => mod.Files.Exists(file => file.Path == keep)) ?? Mods.FirstOrDefault(mod => mod.Title == keepMod?.Title && mod.Category == keepMod.Category) ?? Mods.FirstOrDefault(mod => mod.Files.Count > 0) ?? Mods.FirstOrDefault();
+        Enter(target, target?.Files.Find(file => file.Path == keep), _area);
+    }
+
+    private List<ConfigMod> Find()
+    {
+        var mods = new List<ConfigMod>();
         if (Shell.IsHost && Shell.HostInstall is { HasServer: true } host)
         {
-            files.AddRange(ConfigFiles.Server(host, ShowAll));
-            files.AddRange(ConfigFiles.Client(host.SyncRoot, Shared));
+            var files = ConfigFiles.Server(host, ShowAll).ToLookup(file => file.Folder);
+            var manager = new ModManager(host);
+            foreach (var folder in Directory.Exists(host.ServerMods) ? Directory.GetDirectories(host.ServerMods).Where(folder => Path.GetFileName(folder) != "HideoutControl").Order(StringComparer.OrdinalIgnoreCase) : Enumerable.Empty<string>())
+            {
+                string? program = null;
+                try { program = manager.Program(folder); } catch (Exception ex) when (ex is not OutOfMemoryException) { }
+                var mod = new ConfigMod(manager.Owner(folder)?.Name ?? Path.GetFileName(folder), Servers) { Folder = folder, Page = ModPages.Find(folder), Program = program };
+                mod.Files.AddRange(files[folder]);
+                if (mod.Files.Count > 0 || mod.Page is not null || mod.Program is not null || Svm.IsSvm(folder)) mods.Add(mod);
+            }
+            Add(ConfigFiles.Client(host.SyncRoot, Shared));
         }
         if (Shell.PlayerInstall is { HasGame: true } player)
         {
-            files.AddRange(ConfigFiles.Client(player.Root, Own));
+            Add(ConfigFiles.Client(player.Root, Own));
             var folder = new GameSettings(player).Folder;
-            if (Directory.Exists(folder)) files.AddRange(Directory.GetFiles(folder, "*.ini").Select(file => new ConfigFile(Game, Path.GetFileName(file), file)));
+            if (Directory.Exists(folder)) Add(Directory.GetFiles(folder, "*.ini").Select(file => new ConfigFile(Game, Path.GetFileName(file), file)));
         }
-        _loading = true;
-        Files.Clear();
-        foreach (var file in files) Files.Add(file);
-        _loading = false;
-        Selected = Files.FirstOrDefault(file => file.Path == keep) ?? Files.FirstOrDefault();
-        Read();
-        return Task.CompletedTask;
+        return mods;
+
+        void Add(IEnumerable<ConfigFile> files) { foreach (var file in files) { var mod = new ConfigMod(file.Group == Game ? file.ShortName : file.Name, file.Group); mod.Files.Add(file); mods.Add(mod); } }
     }
 
-    partial void OnSelectedChanged(ConfigFile? value) { if (!_loading) _ = Shell.Guard(() => { Read(); return Task.CompletedTask; }); }
+    private bool IsOpen(ConfigFile file) => _open.TryGetValue(file.Path, out var changes) && changes.Count > 0;
+
+    private void Enter(ConfigMod? mod, ConfigFile? file = null, string? area = null)
+    {
+        _loading = true;
+        foreach (var other in Mods) other.IsSelected = other == mod;
+        if (Mod != mod) Mod?.Areas.Clear();
+        Mod = mod;
+        _svm = IsSvm ? new Svm(mod!.Folder!) : null;
+        ModFiles.Clear();
+        foreach (var own in mod?.Files ?? []) ModFiles.Add(own);
+        HasManyFiles = ModFiles.Count > 1;
+        // Bei SVM zählt das Preset, das der Server lädt
+        Selected = file ?? mod?.Files.Find(own => _svm?.Active is { } active && IsPreset(own) && own.ShortName == active) ?? mod?.Files.FirstOrDefault();
+        _area = area;
+        _loading = false;
+        Read();
+    }
+
+    private static bool IsPreset(ConfigFile file) => file.Name.StartsWith("Presets/", StringComparison.OrdinalIgnoreCase);
+
+    partial void OnSelectedChanged(ConfigFile? value)
+    {
+        if (_loading || value is null) return;
+        _ = Shell.Guard(() => { if (Mod?.Files.Contains(value) == true) Read(); else Enter(Mods.FirstOrDefault(mod => mod.Files.Contains(value)), value); return Task.CompletedTask; });
+    }
     partial void OnFilterChanged(string value) => Show();
+    partial void OnOnlyCustomChanged(bool value) => Show();
+    partial void OnShowInternalChanged(bool value) => Show();
     partial void OnShowAllChanged(bool value) => _ = Shell.Guard(Load);
+
+    [RelayCommand] private Task OpenMod(ConfigMod mod) => Shell.Guard(() => { Clear(); Enter(mod); return Task.CompletedTask; });
+    [RelayCommand] private void OpenArea(ConfigArea area) { Clear(); _area = area.Title; Show(); }
+    private void Clear() { _loading = true; Filter = ""; _loading = false; }
 
     private void Read()
     {
         _document = null;
         HasFile = Selected is not null;
         CanShare = Shell.IsHost && Selected?.Group == Own && Shell.HostInstall is { HasServer: true };
+        CanCreate = _svm is { CanCreate: true } && Mod?.Files.Exists(IsPreset) != true;
+        CanActivate = _svm is not null && Selected is { } preset && IsPreset(preset) && _svm.Active != preset.ShortName;
+        Mod?.Areas.Clear();
         if (Selected is { } file)
-            try { _document = ConfigDocument.Load(file.Path); }
-            catch (Exception ex) when (ex is IOException or HideoutException) { Rows.Clear(); Hint = ex.Message; Count(); return; }
+            try
+            {
+                var document = ConfigDocument.Load(file.Path);
+                if (IsPreset(file)) _svm?.Apply(document);
+                _names ??= new GameNames(Shell.HostInstall ?? Shell.PlayerInstall);
+                ModLabels.Apply(document, file.Folder is { } folder ? Path.GetFileName(folder) : file.Name, id => _names[id]);
+                _document = document;
+                var areas = document.Entries.GroupBy(entry => entry.Area).OrderBy(area => area.Key == ModLabels.General && area.Count() == 1).Select(area => area.Key).ToList();
+                if (areas.Count > 1) foreach (var area in areas) Mod?.Areas.Add(new ConfigArea(area));
+                if (_area is null || !areas.Contains(_area)) _area = areas.FirstOrDefault();
+            }
+            catch (Exception ex) when (ex is IOException or HideoutException) { (Groups, Warning, HasDefaults, HasInternal) = ([], null, false, false); Rows.Clear(); Hint = ex.Message; Count(); return; }
+        (HasDefaults, HasInternal) = (_document?.Entries.Exists(entry => entry.Default is not null) == true, _document?.Entries.Exists(entry => entry.IsInternal) == true);
         Show();
     }
 
@@ -109,19 +240,34 @@ public sealed partial class ConfigViewModel(ShellViewModel shell) : PageViewMode
 
     private void Show()
     {
+        if (_loading) return;
         Rows.Clear();
-        if (_document is null) { Hint = "Noch keine Einstellungen. Server-Mods bringen sie mit, Client-Mods legen sie beim ersten Spielstart an."; Count(); return; }
-        var found = _document.Entries.DistinctBy(entry => entry.Id).Where(entry => Filter.Length == 0 || $"{entry.Section} {entry.Key} {entry.Description}".Contains(Filter, StringComparison.OrdinalIgnoreCase)).ToList();
-        string? section = null;
-        foreach (var entry in found.Take(MaxRows))
+        foreach (var area in Mod?.Areas ?? []) area.IsSelected = Filter.Length == 0 && area.Title == _area;
+        Heading = Filter.Length > 0 ? "Suche" : Mod?.Areas.Count > 0 ? _area ?? "" : "";
+        if (_document is null)
+        {
+            Groups = [];
+            Hint = Mod is null ? "Noch keine Einstellungen. Server-Mods bringen sie mit, Client-Mods legen sie beim ersten Spielstart an."
+                : CanCreate ? "SVM hat noch kein Preset und ändert deshalb nichts am Spiel. Lege eins mit den Standardwerten an, danach stellst du hier alles ein."
+                : HasPage ? "Hier gibt es keine Einstellungsdatei. Manche Mods legen sie beim ersten Serverstart an, sonst hilft die eigene Oberfläche der Mod." : "Diese Mod hat noch keine Einstellungsdatei.";
+            Count();
+            return;
+        }
+        var changes = Changes;
+        var found = _document.Entries.DistinctBy(entry => entry.Id)
+            .Where(entry => Filter.Length > 0 ? $"{entry.Area} {entry.Group} {entry.Title} {entry.Key} {entry.Description}".Contains(Filter, StringComparison.OrdinalIgnoreCase) : entry.Area == _area)
+            .Where(entry => (ShowInternal || !entry.IsInternal) && (!OnlyCustom || !HasDefaults || !entry.IsDefault(changes.GetValueOrDefault(entry.Id) ?? entry.Value))).ToList();
+        foreach (var entry in found.OrderByDescending(entry => entry.IsMaster).Take(MaxRows))
         {
             SettingRow? row = null;
-            row = new SettingRow(entry, 0, () => Track(row!)) { Header = entry.Section != section && entry.Section.Length > 0 ? entry.Section : null };
-            if (Changes.TryGetValue(entry.Id, out var value)) row.Value = value;
-            section = entry.Section;
+            row = new SettingRow(entry, 0, () => Track(row!));
+            if (changes.TryGetValue(entry.Id, out var value)) row.Value = value;
             Rows.Add(row);
         }
-        Hint = found.Count == 0 ? Filter.Length > 0 ? "Nichts gefunden" : "Diese Datei enthält keine einzelnen Werte" : found.Count > MaxRows ? $"{MaxRows} von {found.Count} Werten, bitte die Suche nutzen" : null;
+        // Werte ohne Gruppe zuerst, danach die Gruppen wie in der Datei
+        Groups = Rows.GroupBy(row => Filter.Length == 0 ? row.Entry.Group : row.Entry.Group is { } group && group != row.Entry.Area ? $"{row.Entry.Area} › {group}" : row.Entry.Area)
+            .OrderBy(group => group.Key is not null).Select(group => new SettingGroup(group.Key, group.ToList())).ToList();
+        Hint = found.Count == 0 ? Filter.Length > 0 ? "Nichts gefunden" : OnlyCustom ? "Hier steht alles auf Standard" : "Dieser Bereich enthält keine einzelnen Werte" : found.Count > MaxRows ? $"{MaxRows} von {found.Count} Werten, bitte die Suche nutzen" : null;
         Count();
     }
 
@@ -133,8 +279,13 @@ public sealed partial class ConfigViewModel(ShellViewModel shell) : PageViewMode
 
     private void Count()
     {
-        var count = Changes.Count;
+        var changes = Changes;
+        var count = changes.Count;
         (HasChanges, ChangeText) = (count > 0, count switch { 0 => "", 1 => "1 Änderung nicht gespeichert", _ => $"{count} Änderungen nicht gespeichert" });
+        if (Mod is not null) Mod.IsChanged = Mod.Files.Exists(IsOpen);
+        foreach (var area in Mod?.Areas ?? []) area.IsChanged = count > 0 && _document?.Entries.Exists(entry => entry.Area == area.Title && changes.ContainsKey(entry.Id)) == true;
+        var master = Filter.Length > 0 ? null : _document?.Entries.Find(entry => entry.IsMaster && entry.Area == _area);
+        Warning = CanActivate ? "Der Server lädt gerade ein anderes Preset." : master is not null && (changes.GetValueOrDefault(master.Id) ?? master.Value) == "false" ? $"„{master.Title}“ ist aus, die Werte in diesem Bereich wirken deshalb nicht." : null;
     }
 
     [RelayCommand] private Task Save() => Shell.Guard(() =>
@@ -150,6 +301,41 @@ public sealed partial class ConfigViewModel(ShellViewModel shell) : PageViewMode
     });
 
     [RelayCommand] private void Discard() { if (Selected is { } file) _open.Remove(file.Path); Show(); }
+
+    [RelayCommand] private Task CreatePreset() => Shell.Guard(async () =>
+    {
+        if (_svm is null || Shell.HostInstall is not { } host) return;
+        _svm.Create("Hideout", host.Version()?.Spt ?? Shell.Settings.TargetSpt);
+        await Load();
+        Shell.Show("Preset „Hideout“ angelegt und aktiv. Schalte die Bereiche ein, die du ändern willst.");
+    });
+
+    [RelayCommand] private Task Activate() => Shell.Guard(() =>
+    {
+        if (_svm is null || Selected is not { } file) return Task.CompletedTask;
+        _svm.Activate(file.ShortName);
+        Read();
+        Shell.Show($"Preset „{file.ShortName}“ ist aktiv{(Shell.Server is { IsRunning: true } ? ", gilt nach einem Neustart des Servers" : "")}");
+        return Task.CompletedTask;
+    });
+
+    [RelayCommand] private Task OpenPage() => Shell.Guard(() =>
+    {
+        if (Mod?.Page is not { } page) return Task.CompletedTask;
+        if (Shell.Server is not { IsRunning: true }) throw new HideoutException("Die Weboberfläche läuft im Server. Bitte starte ihn zuerst.");
+        Shell.Desktop.Open($"https://127.0.0.1:{Shell.Settings.Port}{page}");
+        return Task.CompletedTask;
+    });
+
+    [RelayCommand] private Task OpenProgram() => Shell.Guard(async () =>
+    {
+        if (Mod?.Folder is not { } folder || Shell.HostInstall is not { } host) return;
+        if (Changes.Count > 0) throw new HideoutException("Bitte zuerst speichern");
+        Shell.Desktop.Open(await new ModManager(host).PlaceProgram(folder));
+        Shell.Show("Lade diese Seite neu, wenn du dort etwas gespeichert hast");
+    });
+
+    [RelayCommand] private Task Refresh() => Shell.Guard(Load);
 
     [RelayCommand] private Task Import() => Shell.Guard(async () =>
     {
@@ -171,7 +357,7 @@ public sealed partial class ConfigViewModel(ShellViewModel shell) : PageViewMode
         return Load();
     });
 
-    [RelayCommand] private void OpenFile() { if (Selected is { } file) Shell.Desktop.Open(Path.GetDirectoryName(file.Path)!); }
+    [RelayCommand] private void OpenFile() { if ((Selected is { } file ? Path.GetDirectoryName(file.Path) : Mod?.Folder) is { } folder) Shell.Desktop.Open(folder); }
 }
 
 public sealed record OldSettings(string Name, string Folder);

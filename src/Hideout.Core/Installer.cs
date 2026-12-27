@@ -43,6 +43,12 @@ public static class Archives
         catch (Exception ex) when (ex is not (OutOfMemoryException or UnauthorizedAccessException)) { return false; }
     }
 
+    public static List<string> List(string archive)
+    {
+        using var source = SharpCompress.Archives.ArchiveFactory.Open(archive, new ReaderOptions());
+        return source.Entries.Where(entry => !entry.IsDirectory && entry.Key is not null).Select(entry => entry.Key!.Replace('\\', '/')).ToList();
+    }
+
     private static bool IsSevenZip(string archive)
     {
         using var file = File.OpenRead(archive);

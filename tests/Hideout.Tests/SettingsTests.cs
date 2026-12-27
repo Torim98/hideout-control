@@ -54,6 +54,51 @@ public class SettingsTests
     }
 
     [Fact]
+    public void Grenzen_mit_Komma_und_ganze_Zahlen()
+    {
+        var document = ConfigDocument.Parse("[A | B]\n\n# Setting type: Single\n# Default value: 1\n# Acceptable value range: From 0,5 to 1,5\nScale = 1\n\n# Setting type: Int32\n# Default value: 5\nZahl = 5\n");
+        Assert.Equal((0.5, 1.5, false), (document.Entries[0].Min, document.Entries[0].Max, document.Entries[0].Whole));
+        Assert.Null(document.Entries[0].Problem("1.25"));
+        Assert.Equal("Nur ganze Zahlen", document.Entries[1].Problem("5.5"));
+        Assert.True(document.Entries[0].IsDefault("1.0"));
+    }
+
+    [Theory]
+    [InlineData("BadItemPerSlotMaxValue", "Bad item per slot max value")]
+    [InlineData("enableUSECOnly", "Enable USEC only")]
+    [InlineData("Health_blacked", "Health blacked")]
+    [InlineData("IL2CPP", "IL2CPP")]
+    [InlineData("tier1Chance", "Tier1 chance")]
+    [InlineData("Show Feed", "Show Feed")]
+    public void Schluessel_werden_lesbar(string key, string title) => Assert.Equal(title, ModLabels.Humanize(key));
+
+    [Fact]
+    public void Beschriftung_aendert_nur_die_Anzeige()
+    {
+        const string preset = "{\"PresetVersion\":50,\"Raids\":{\"EnableRaids\":false,\"Season\":2,\"RaidEvents\":{\"KillaFactory\":true}},\"Bots\":{\"Boss\":{\"ArmorMin\":85}},\"Namen\":\"a\\r\\nb\"}";
+        var document = ConfigDocument.Parse(preset);
+        ModLabels.Apply(document, "[SVM] Server Value Modifier", _ => null);
+        var entries = document.Entries.ToDictionary(entry => entry.Id);
+        Assert.False(entries.ContainsKey("PresetVersion"));
+        Assert.True(entries["Raids/EnableRaids"].IsMaster);
+        Assert.Equal((ConfigKind.Choice, "Winter"), (entries["Raids/Season"].Kind, entries["Raids/Season"].Names!["2"]));
+        Assert.Equal(("Raids", "Ereignisse", "Killa auf Factory"), (entries["Raids/RaidEvents/KillaFactory"].Area, entries["Raids/RaidEvents/KillaFactory"].Group, entries["Raids/RaidEvents/KillaFactory"].Title));
+        Assert.Equal(("Bots und Bosse", "Haltbarkeit: Boss", "Rüstung von"), (entries["Bots/Boss/ArmorMin"].Area, entries["Bots/Boss/ArmorMin"].Group, entries["Bots/Boss/ArmorMin"].Title));
+        Assert.Equal(preset.Replace("\"Season\":2", "\"Season\":3").Replace("a\\r\\nb", "a\\r\\nc"), document.With(new Dictionary<string, string> { ["Raids/Season"] = "3", ["Namen"] = "a\nc" }));
+    }
+
+    [Fact]
+    public void Listen_und_Kennungen_bekommen_Namen()
+    {
+        const string id = "5447a9cd4bdc2dbd208b4567";
+        var document = ConfigDocument.Parse($$"""{"oben":[{"uid":"66a259bc0080c7eb925db101","name":"Jacke"}],"waffen":{"{{id}}":5},"ziel":"{{id}}"}""");
+        ModLabels.Apply(document, "x", known => known == id ? "M4A1" : null);
+        Assert.Equal(("Jacke", true), (document.Entries[0].Group, document.Entries[0].IsInternal));
+        Assert.Equal("M4A1", document.Entries[2].Title);
+        Assert.Equal(("M4A1", false), (document.Entries[3].Description, document.Entries[3].IsInternal));
+    }
+
+    [Fact]
     public void Spieleinstellungen_warten_auf_den_ersten_Start()
     {
         using var temp = new TempFolder();

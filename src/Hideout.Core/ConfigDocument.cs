@@ -17,14 +17,33 @@ public sealed record ConfigEntry(string Id, string Section, string Key, ConfigKi
     internal int Start { get; init; }
     internal int Length { get; init; }
     internal bool InArray { get; init; }
+    /// <summary>Bereiche über dem Wert, von außen nach innen.</summary>
+    public IReadOnlyList<string> Path { get; init; } = [];
+
+    // Lesbare Fassung, siehe ModLabels
+    public string? Title { get; init; }
+    public string Area { get; init; } = "";
+    public string? Group { get; init; }
+    /// <summary>Anzeigetexte zu <see cref="Choices"/>.</summary>
+    public IReadOnlyDictionary<string, string>? Names { get; init; }
+    /// <summary>Ohne diesen Schalter wirkt im ganzen Bereich nichts.</summary>
+    public bool IsMaster { get; init; }
+    /// <summary>Interne Kennung, zu der es keinen Namen gibt.</summary>
+    public bool IsInternal { get; init; }
+    /// <summary>Ganze Zahl verlangt, null heißt unbekannt.</summary>
+    public bool? Whole { get; init; }
+    public bool Multiline { get; init; }
+
+    public bool IsDefault(string value) => Default is null || Default == value
+        || (Kind == ConfigKind.Number && Number(Default, out var standard) && Number(value, out var number) && standard == number);
 
     /// <summary>Null, wenn der Wert passt, sonst der Grund.</summary>
     public string? Problem(string value) => Kind switch
     {
         ConfigKind.Flag => value is "true" or "false" ? null : "Nur an oder aus",
         ConfigKind.Choice => Choices.Contains(value) ? null : "Kein erlaubter Wert",
-        ConfigKind.Number => !Number(value, out var number) ? "Keine gültige Zahl" : number < Min || number > Max ? $"Erlaubt: {Min} bis {Max}" : null,
-        _ => value.AsSpan().ContainsAny('\r', '\n') ? "Keine Zeilenumbrüche" : null,
+        ConfigKind.Number => !Number(value, out var number) ? "Keine gültige Zahl" : Whole == true && !long.TryParse(value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out _) ? "Nur ganze Zahlen" : number < Min || number > Max ? $"Erlaubt: {Min} bis {Max}" : null,
+        _ => !Multiline && value.AsSpan().ContainsAny('\r', '\n') ? "Keine Zeilenumbrüche" : null,
     };
 
     public static bool Number(string text, out double number) =>
@@ -49,6 +68,14 @@ public sealed class ConfigDocument
         var start = content.AsSpan().StartsWith(Encoding.UTF8.Preamble) ? 3 : 0;
         _json = content.Skip(start).FirstOrDefault(c => !char.IsWhiteSpace((char)c)) is (byte)'{' or (byte)'/';
         if (_json) ReadJson(start); else ReadBepInEx(start);
+    }
+
+    /// <summary>Ergänzt Angaben zu den Werten. Null blendet einen Wert aus.</summary>
+    internal void Refine(Func<ConfigEntry, ConfigEntry?> change)
+    {
+        var refined = Entries.Select(change).OfType<ConfigEntry>().ToList();
+        Entries.Clear();
+        Entries.AddRange(refined);
     }
 
     public static ConfigDocument Parse(string text) => new(Encoding.UTF8.GetBytes(text));
@@ -88,12 +115,15 @@ public sealed class ConfigDocument
             if (!changes.TryGetValue(entry.Id, out var value) || value == entry.Value) continue;
             if (entry.Problem(value) is { } problem) throw new HideoutException($"{entry.Key}: {problem}");
             output.Write(_content, position, entry.Start - position);
-            output.Write(Encoding.UTF8.GetBytes(_json && entry.Kind == ConfigKind.Text ? JsonSerializer.Serialize(value, Relaxed) : value));
+            output.Write(Encoding.UTF8.GetBytes(_json && entry.Kind == ConfigKind.Text ? JsonSerializer.Serialize(Breaks(entry.Value, value), Relaxed) : value));
             position = entry.Start + entry.Length;
         }
         output.Write(_content, position, _content.Length - position);
         return output.ToArray();
     }
+
+    // Mods trennen mehrzeilige Listen an ihrer eigenen Art von Zeilenumbruch, das Textfeld liefert die des Systems
+    private static string Breaks(string before, string value) => value.Replace("\r\n", "\n") is var plain && before.Contains('\n') && !before.Contains("\r\n") ? plain : plain.Replace("\n", "\r\n");
 
     private static readonly JsonSerializerOptions Relaxed = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
@@ -137,7 +167,7 @@ public sealed class ConfigDocument
                         _ => (ConfigKind.Flag, reader.TokenType == JsonTokenType.True ? "true" : "false"),
                     };
                     Entries.Add(new ConfigEntry(string.Join('/', parents.Append(key)), string.Join(" › ", parents), key, kind, value)
-                        { Description = comment, Start = at, Length = lastEnd - at, InArray = path.Any(level => level.Index >= 0) });
+                        { Description = comment, Start = at, Length = lastEnd - at, InArray = path.Any(level => level.Index >= 0), Path = parents, Multiline = kind == ConfigKind.Text });
                     (property, comment) = (null, null);
                     break;
             }
@@ -191,15 +221,20 @@ public sealed class ConfigDocument
         var kind = type == "Boolean" && value is "true" or "false" ? ConfigKind.Flag
             : choices.Contains(value) ? ConfigKind.Choice
             : type is "Int32" or "Int64" or "UInt32" or "Int16" or "Byte" or "Single" or "Double" or "Decimal" && ConfigEntry.Number(value, out _) ? ConfigKind.Number : ConfigKind.Text;
-        double? Bound(int group) => range.Success && ConfigEntry.Number(range.Groups[group].Value, out var bound) ? bound : null;
+        // BepInEx schreibt Grenzen in der Sprache des Systems, Werte dagegen immer mit Punkt
+        double? Bound(int group) => range.Success && ConfigEntry.Number(range.Groups[group].Value.Replace(',', '.'), out var bound) ? bound : null;
         var description = string.Join(" ", notes.Where(note => note.StartsWith("##")).Select(note => note.TrimStart('#').Trim())).Trim();
         return new ConfigEntry($"{section}/{key}", section, key, kind, value)
-        { Description = description.Length == 0 ? null : description, Default = Note("Default value"), Choices = kind == ConfigKind.Choice ? choices : [], Min = Bound(1), Max = Bound(2) };
+        { Description = description.Length == 0 ? null : description, Default = Note("Default value"), Choices = kind == ConfigKind.Choice ? choices : [], Min = Bound(1), Max = Bound(2),
+          Whole = type is null || kind != ConfigKind.Number ? null : type is not ("Single" or "Double" or "Decimal"), Path = section.Split('|', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries) };
     }
 }
 
 public sealed record ConfigFile(string Group, string Name, string Path)
 {
+    /// <summary>Ordner der Server-Mod, zu der die Datei gehört.</summary>
+    public string? Folder { get; init; }
+    public string ShortName => System.IO.Path.GetFileNameWithoutExtension(Name);
     public override string ToString() => $"{Group} · {Name}";
 }
 
@@ -216,10 +251,14 @@ public static class ConfigFiles
             .SelectMany(folder => Files(folder, "*.json").Concat(Files(folder, "*.jsonc"))
                 .Select(file => (file, relative: System.IO.Path.GetRelativePath(folder, file).Replace('\\', '/')))
                 .Where(entry => !Ignored.Contains(System.IO.Path.GetFileName(entry.file)) && !entry.file.EndsWith(".deps.json") && !entry.relative.Contains("node_modules/") && !entry.relative.Contains("wwwroot/")
-                    && (all || System.Text.RegularExpressions.Regex.IsMatch(entry.relative, "config|setting|option", RegexOptions.IgnoreCase)))
-                .Select(entry => new ConfigFile(System.IO.Path.GetFileName(folder), entry.relative, entry.file)))
+                    && (all || IsSetting(entry.relative)))
+                .Select(entry => new ConfigFile(System.IO.Path.GetFileName(folder), entry.relative, entry.file) { Folder = folder }))
             .OrderBy(file => file.Group, StringComparer.OrdinalIgnoreCase).ThenBy(file => file.Name.Count(c => c == '/')).ThenBy(file => file.Name, StringComparer.OrdinalIgnoreCase).ToList();
     }
+
+    // Vorlagen mit Standardwerten sehen aus wie Einstellungen, die Mod liest aber ihre Kopie
+    private static bool IsSetting(string relative) => !relative.Contains("default", StringComparison.OrdinalIgnoreCase)
+        && Regex.IsMatch(relative, @"config|setting|option|^presets/[^/]+$", RegexOptions.IgnoreCase);
 
     /// <summary>Client-Mods. BepInEx legt diese Dateien erst beim ersten Spielstart mit der Mod an.</summary>
     public static List<ConfigFile> Client(string root, string group) => Files(System.IO.Path.Combine(root, "BepInEx", "config"), "*.cfg")
