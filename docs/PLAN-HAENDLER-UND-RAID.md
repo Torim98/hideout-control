@@ -14,7 +14,7 @@ Jeder Schritt enthält Einstellungen unter „Regeln“, Zeilen in „Was gilt?�
 
 | Nr. | Schritt | Stand |
 |---|---|---|
-| 1 | Händler: Bestände, Preise, Wechselzeit | offen |
+| 1 | Händler: Bestände, Preise, Wechselzeit (`TraderDice`, `TraderDiceService`) | **gebaut**, am Server geprüft, im Spiel noch nicht |
 | 2 | Fence abgeschwächt | offen |
 | 3 | Airdrops | offen |
 | 4 | Wetter | offen |
@@ -34,14 +34,17 @@ Jeder Schritt enthält Einstellungen unter „Regeln“, Zeilen in „Was gilt?�
 
 ### Was der Code vorgibt
 - `TraderAssortHelper.ResetExpiredTrader` stellt nichts wieder her: `GetPristineTraderAssorts` klont den aktuellen Stand aus `TradersTable`. Bestand, Preis (`BarterScheme`) und Grenzen müssen deshalb aus eigenen Originalen kommen.
-- Die Originale erst in `Startup` merken (`PostLoad + 100`). SVM läuft bei 100010 und 101000, `TraderCallbacks` bei 700000, der Flohmarkt bei 900000. So bauen wir auf den SVM-Preisen auf.
+- Reihenfolge beim Start: SVM bei 100010 und 101000, `TraderCallbacks` bei 700000, der Flohmarkt bei 900000, unser `Startup` erst bei `PostLoad + 100` = 1000100. Für die Händler ist das zu spät. Eigene Ladeschritte setzen deshalb die Wechselzeit kurz vor `TraderCallbacks` und merken die Originale kurz danach. So bauen wir auf den SVM-Preisen auf, und der Flohmarkt startet mit den richtigen Angeboten.
 - SVM hat einen Prefix auf `ResetExpiredTrader` (`RandomizeAssort`), der Bestände würfelt. Ein eigener Postfix überstimmt ihn.
 - Der Flohmarkt zeigt Händlerangebote. Nach jeder Änderung `trader.Base.RefreshTraderRagfairOffers = true` setzen.
-- `TradeHelper.BuyItem` läuft unter einer Sperre, zieht `StackObjectsCount` ab und meldet zu späte Käufe als Fehler, bevor Geld fließt. `UnlimitedCount` muss `false` sein.
+- `TradeHelper.BuyItem` läuft unter einer Sperre, zieht `StackObjectsCount` ab und meldet zu große Käufe als Fehler, ohne Geld zu nehmen. Bei Teilen, die sich nicht stapeln, liegen die ersten dann aber schon **kostenlos** im Lager. `TraderPurchasePatch` lehnt solche Käufe deshalb vorher ab. `UnlimitedCount` muss `false` sein.
 - `TraderController.Load` setzt `NextResupply` bei jedem Serverstart neu. Vorrat, Preise und Nachschubzeit gehören deshalb nach `data/traders.json`, auch direkt nach jedem Kauf, denn beim Beenden speichert SPT nicht von selbst. Ein Neustart darf die Regale nicht füllen.
 - Angebots-IDs müssen gleich bleiben: Quest-Freischaltungen und Kaufzähler im Profil hängen daran.
 - `TraderConfig.UpdateTime` steuert die Wechselzeit. `RemoveStalePurchasesFromProfiles` nutzt dieselben Werte.
-- Nachgerechnet mit den Originaldaten: Erst unter etwa 60 % des Preises lohnt sich der Weiterverkauf an andere Händler. 30 % Rabatt ist sicher.
+- Nachgerechnet mit den Originaldaten: Erst unter etwa 60 % des Preises lohnt sich der Weiterverkauf an andere Händler. 30 % Rabatt ist sicher, mehr als 35 % lässt sich nicht einstellen.
+
+- Der gespeicherte Stand gilt nur für die Einstellungen, mit denen er gewürfelt wurde. Geänderte Händler-Werte bringen deshalb sofort neue Ware, alle anderen Regeln nicht. „Neue Ware jetzt“ erhöht die Nummer `Draw`, das geht auch bei ausgeschaltetem Server.
+- Die GP-Münzen bei Ref zählen als Geld, ihre Preise schwanken also mit.
 
 ### Fence
 | | Original | neu |

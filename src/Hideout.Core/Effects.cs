@@ -25,12 +25,12 @@ public sealed record EffectReport(List<Effect> Effects, IReadOnlyDictionary<stri
 
 /// <summary>
 /// Stellt fest, welche Einstellung wirklich greift, wenn mehrere Mods dasselbe ändern. Grundlage ist die Reihenfolge, in der SPT sie anwendet:
-/// zuerst SVM beim Serverstart, danach Hideout Control, der Raid-Würfel zuletzt für jeden einzelnen Raid.
+/// zuerst SVM beim Serverstart, danach Hideout Control, der Raid-Würfel zuletzt für jeden einzelnen Raid und der Händler-Würfel bei jeder Lieferung.
 /// </summary>
 public static class Effects
 {
     private const string Own = "Hideout Control", Dice = "Raid-Würfel (Hideout Control)", Apbs = "APBS", Original = "Original von Tarkov";
-    private const string Enemies = "Gegner", Progress = "Fortschritt", Rest = "Alles andere";
+    private const string Enemies = "Gegner", Progress = "Fortschritt", Market = "Händler", Rest = "Alles andere";
 
     private static readonly string[] BossChances = [.. new[] { "Kaban", "KolontayGZ", "KolontayStreets", "Reshala", "Sanitar", "Killa", "Tagilla", "TagillaNight", "TagillaInterchange", "Glukhar", "Shturman", "Trio", "TrioShoreline", "TrioLighthouse", "TrioWoods", "ForceGoons", "DisableWeeklyBoss" }.Select(name => "Bots/AIChance/" + name)];
     private static readonly (string Key, string Name, string[] More)[] BossEvents =
@@ -149,6 +149,32 @@ public static class Effects
         effects.Add(new("quests", Progress, "Quests", quests.Enabled ? svmQuests ? $"{Own} und SVM" : Own : svmQuests ? svmName : Original,
             quests.Enabled ? $"Zufällige Aufgaben bei den sieben alten Händlern, für alle gleich. {quests.Experience} % der Quest-Erfahrung. Auslosung Nr. {quests.Draw}.{(svmQuests ? " SVM ändert vorher seine Werte, Hideout Control baut darauf auf." : "")}" : "Aufgaben wie im Original.")
             { State = quests.Enabled && svmQuests ? EffectState.Together : EffectState.Fine, Note = quests.Enabled ? "Story-Quests, Boss-Jagden und bereits begonnene Quests bleiben unverändert." : null });
+
+        // Händler
+        var traders = TraderDiceSettings.Clean(settings.Traders);
+        var svmTraders = Flag("Traders", "EnableTraders");
+        double Number(params string[] path) => path.Aggregate(svm, (node, key) => (node as JsonObject)?[key]) is JsonValue value && double.TryParse(value.ToJsonString(), System.Globalization.CultureInfo.InvariantCulture, out var number) ? number : 1;
+        var rival = Has(3248) || Folder("TraderScarcity") ? "TraderScarcity" : Has(416) || folders.Contains("SPT-Realism", StringComparer.OrdinalIgnoreCase) ? "Realism" : null;
+        var clash = rival is null ? null : $"{rival} ändert die Händler ebenfalls. Lass nur eins von beiden an, sonst überschreiben sie sich gegenseitig.";
+        if (traders.Enabled)
+        {
+            Mark(["Traders/RandomizeAssort", "Traders/CurrencyOffers", "Traders/BarterOffers"], "Wirkt nicht: Die Bestände würfelt Hideout Control unter „Regeln“.");
+            var beaten = new List<Overruled>();
+            if (svmTraders && Flag("Traders", "RandomizeAssort")) beaten.Add(new("SVM", "Zufälliges Sortiment", ["Traders/RandomizeAssort"]));
+            if (svmTraders && (Number("Traders", "CurrencyOffers") != 1 || Number("Traders", "BarterOffers") != 1)) beaten.Add(new("SVM", "Vorrat bei Geld- und Tauschangeboten", ["Traders/CurrencyOffers", "Traders/BarterOffers"]));
+            effects.Add(new("stock", Market, "Bestände", Own, $"Etwa {traders.SoldOut} % der Angebote sind ausverkauft. Gemeinsamer Vorrat für alle: {traders.StockMin} bis {traders.StockMax} % des Kauflimits pro Person. Neue Ware alle {traders.MinutesMin} bis {traders.MinutesMax} Minuten.")
+            {
+                State = clash is not null ? EffectState.Conflict : beaten.Count > 0 ? EffectState.Overrules : EffectState.Fine, Overruled = beaten,
+                Note = clash ?? $"{(traders.Protect ? "Grundversorgung und Quest-Freischaltungen bringt jede Lieferung mit. " : "")}Dollar und Euro gibt es immer. Kauflimits und Händlerstufen bleiben unverändert.",
+            });
+            effects.Add(new("prices", Market, "Preise", svmTraders ? $"SVM und {Own}" : Own, $"Meist bis ±{traders.Price} %, selten bis ±{traders.PriceRare} %. Tauschangebote behalten ihren Preis.{(svmTraders ? " Ausgangspunkt sind die Preise aus SVM." : "")}")
+                { State = clash is not null ? EffectState.Conflict : svmTraders ? EffectState.Together : EffectState.Fine });
+        }
+        else
+        {
+            effects.Add(new("stock", Market, "Bestände", rival ?? (svmTraders ? svmName : Original), "Der Händler-Würfel ist aus."));
+            effects.Add(new("prices", Market, "Preise", rival ?? (svmTraders ? svmName : Original), "Der Händler-Würfel ist aus."));
+        }
 
         // Der Rest von SVM greift ungestört
         if (svm is not null)

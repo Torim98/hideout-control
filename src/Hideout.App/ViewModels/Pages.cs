@@ -609,6 +609,29 @@ public sealed partial class RulesViewModel(ShellViewModel shell) : PageViewModel
         _draw++;
         await Save();
     }
+    [ObservableProperty] public partial bool TradersOn { get; set; }
+    [ObservableProperty] public partial decimal TraderSoldOut { get; set; }
+    [ObservableProperty] public partial decimal TraderStockMin { get; set; }
+    [ObservableProperty] public partial decimal TraderStockMax { get; set; }
+    [ObservableProperty] public partial decimal TraderPrice { get; set; }
+    [ObservableProperty] public partial decimal TraderPriceRare { get; set; }
+    [ObservableProperty] public partial decimal TraderMinutesMin { get; set; }
+    [ObservableProperty] public partial decimal TraderMinutesMax { get; set; }
+    [ObservableProperty] public partial bool TraderProtect { get; set; }
+    [ObservableProperty] public partial string? TraderEffect { get; set; }
+    private int _delivery = 1;
+    private void ShowTraders(TraderDiceSettings traders)
+    {
+        (TradersOn, TraderSoldOut, TraderStockMin, TraderStockMax, TraderPrice, TraderPriceRare) = (traders.Enabled, traders.SoldOut, traders.StockMin, traders.StockMax, traders.Price, traders.PriceRare);
+        (TraderMinutesMin, TraderMinutesMax, TraderProtect) = (traders.MinutesMin, traders.MinutesMax, traders.Protect);
+    }
+    [RelayCommand] private void ResetTraders() => ShowTraders(new TraderDiceSettings { Enabled = TradersOn });
+    [RelayCommand] private async Task RestockTraders()
+    {
+        if (!await Shell.Desktop.Confirm("Neue Ware jetzt", "Alle Händler bekommen sofort neue Bestände und Preise, für alle Spieler. Auch die Kauflimits beginnen von vorn. Vorher werden deine Regeln gespeichert.", "Neue Ware")) return;
+        _delivery++;
+        await Save();
+    }
     [ObservableProperty] public partial string? DiceEffect { get; set; }
     [ObservableProperty] public partial string? StashEffect { get; set; }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(StashTotal))] public partial decimal StashPerLevel { get; set; }
@@ -647,11 +670,14 @@ public sealed partial class RulesViewModel(ShellViewModel shell) : PageViewModel
         var quests = QuestDiceSettings.Clean(settings.Quests);
         (QuestsOn, QuestWeapon, QuestLocation, QuestSpecial, QuestKills, QuestItems, QuestExperience) = (quests.Enabled, quests.Weapon, quests.Location, quests.Special, quests.AddKills, quests.Items, quests.Experience);
         (_draw, QuestDraw) = (quests.Draw, $"Auslosung Nr. {quests.Draw}");
+        var traders = TraderDiceSettings.Clean(settings.Traders);
+        ShowTraders(traders);
+        _delivery = traders.Draw;
         var rows = settings.StashRows.Concat(new[] { 10, 20, 30, 40 }.Skip(settings.StashRows.Length)).ToArray();
         (Stash1, Stash2, Stash3, Stash4) = (rows[0], rows[1], rows[2], rows[3]);
         (StashPerLevel, StashLevel) = (settings.StashRowsPerLevel, settings.StashMaxLevel);
         var effects = await EffectsViewModel.Read(Shell);
-        (DiceEffect, StashEffect) = (Clash(effects["bosses"]), Clash(effects["stash"]));
+        (DiceEffect, StashEffect, TraderEffect) = (Clash(effects["bosses"]), Clash(effects["stash"]), Clash(effects["stock"]));
         var fika = FikaConfigFile.Load(Shell.HostInstall!.FikaConfig);
         (FriendlyFire, Transits, SharedQuests, ItemSending, FreeCam, AnyoneStarts, Revive) = (fika.FriendlyFire, fika.Transits, fika.SharedQuests, fika.ItemSending, fika.FreeCam, fika.AnyoneCanStart, fika.Revive);
     }
@@ -668,12 +694,17 @@ public sealed partial class RulesViewModel(ShellViewModel shell) : PageViewModel
             Rules = settings.Rules with { Scav = (int)Scav, Elite = (int)Elite, PmcBot = (int)PmcBot, Human = (int)Human, Boss = (int)Boss, Extract = (int)Extract, RunThrough = (int)RunThrough },
             EnforceMap = EnforceMap, ScaleBotGroups = ScaleBots, BotGroupShares = Shares.Select(row => row.Cells.Select(cell => cell.Value!.Value).ToArray()).ToArray(), TeamOnlyNamePlates = TeamPlates, CustomStash = CustomStash, ZeroToHeroOnly = ZeroToHero,
             Quests = new QuestDiceSettings { Enabled = QuestsOn, Weapon = (int)QuestWeapon, Location = (int)QuestLocation, Special = (int)QuestSpecial, AddKills = (int)QuestKills, Items = (int)QuestItems, Experience = (int)QuestExperience, Draw = _draw },
+            Traders = new TraderDiceSettings
+            {
+                Enabled = TradersOn, SoldOut = (int)TraderSoldOut, StockMin = (int)TraderStockMin, StockMax = (int)TraderStockMax, Price = (int)TraderPrice, PriceRare = (int)TraderPriceRare,
+                MinutesMin = (int)TraderMinutesMin, MinutesMax = (int)TraderMinutesMax, Protect = TraderProtect, Draw = _delivery,
+            },
             Dice = new DiceSettings { Enabled = Dice, Pmcs = Values(Moods[0]), Scavs = Values(Moods[1]), Bosses = Values(Counts[0]), Groups = Values(Counts[1]), HomeBoss = (int)HomeBoss, MaxBots = (int)MaxBots },
             StashRows = [(int)Stash1, (int)Stash2, (int)Stash3, (int)Stash4], StashRowsPerLevel = (int)StashPerLevel, StashMaxLevel = (int)StashLevel,
         });
         FikaConfigFile.Save(install.FikaConfig, FikaConfigFile.Load(install.FikaConfig) with { FriendlyFire = FriendlyFire, Transits = Transits, SharedQuests = SharedQuests, ItemSending = ItemSending, FreeCam = FreeCam, AnyoneCanStart = AnyoneStarts, Revive = Revive });
         await Load();
-        Shell.Show(Shell.Server is { IsRunning: true } ? "Gespeichert. Punkte und Bots gelten ab dem nächsten Raid, Fika- und Stash-Einstellungen nach einem Neustart des Servers." : "Gespeichert");
+        Shell.Show(Shell.Server is { IsRunning: true } ? "Gespeichert. Punkte und Bots gelten ab dem nächsten Raid, Händler sofort, Fika- und Stash-Einstellungen nach einem Neustart des Servers." : "Gespeichert");
     });
 
     [RelayCommand] private void OpenMods() => Shell.Desktop.Open(Shell.HostInstall!.ServerMods);

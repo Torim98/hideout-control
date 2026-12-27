@@ -29,7 +29,7 @@ public class EffectsTests
     [Fact]
     public void Ohne_Eingriff_von_Hideout_Control_gilt_SVM()
     {
-        var report = Build(new RoundSettings { Dice = new DiceSettings { Enabled = false }, CustomStash = false }, Svm, apbs: false);
+        var report = Build(new RoundSettings { Dice = new DiceSettings { Enabled = false }, Traders = new TraderDiceSettings { Enabled = false }, CustomStash = false }, Svm, apbs: false);
         Assert.All(new[] { "bosses", "stash", "levels", "groups" }, key => Assert.StartsWith("SVM", report[key]!.Winner));
         Assert.Empty(report.SvmRows);
         Assert.All(report.Effects, effect => Assert.Empty(effect.Overruled));
@@ -48,6 +48,26 @@ public class EffectsTests
     {
         Assert.Equal(EffectState.Conflict, Build(new RoundSettings(), null, true, mod)["bosses"]!.State);
         Assert.Equal(EffectState.Fine, Build(new RoundSettings { Dice = new DiceSettings { Enabled = false } }, null, true, mod)["bosses"]!.State);
+    }
+
+    [Fact]
+    public void Haendler_bauen_auf_SVM_auf_und_ueberstimmen_nur_die_Bestaende()
+    {
+        static JsonNode With(string random, string offers) => JsonNode.Parse($$"""{ "Traders": { "EnableTraders": true, "RandomizeAssort": {{random}}, "CurrencyOffers": {{offers}}, "BarterOffers": 1 } }""")!;
+        var report = Build(new RoundSettings(), With("true", "0.5"));
+        Assert.Equal((EffectState.Overrules, 2, EffectState.Together), (report["stock"]!.State, report["stock"]!.Overruled.Count, report["prices"]!.State));
+        Assert.Contains("Traders/RandomizeAssort", report.SvmRows.Keys);
+        Assert.Empty(Build(new RoundSettings(), With("false", "1.0"))["stock"]!.Overruled);
+        var off = Build(new RoundSettings { Traders = new TraderDiceSettings { Enabled = false } }, With("true", "1"));
+        Assert.StartsWith("SVM", off["stock"]!.Winner);
+        Assert.DoesNotContain("Traders/RandomizeAssort", off.SvmRows.Keys);
+    }
+
+    [Theory, InlineData(3248), InlineData(416)]
+    public void Fremde_Haendler_Mods_sind_ein_Konflikt(int mod)
+    {
+        Assert.Equal(EffectState.Conflict, Build(new RoundSettings(), null, true, mod)["stock"]!.State);
+        Assert.Equal(EffectState.Fine, Build(new RoundSettings { Traders = new TraderDiceSettings { Enabled = false } }, null, true, mod)["stock"]!.State);
     }
 
     [Fact]

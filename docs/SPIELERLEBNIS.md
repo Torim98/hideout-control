@@ -111,7 +111,7 @@ Mod-Ampel vom 27.12.2026: 8 von 38 Mods bereit, 4 mit Ersatz. Aktueller Stand je
 | V3 | Raid Overhaul endet bei 4.0. Teile selbst baubar | offen |
 | Q1 | Eigene Auslosung (`QuestDice`, `QuestDiceService`), einstellbar unter „Regeln“ | **gebaut**, am Server geprüft, im Spiel noch nicht |
 | G1, G2 | Realism endet bei 3.11. Einzelteile (Recoil Rework, Stance Overhaul) prüfen | fehlt |
-| G3 | bisher Teil von Realism, serverseitig selbst baubar | offen |
+| G3 | Eigener Händler-Würfel (`TraderDice`, `TraderDiceService`), einstellbar unter „Regeln“ | Bestände und Preise **gebaut**, am Server geprüft, im Spiel noch nicht. Fence offen |
 | F1 | Hideout Control: Zero to hero, 10 Zeilen | vorhanden |
 | F2 | Vier Ausbaustufen plus zwei Zeilen je Level (`StashGrowth`, `StashService`), einstellbar unter „Regeln“ | **gebaut**, am Server geprüft, im Spiel noch nicht |
 | B1 | Quest Tracker und Item Valuation bereit, UI Fixes, MoreCheckmarks, Item Info und Suche fehlen | teilweise |
@@ -129,7 +129,7 @@ Reihenfolge nach Nutzen und danach, was ohne fremde Mods geht. Punkt 1 bis 3 sin
 2. **Feiner Stash (F2):** Beschlossen: Die vier Ausbaustufen bleiben bei 10, 20, 30 und 40 Zeilen und kosten Material. Dazu gibt jedes Level von 2 bis 45 zwei Zeilen, zusammen 128. Das Level wächst mit allem, was man tut, und gilt in jedem Spielmodus gleich. **Stand:** fertig.
 3. **Zufällige Quests (Q1)** mit den alten Wahrscheinlichkeiten als Startwert. **Stand:** fertig. Anders als früher bekommen alle Spieler dieselben Aufgaben, damit man sie zusammen spielen kann. Quest-Erfahrung bleibt voll (A), die alte Halbierung ist bewusst weg. Abgaben sind auf 12 Stück begrenzt, begonnene Quests ändern sich nie. Die 60 frei erfundenen Zusatzquests bei Prapor gibt es noch nicht.
 4. **SVM-Werte** übernehmen, soweit sie nicht F1 und F2 widersprechen.
-5. **Händler (G3)**, falls Realism länger braucht.
+5. **Händler (G3):** gemeinsamer Vorrat für alle, jede Lieferung mit neuen Beständen und Preisen, siehe [Plan](PLAN-HAENDLER-UND-RAID.md). **Stand:** Bestände und Preise sind fertig, Fence fehlt noch.
 6. **SAIN, Questing Bots, Looting Bots, Realism** einbauen, sobald verfügbar, einzeln und mit Testraid.
 
 ## Woran wir Erfolg messen

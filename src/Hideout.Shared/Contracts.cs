@@ -37,6 +37,7 @@ public sealed record RoundSettings
     public int[][] BotGroupShares { get; init; } = BotGroups.DefaultShares();
     public DiceSettings Dice { get; init; } = new();
     public QuestDiceSettings Quests { get; init; } = new();
+    public TraderDiceSettings Traders { get; init; } = new();
     public bool TeamOnlyNamePlates { get; init; } = true;
     public ScoringRules Rules { get; init; } = new();
     /// <summary>Zeilen des Stashs je Ausbaustufe (10 Felder breit).</summary>

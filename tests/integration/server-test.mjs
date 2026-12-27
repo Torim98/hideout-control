@@ -1,5 +1,6 @@
 // Prüft die Server-Mod gegen einen echten, lokal laufenden SPT-Server.
-// Aufruf: node server-test.mjs <SPT_Runtime-Ordner>   (nur gegen Wegwerf-Installationen, legt Profile an)
+// Aufruf: node server-test.mjs <SPT_Runtime-Ordner> [Suchwort]   (nur gegen Wegwerf-Installationen, löscht Profile)
+// Mit Suchwort laufen nur die passenden Prüfungen und das Anlegen der Profile, etwa „Händler“.
 import { spawn } from "node:child_process";
 import { readFileSync, writeFileSync, mkdirSync, rmSync, existsSync } from "node:fs";
 import { deflateSync, inflateSync } from "node:zlib";
@@ -16,10 +17,11 @@ rmSync(join(mod, "data"), { recursive: true, force: true });
 mkdirSync(join(mod, "sync/BepInEx/plugins/Demo"), { recursive: true });
 writeFileSync(join(mod, "sync/BepInEx/plugins/Demo/demo.dll"), "demo");
 
-let log = "";
-const server = spawn(join(runtime, process.platform === "win32" ? "SPT.Server.exe" : "SPT.Server.Linux"), { cwd: runtime, stdio: ["ignore", "pipe", "pipe"] });
-server.stdout.on("data", d => log += d); server.stderr.on("data", d => log += d);
-const exited = new Promise(r => server.on("exit", r));
+let log = "", server, exited;
+const launch = () => { server = spawn(join(runtime, process.platform === "win32" ? "SPT.Server.exe" : "SPT.Server.Linux"), { cwd: runtime, stdio: ["ignore", "pipe", "pipe"] });
+  server.stdout.on("data", d => log += d); server.stderr.on("data", d => log += d);
+  exited = new Promise(r => server.on("exit", r)); };
+launch();
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 const entry = i => Number(((1624453n * (0x65F6Dn + BigInt(i))) + 1023920427n) % 0x8ED7A18Dn);
@@ -39,13 +41,14 @@ const game = async (path, body, session) => {
   const j = JSON.parse((raw[0] === 0x78 ? inflateSync(raw) : raw).toString()); return { response: j.response ?? j.Response, profiles: j.profiles ?? j.Profiles };
 };
 function unpack(raw) {
-  if (raw[0] === 0x78) return JSON.parse(inflateSync(raw));
-  if (raw[0] === 0x7b) return JSON.parse(raw);
   const frame = Buffer.from(raw), start = frame.length % 0xAAB;
   for (let o = 1; o < frame.length; o++) { const s = entry(o + start) % o; [frame[o], frame[s]] = [frame[s], frame[o]]; }
-  return JSON.parse(inflateSync(frame.subarray(4, 4 + frame.readInt32LE(0))));
+  // Erst als Paket versuchen: Auch ein verwürfeltes kann zufällig wie zlib oder JSON beginnen. Hinten hängt eine zufällige Füllung
+  const size = frame.length > 5 ? frame.readInt32LE(0) : -1;
+  if (size > 0 && size <= frame.length - 4 && frame[4] === 0x78) return JSON.parse(inflateSync(frame.subarray(4, 4 + size)));
+  return JSON.parse(raw[0] === 0x78 ? inflateSync(raw) : raw);
 }
-const load = async (path, body, session) => { const r = await fetch(base + path, { method: "POST", headers: { Cookie: `PHPSESSID=${session}` }, body: pack(body) }); return unpack(Buffer.from(await r.arrayBuffer())); };
+const load = async (path, body, session) => { const r = await fetch(base + path, { method: "POST", headers: { Cookie: `PHPSESSID=${session}` }, body: pack(body) }), raw = Buffer.from(await r.arrayBuffer()); try { return unpack(raw); } catch (e) { throw new Error(`${path}: ${r.status}, ${raw.length} Bytes, ${e.message}, ${raw.subarray(0, 80).toString("latin1")}`); } };
 let keys;
 const api = async (method, path, body, key = keys.admin) => {
   const r = await fetch(`${base}/hideout/api/${path}`, { method, headers: { "X-Hideout-Key": key }, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -53,12 +56,16 @@ const api = async (method, path, body, key = keys.admin) => {
 };
 const plan = async (session, raid, map) => (await fetch(`${base}/hideout/client/plan?raid=${raid}&map=${map}`, { headers: { Cookie: `PHPSESSID=${session}` } })).json();
 
+const online = async () => { for (let i = 0; i < 360; i++) { try { await fetch(base + "/launcher/v2/ping"); return; } catch { await sleep(250); } } throw new Error("Server startet nicht"); };
+const stop = async () => { await api("POST", "shutdown"); assert.notEqual(await Promise.race([exited, sleep(20000).then(() => "timeout")]), "timeout"); };
+
 let failed = false;
-const check = async (name, fn) => { try { await fn(); console.log("ok   ", name); } catch (e) { failed = true; console.log("FEHLER", name, "\n      ", e.message.split("\n").slice(0, 12).join("\n       ")); } };
+const only = process.argv[3];
+const check = async (name, fn) => { if (only && !name.includes(only) && !/Profile entstehen|fährt sauber/.test(name)) return; const start = Date.now(); try { await fn(); console.log("ok   ", name, `(${((Date.now() - start) / 1000).toFixed(1)} s)`); } catch (e) { failed = true; console.log("FEHLER", name, "\n      ", e.message.split("\n").slice(0, 12).join("\n       ")); } };
 
 try {
   for (let i = 0; i < 90 && !existsSync(join(mod, "data/keys.json")); i++) await sleep(500);
-  for (let i = 0; i < 60; i++) { try { await fetch(base + "/launcher/v2/ping"); break; } catch { await sleep(500); } }
+  await online();
   keys = JSON.parse(readFileSync(join(mod, "data/keys.json")));
 
   await check("Ohne Schlüssel kein Zugriff, Mitspieler dürfen nur lesen", async () => {
@@ -204,11 +211,93 @@ try {
     assert.deepEqual(back.conditions.AvailableForFinish.map(c => [c.id, c.value]), original[some].conditions.AvailableForFinish.map(c => [c.id, c.value])); assert.equal(xp(back), xp(original[some]));
     await api("POST", "round", round);
   });
+  const traderFile = () => JSON.parse(readFileSync(join(mod, "data/traders.json")));
+  const money = "5449016a4bdc2d6f028b456f", currencies = [money, "569668774bdc2da2298b4568", "5696686a4bdc2da3298b456a", "5d235b4d86f7742e017bc88a"];
+  const assort = async (trader, id) => (await load("/client/trading/api/getTraderAssort/" + trader, {}, id)).data;
+  const offers = a => Object.fromEntries(a.items.filter(i => i.slotId === "hideout").map(i => [i._id, { stock: i.upd.StackObjectsCount, limit: i.upd.BuyRestrictionMax, unlimited: i.upd.UnlimitedCount, price: a.barter_scheme[i._id] }]));
+  const buy = async (id, trader, offer, count, price) => {
+    const wallet = (await load("/client/game/profile/list", {}, id)).data.find(p => p._id && p.Info.Side !== "Savage").Inventory.items.filter(i => i._tpl === money).sort((a, b) => b.upd.StackObjectsCount - a.upd.StackObjectsCount)[0];
+    const r = await load("/client/game/profile/items/moving", { data: [{ Action: "TradingConfirm", type: "buy_from_trader", tid: trader, item_id: offer, count, scheme_id: 0, scheme_items: [{ id: wallet._id, count: Math.ceil(price * count) }] }], tm: 2, reload: 0 }, id);
+    return { warnings: r.data.warnings ?? [], left: wallet.upd.StackObjectsCount };
+  };
+  await check("Händler: gemeinsamer Vorrat, Käufe zählen für alle und überstehen einen Absturz", async () => {
+    const prapor = "54cb50c76803fa8b248b4571", [anna, bert] = ids;
+    await stop();
+    for (const id of [anna, bert]) {
+      const path = join(runtime, "user/profiles", id + ".json"), profile = JSON.parse(readFileSync(path)), inventory = profile.characters.pmc.Inventory;
+      inventory.items.push({ _id: id.slice(0, 20) + "beef", _tpl: money, parentId: inventory.stash, slotId: "hideout", location: { x: 9, y: 9, r: 0, isSearched: true }, upd: { StackObjectsCount: 5000000 } });
+      writeFileSync(path, JSON.stringify(profile));
+    }
+    const before = traderFile();
+    launch(); await online();
+    assert.deepEqual(traderFile(), before, "Neustart ändert weder Vorrat noch Preise noch Zeit");
+
+    const all = Object.values(before.traders), stocks = all.flatMap(t => Object.values(t.stock)), prices = all.flatMap(t => Object.values(t.prices));
+    const empty = stocks.filter(s => s === 0).length / stocks.length, mean = prices.reduce((a, b) => a + b) / prices.length;
+    console.log(`      ${all.length} Händler, ${stocks.length} Angebote, ${(empty * 100).toFixed(1)} % ausverkauft, Preise im Schnitt ${(mean * 100).toFixed(1)} %`);
+    assert.ok(all.length === 8 && empty > 0.28 && empty < 0.44 && Math.abs(mean - 1) < 0.02 && prices.every(p => p >= 0.7 && p <= 1.3));
+    const wait = all.map(t => t.next - Date.now() / 1000); assert.ok(wait.every(s => s > 45 * 60 && s <= 90 * 60), wait.join());
+
+    const [a, b] = [await assort(prapor, anna), await assort(prapor, bert)];
+    assert.deepEqual(offers(a), offers(b)); assert.equal(a.nextResupply, before.traders[prapor].next);
+    const original = JSON.parse(readFileSync(join(runtime, `SPT_Data/database/traders/${prapor}/assort.json`)));
+    for (const [id, o] of Object.entries(offers(a))) {
+      const was = original.barter_scheme[id][0], factor = before.traders[prapor].prices[id] ?? 1;
+      assert.equal(o.stock, before.traders[prapor].stock[id]); assert.equal(o.unlimited, false);
+      assert.equal(factor !== 1 && !was.every(p => currencies.includes(p._tpl)), false, "Tauschangebot verändert");
+      assert.ok(o.price[0].every((p, i) => Math.abs(p.count - was[i].count * factor) <= 0.51), JSON.stringify([o.price, was, factor]));
+    }
+    const [offer, { stock, price }] = Object.entries(offers(a)).find(([, o]) => o.price[0].length === 1 && o.price[0][0]._tpl === money && o.stock >= 3 && o.stock <= Math.min(10, o.limit)) ?? assert.fail("kein passendes Angebot");
+    const cost = price[0][0].count, left = async () => [offers(await assort(prapor, anna))[offer].stock, offers(await assort(prapor, bert))[offer].stock];
+    assert.deepEqual((await buy(anna, prapor, offer, 1, cost)).warnings, []);
+    assert.deepEqual(await left(), [stock - 1, stock - 1]);
+    const refused = await buy(bert, prapor, offer, stock, cost); assert.match(refused.warnings[0]?.errmsg ?? "zu viel gekauft", /nur noch/);
+    assert.deepEqual(await left(), [stock - 1, stock - 1]);
+    const paid = await buy(bert, prapor, offer, stock - 1, cost); assert.deepEqual(paid.warnings, []);
+    assert.equal(paid.left, refused.left, "abgelehnter Kauf kostet nichts");
+    assert.deepEqual(await left(), [0, 0]);
+    assert.ok((await buy(anna, prapor, offer, 1, cost)).warnings.length > 0, "Ausverkauftes gekauft");
+
+    server.kill(); await exited;
+    launch(); await online();
+    assert.deepEqual(await left(), [0, 0], "nach Absturz wieder aufgefüllt");
+    assert.equal(offers(await assort(prapor, anna))[offer].price[0][0].count, cost);
+    assert.equal((await assort(prapor, anna)).nextResupply, before.traders[prapor].next);
+  });
+  await check("Händler: Nachschub zur Zeit und auf Knopfdruck, Abschalten stellt das Original her", async () => {
+    const prapor = "54cb50c76803fa8b248b4571", round = (await api("GET", "round")).body.settings;
+    await stop();
+    const old = traderFile(), past = { ...old, traders: { ...old.traders, [prapor]: { ...old.traders[prapor], next: 1000, stock: Object.fromEntries(Object.keys(old.traders[prapor].stock).map(k => [k, 0])) } } };
+    writeFileSync(join(mod, "data/traders.json"), JSON.stringify(past));
+    launch(); await online();
+    for (let i = 0; i < 90 && traderFile().traders[prapor].next === 1000; i++) await sleep(1000);
+    const filled = traderFile(), seen = await assort(prapor, ids[0]);
+    assert.ok(filled.traders[prapor].next > Date.now() / 1000 + 59 * 60, "kein Nachschub");
+    assert.ok(Object.values(filled.traders[prapor].stock).filter(s => s > 0).length > 200); assert.equal(seen.nextResupply, filled.traders[prapor].next);
+    for (const [id, o] of Object.entries(offers(seen))) assert.equal(o.stock, filled.traders[prapor].stock[id]);
+    for (const t of Object.keys(old.traders).filter(t => t !== prapor)) assert.deepEqual(filled.traders[t], old.traders[t], "nur der abgelaufene Händler wechselt");
+
+    await api("POST", "round", { ...round, ranked: !round.ranked });
+    assert.deepEqual(traderFile(), filled, "andere Änderungen bringen keine neue Ware");
+    await api("POST", "round", { ...round, traders: { ...round.traders, draw: round.traders.draw + 1 } });
+    const fresh = traderFile(); for (const t of Object.keys(fresh.traders)) assert.notDeepEqual(fresh.traders[t].stock, filled.traders[t].stock);
+    await api("POST", "round", { ...round, traders: { ...round.traders, soldOut: 100, protect: true } });
+    const basic = Object.values(traderFile().traders).flatMap(t => Object.values(t.stock)), kept = basic.filter(s => s > 0).length;
+    console.log(`      Grundversorgung: ${kept} von ${basic.length} Angeboten`); assert.ok(kept > 150 && kept < 500);
+
+    await api("POST", "round", { ...round, traders: { ...round.traders, enabled: false } });
+    for (const t of Object.keys(fresh.traders)) {
+      const original = offers(JSON.parse(readFileSync(join(runtime, `SPT_Data/database/traders/${t}/assort.json`))));
+      for (const [id, o] of Object.entries(offers(await assort(t, ids[0])))) assert.deepEqual([o.stock, o.unlimited, o.price[0].map(p => p.count)], [original[id].stock, original[id].unlimited, original[id].price[0].map(p => p.count)]);
+    }
+    await api("POST", "round", round);
+    assert.ok(Object.values(offers(await assort(prapor, ids[0]))).some(o => o.stock === 0));
+  });
   await check("Server fährt sauber über die API herunter", async () => {
     assert.equal((await api("POST", "shutdown")).status, 200);
     assert.notEqual(await Promise.race([exited, sleep(20000).then(() => "timeout")]), "timeout");
     const bonuses = JSON.parse(readFileSync(join(runtime, "user/profiles", ids[3] + ".json"))).characters.pmc.Bonuses.filter(b => b.type === "StashRows");
-    assert.deepEqual(bonuses.map(b => b.value), [grants()[ids[3]].rows]);
+    if (!only) assert.deepEqual(bonuses.map(b => b.value), [grants()[ids[3]].rows]);
   });
 } finally {
   if (server.exitCode === null) server.kill();
