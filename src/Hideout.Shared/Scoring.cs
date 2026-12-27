@@ -4,8 +4,8 @@ public static class RoleClassifier
 {
     // Heißen intern „boss…“, sind aber Wachen
     private static readonly HashSet<string> EliteExceptions = new(StringComparer.OrdinalIgnoreCase) { "bossBoarSniper" };
-    // Heißen intern „follower…“, sind aber die Goons
-    private static readonly HashSet<string> BossExceptions = new(StringComparer.OrdinalIgnoreCase) { "followerBigPipe", "followerBirdEye" };
+    // Heißen intern anders, sind aber die Goons und der infizierte Tagilla
+    private static readonly HashSet<string> BossExceptions = new(StringComparer.OrdinalIgnoreCase) { "followerBigPipe", "followerBirdEye", "infectedTagilla" };
     private static readonly HashSet<string> Elites = new(StringComparer.OrdinalIgnoreCase)
         { "pmcBot", "exUsec", "arenaFighter", "arenaFighterEvent", "assaultGroup", "peacemaker", "tagillaHelperAgro", "blackDivision" };
     private static readonly HashSet<string> Scavs = new(StringComparer.OrdinalIgnoreCase)

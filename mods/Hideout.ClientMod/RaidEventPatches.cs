@@ -227,6 +227,29 @@ internal sealed class Shelling(string map)
     }
 }
 
+/// <summary>
+/// Schaltet beim Host Tarkovs Steuerung der Zombies ein, wenn der Server diesem Raid einen Infektionsgrad gegeben hat. Ohne den Schalter stehen Infizierte nur herum, und es kommt keine Horde.
+/// Er gilt für das ganze Spiel, deshalb setzt ihn jeder Raid neu.
+/// </summary>
+internal class OutbreakPatch : ModulePatch
+{
+    private static bool? _original;
+
+    protected override MethodBase GetTargetMethod() => AccessTools.Method(typeof(BotsEventsController), nameof(BotsEventsController.Activate));
+
+    [PatchPrefix]
+    public static void Prefix(BotsEventsController __instance)
+    {
+        try
+        {
+            var core = BotInternalSettingsController.Core;
+            _original ??= core.ACTIVE_HALLOWEEN_ZOMBIES_EVENT;
+            core.ACTIVE_HALLOWEEN_ZOMBIES_EVENT = _original.Value || __instance.BotHalloweenWithZombies is { InfectionPercentage: > 0 };
+        }
+        catch (Exception ex) { Plugin.LogSource.LogError($"Raid-Bedingungen nicht vollständig, der Raid läuft normal weiter: {ex.GetType().Name}"); }
+    }
+}
+
 public class RaidEventTicker : MonoBehaviour
 {
     public RaidEventTicker(IntPtr pointer) : base(pointer) { }

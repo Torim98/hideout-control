@@ -57,7 +57,7 @@ Scav-Kills als Scav zählen nicht. Ist die Kartenauslosung an, zählt ein Raid n
 Eine vollständige Liste zeigt `--help`. Offen sein müssen TCP 6969 (Server) und beim Raid-Host UDP 25565. Der Server gehört in ein VPN, nicht offen ins Internet. ZeroTier ist eingebaut: Die Netzwerk-ID steckt im Einladungscode, Mitspieler treten automatisch bei und müssen vom Besitzer des Netzwerks nur einmal freigegeben werden.
 
 ## Wie es funktioniert
-- **`mods/Hideout.ServerMod`** läuft im SPT-Server: lost Teams, wertet das Raid-Ende aus, verteilt Client-Mods, würfelt Gegner, Airdrops, Wetter und Ereignisse jedes Raids (Stromausfall und Artillerie löst die Client-Mod aus), stellt danach die Uhr neu, lost Quests aus, beliefert die Händler und passt Bot-Gruppen und Stash an.
+- **`mods/Hideout.ServerMod`** läuft im SPT-Server: lost Teams, wertet das Raid-Ende aus, verteilt Client-Mods, würfelt Gegner, Airdrops, Wetter und Ereignisse jedes Raids (Stromausfall, Artillerie und die Horden der Zombies löst die Client-Mod aus), stellt danach die Uhr neu, lost Quests aus, beliefert die Händler und passt Bot-Gruppen und Stash an.
 - **`mods/Hideout.ClientMod`** läuft im Spiel: setzt Team-Spawns und zeigt Namen und Pings nur vom eigenen Team.
 - **`src/Hideout.App`** ist das Programm, **`src/Hideout.Core`** die Logik, **`src/Hideout.Shared`** Wertung und Auslosung.
 - Der Einladungscode enthält den Fingerabdruck des Serverzertifikats. Mods nimmt ein Client nur von genau diesem Server an, und nur in den BepInEx-Ordner.

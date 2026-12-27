@@ -39,6 +39,7 @@ public class Plugin : BasePlugin
         Enable(() => new NamePlatePatch());
         Enable(() => new PingPatch());
         Enable(() => new RaidEventPatch());
+        Enable(() => new OutbreakPatch());
         ModulePatch.Summarise("Hideout Control");
 
         FikaEventDispatcher.SubscribeEvent<FikaRaidStartedEvent>(_ => TeamTracker.Begin());

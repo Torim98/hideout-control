@@ -93,7 +93,7 @@ public sealed class RaidDiceService(RoundService rounds, LocationTable locations
     }
 
     /// <summary>Gebiete, die EFT selbst für Bosse vorsieht. Scharfschützenposten und Zryachiys Insel scheiden aus.</summary>
-    private static List<string> BossZones(LocationBase location) => location.SpawnPointParams
+    internal static List<string> BossZones(LocationBase location) => location.SpawnPointParams
         .Where(point => !string.IsNullOrEmpty(point.BotZoneName) && point.Categories.Contains("Boss"))
         .GroupBy(point => point.BotZoneName!)
         .Where(zone => !zone.Key.Contains("Snip", StringComparison.OrdinalIgnoreCase) && zone.Key != "Zone_Island")

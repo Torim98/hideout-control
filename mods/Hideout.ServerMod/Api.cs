@@ -14,7 +14,7 @@ namespace Hideout.ServerMod;
 /// /hideout/client/* für die Client-Mod, ausgewiesen über die Spielsitzung
 /// </summary>
 [Injectable(TypePriority = 0)]
-public sealed class Api(Storage storage, SyncService sync, RoundService rounds, WorldTweaks world, StashService stash, QuestDiceService quests, TraderDiceService traders, FenceTweaks fence, RaidConditionsService conditions, SaveServer saveServer, IHostApplicationLifetime lifetime,
+public sealed class Api(Storage storage, SyncService sync, RoundService rounds, WorldTweaks world, StashService stash, QuestDiceService quests, TraderDiceService traders, FenceTweaks fence, RaidConditionsService conditions, OutbreakService outbreaks, SaveServer saveServer, IHostApplicationLifetime lifetime,
     ISptLogger<Api> logger) : IHttpListener
 {
     private static readonly DateTimeOffset Started = DateTimeOffset.UtcNow;
@@ -70,6 +70,7 @@ public sealed class Api(Storage storage, SyncService sync, RoundService rounds, 
                 quests.Apply();
                 traders.Apply();
                 fence.Apply();
+                outbreaks.Prepare();
                 await Send(context, configured);
                 break;
             case "POST /api/draw": await Send(context, rounds.DrawTeams(await Read<List<string>>(context, token))); break;

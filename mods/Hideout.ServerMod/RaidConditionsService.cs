@@ -23,7 +23,7 @@ namespace Hideout.ServerMod;
 /// Jeder Teil ist einzeln abgesichert: Schlägt einer fehl, gilt dort das Original.
 /// </summary>
 [Injectable(InjectionType.Singleton)]
-public sealed class RaidConditionsService(RoundService rounds, WeatherHelper clock, WeatherConfig weather, TimeUtil time, LocationTable locations, TemplateTable templates, FikaMatches matches, Storage storage, ISptLogger<RaidConditionsService> logger)
+public sealed class RaidConditionsService(RoundService rounds, WeatherHelper clock, WeatherConfig weather, TimeUtil time, LocationTable locations, TemplateTable templates, FikaMatches matches, OutbreakService outbreaks, Storage storage, ISptLogger<RaidConditionsService> logger)
 {
     private readonly Lock _gate = new();
     /// <summary>Letzter Raid je Host mit seinem Wetter und dem, was die Client-Mod auslöst. Mehrere Gruppen spielen gleichzeitig, und ein Host kann mehrere Raids nacheinander im selben Match spielen.</summary>
@@ -37,18 +37,21 @@ public sealed class RaidConditionsService(RoundService rounds, WeatherHelper clo
         lock (_gate) _raids[host] = (map, null, new());
         if (!RaidDice.Maps.Contains(map)) return;
         var settings = ConditionSettings.Clean(rounds.State.Settings.Conditions);
+        OutbreakPlan? outbreak = null;
+        Try("Zombies", () => outbreak = outbreaks.Apply(map, location));
         Try("Airdrops", () => Airdrops(settings, map, location));
-        Try("Ausgänge", () => Exits(settings, map, location));
+        // Aus einem Ausbruch muss man fliehen können
+        if (outbreak?.Stage != OutbreakStage.Outbreak) Try("Ausgänge", () => Exits(settings, map, location));
         Try("Beute", () => Loot(settings, map, location));
-        Try("Ereignisse", () => Events(settings, host, map, location));
+        Try("Ereignisse", () => Events(settings, host, map, location, outbreak?.Blackout ?? 0));
     }
 
-    private void Events(ConditionSettings settings, MongoId host, string map, LocationBase location)
+    private void Events(ConditionSettings settings, MongoId host, string map, LocationBase location, int outage)
     {
         var (events, raid) = (new RaidEvents(), (int)(location.EscapeTimeLimit * 60));
-        if (RaidConditions.LampMaps.Contains(map) && RaidConditions.Happens(settings.Blackout, Random.Shared))
+        if (RaidConditions.LampMaps.Contains(map) && (outage > 0 || RaidConditions.Happens(settings.Blackout, Random.Shared)))
         {
-            events = RaidConditions.Blackout(raid, Random.Shared);
+            events = outage > 0 ? new(outage, int.MaxValue) : RaidConditions.Blackout(raid, Random.Shared);
             storage.Roll(new { dice = "blackout", time = DateTimeOffset.UtcNow, map, start = events.BlackoutStart, end = events.BlackoutEnd });
         }
         if (RaidConditions.ShelledMaps.Contains(map) && RaidConditions.Happens(settings.Artillery, Random.Shared))

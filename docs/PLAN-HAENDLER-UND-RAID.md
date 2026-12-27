@@ -6,7 +6,8 @@ Freigegeben am 27.12.2026. Grundlage ist das Zielbild in [SPIELERLEBNIS.md](SPIE
 - Händler: gemeinsamer Vorrat für alle, alles darf ausverkauft sein, Preise meist ±15 % und selten bis ±30 %, neue Ware alle 60 bis 90 Minuten.
 - Uhrzeit springt nach jedem Raid. Das Menü zeigt weiter zwei ehrliche Zeiten, die Spieler wählen selbst.
 - Wetter völlig zufällig.
-- Ereignisse: gesperrte Ausgänge, geplünderte Karte, Stromausfall, Artillerie. Alle nur selten.
+- Ereignisse: gesperrte Ausgänge, geplünderte Karte, Stromausfall, Artillerie, Zombies. Alle nur selten.
+- Zombies: Hordengröße wie im Original, Scavs und PMCs werden dafür nicht weniger. Rücksicht auf schwächere Rechner vorerst nicht nötig.
 - Kein Hinweis auf das Ergebnis vor dem Raid, auch nicht im Server-Log. Nachmessen über `data/rolls.jsonl`.
 
 ## Schritte
@@ -22,6 +23,7 @@ Jeder Schritt enthält Einstellungen unter „Regeln“, Zeilen in „Was gilt?�
 | 6 | Gesperrte Ausgänge, geplünderte Karte (`RaidConditions`, `RaidConditionsService`) | **gebaut**, am Server geprüft, im Spiel noch nicht |
 | 7a | Stromausfall (`RaidEventRunner`, `Blackout` in der Client-Mod) | **gebaut**, Verteilung am Server geprüft, im Spiel noch nicht |
 | 7b | Artillerie (`RaidEventRunner`, `Shelling` in der Client-Mod) | **gebaut**, Verteilung am Server geprüft, im Spiel noch nicht |
+| 8 | Zombies (`Outbreak`, `Plague`, `OutbreakService`, `OutbreakPatch` in der Client-Mod) | **gebaut**, am Server geprüft, im Spiel noch nicht |
 
 ## A) Händler
 
@@ -95,7 +97,7 @@ Jeder Schritt enthält Einstellungen unter „Regeln“, Zeilen in „Was gilt?�
 - Die Vorhersage von SPT ist für einen Tag im Voraus berechnet, ihre Uhrzeiten werden deshalb bei jedem Abruf angepasst.
 
 ### Ereignisse
-Unabhängig gewürfelt, zusammen in etwa jedem fünften Raid. Auf Karten, die keine Sperrung zulassen, entsprechend seltener.
+Unabhängig gewürfelt, zusammen in gut jedem fünften Raid. Auf Karten, die keine Sperrung zulassen, entsprechend seltener.
 
 | Ereignis | Chance | Regel |
 |---|---|---|
@@ -103,6 +105,7 @@ Unabhängig gewürfelt, zusammen in etwa jedem fünften Raid. Auf Karten, die ke
 | Geplündert | 6 % | 40 % der losen Beute entfernen. Container, `IsAlwaysSpawn` und Quest-Items bleiben |
 | Stromausfall | 5 % | Client-Mod, nur Lampen, nicht auf Woods |
 | Artillerie | 3 % | Client-Mod des Hosts, nutzt die vorhandene Mechanik samt Vorwarnung. Nur Customs, Reserve, Shoreline und Woods |
+| Zombies | 4 % | Drei Stufen, siehe Schritt 8. Client-Mod des Hosts |
 
 - **Korrektur:** Fünf Ausgänge stehen in den Kartendaten ohne Bedingung, brauchen aber eine grüne Leuchtrakete (im Spiel „(Flare)“): `ex_customs_pmc_flare`, `ex_interchange_pmc_sniper`, `E9_sniper`, `Sniper_exit`, `wood_sniper_exit`. Sie zählen deshalb nicht als frei. Damit haben Interchange und Ground Zero je Startseite nur einen freien Ausgang, dort wird nie gesperrt. Auf Woods gilt das für die Seite „Old Station“.
 - Gesperrt wird auch, was nur manchmal offen ist oder eine Bedingung hat. Hat eine Startseite schon von sich aus weniger als zwei freie Ausgänge, bleibt dort alles offen.
@@ -136,6 +139,25 @@ Wo unten „nachgelesen“ steht, wurde der Maschinencode von `GameAssembly.dll`
 - Nachgelesen: Den Alarmton bekommt nur, wer das Warngerät des Spiels dabeihat (`HasDetector`). Alle anderen hören nur die Geschosse.
 - **(V)** Ob der Alarmton auch bei Mitspielern ankommt, Schaden bei Mitspielern, und ob Gebiete mit `IsActive = false` ebenfalls beschossen werden.
 
+### Zombies (Schritt 8)
+Tarkov bringt alles für sein Halloween-Event mit: sechs Arten Infizierter, ihre KI, Horden, Ansteckung und Klänge. Fika 3.0 überträgt die Zombies samt eigener Bewegung. „Nachgelesen“ meint wieder den Maschinencode.
+
+| Stufe | Anteil | Inhalt |
+|---|---|---|
+| Spuren | 50 % | 2 bis 3 Gruppen mit 1 bis 2 Infizierten, keine Horde |
+| Herd | 35 % | Ein Gebiet mit 3 bis 4 Gruppen zu 2 bis 4 und 2 Kreischern. Jeder Verfolgte löst höchstens eine Horde aus |
+| Ausbruch | 15 % | 3 bis 6 Minuten ohne neue Scavs, dann 3 Kreischer und 5 bis 7 Gruppen auf der ganzen Karte. Bis zu zwei Horden zugleich, je Verfolgtem alle 5 Minuten. In jedem zweiten Fall Stromausfall bis zum Ende (nicht auf Woods), in jedem zehnten der infizierte Tagilla |
+
+- **Schalter:** Der Client liest `ACTIVE_HALLOWEEN_ZOMBIES_EVENT` nur in `BotsEventsController` (`Activate`, `ManualUpdate`, `SpawnAction`) und in Tarkovs eigenem `LocalGame`. `OutbreakPatch` setzt ihn beim Host vor `Activate`, sobald die Kartenkopie `InfectionPercentage` über 0 hat. Eine Abfrage beim Server ist dafür nicht nötig.
+- **Horden, nachgelesen:** Sieht ein Infizierter einen Spieler oder KI-PMC oder wird er getroffen, beginnt eine Verfolgung. Ihr Rufradius wächst, bei `ZombieCallRadiusLimit` kommt die Horde. Größe = Infektionsgrad × `MaxCrowdAttackSpawnLimit`, abgerundet (18, auf Factory und Labs 13). Bei 5 % ist das 0, deshalb haben Spuren keine Horde.
+- **Gang:** `easy` schlurft, `normal` rennt, `hard` schießt. `hard` bekommt Gewicht 0.
+- **Scavs:** Die Stille verschiebt nur Wellen und `BotStart`, die Zahl der Wellen bleibt.
+- **Ansteckung, nachgelesen:** Jeder Nahkampftreffer eines Infizierten löst `BuffsZombieInfection` aus. Im Original kostet das bis zum Raidende 1 Leben pro Sekunde und leert den Wasservorrat in gut 3 Minuten. Bei uns kein Lebensverlust, Durst -0,05 je Sekunde (etwa doppelt so schnell wie normal), das dumpfe Gehör bleibt. Der Client lädt das beim Anmelden, eine Änderung gilt also erst nach einem Neustart des Spiels.
+- **Wandern:** Nach Herd oder Ausbruch gilt dort +15 und auf den Karten mit Transit dorthin +8 Prozentpunkte, abklingend über 5 Raids des ganzen Servers (`data/plague.json`).
+- **Halloween:** Vom 29.10. bis 24.11. schaltet SPT selbst Zombies samt Anzeige ein. Solange unsere Chance über 0 liegt, entfernt der Würfel sie aus jedem Raid und blendet die Anzeige aus.
+- APBS lässt Infizierte in Ruhe. Für SAIN widersprechen sich die Angaben anderer Mods, beim Einbau prüfen.
+- **(V)** Ob die Zombies flüssig laufen und treffen, wie groß die Horden wirklich werden, die Bildrate, und ob Mitspieler alles sehen.
+
 ## „Was gilt?“
 Neue Zeilen für Bestände, Preise, Fence, Airdrops, Wetter, Uhrzeit und Ereignisse. SVM überschneidet sich in `Traders` (`EnableTraders`, `RandomizeAssort`, `Fence.EnableFence`, Mengen- und Preisfaktoren), `Loot` (`EnableLoot` mit `EnableAirdrops`) und `Raids` (`EnableRaids`: `Timeacceleration`, `ForceSeason`). TraderScarcity (Forge 3248), Realism und Forecaster (Forge 3241) sind Konflikte.
 
@@ -144,6 +166,7 @@ Neue Zeilen für Bestände, Preise, Fence, Airdrops, Wetter, Uhrzeit und Ereigni
 - Nebeldichte, Bildrate bei Regen
 - Ob die Uhr im Menü sofort nachzieht, Anzahl der Airdrops
 - Wirkung von Stromausfall und Artillerie, siehe Schritt 7
+- Verhalten der Zombies, siehe Schritt 8
 
 ## Testraid
 Zwei Raids zu zweit (Host und ein Mitspieler), dazu ein Blick zu den Händlern, zusammen etwa eine Stunde. Ihr müsst nicht überleben, nehmt nichts Wertvolles mit.
@@ -151,7 +174,7 @@ Zwei Raids zu zweit (Host und ein Mitspieler), dazu ein Blick zu den Händlern, 
 **Vorbereiten**
 1. Werte unter „Regeln“ vorher abfotografieren, falls du sie geändert hast.
 2. Neue Server- und Client-Mod einspielen, Server neu starten. Beide Spieler starten über Hideout Control, damit alle dieselbe Client-Mod haben.
-3. Unter „Regeln“ einstellen und speichern: Airdrops `0 / 100 / 0 / 0`, Ausgänge gesperrt `100`, geplündert `100`, Stromausfall `100`, Artillerie `100`. Bosse `0 / 0 / 100 / 0 / 0`. Alles andere bleibt.
+3. Unter „Regeln“ einstellen und speichern: Airdrops `0 / 100 / 0 / 0`, Ausgänge gesperrt `100`, geplündert `100`, Stromausfall `100`, Artillerie `100`, Zombies `0`. Bosse `0 / 0 / 100 / 0 / 0`. Alles andere bleibt.
 
 **Händler (5 Minuten, beide im Menü)**
 - [ ] Bei Prapor und Therapist ist manches ausverkauft. Bei beiden Spielern dasselbe.
@@ -174,9 +197,18 @@ Zwei Raids zu zweit (Host und ein Mitspieler), dazu ein Blick zu den Händlern, 
 - [ ] Kein Beschuss: Hier gibt es keine Artillerie, und vom ersten Raid darf nichts übrig sein.
 - [ ] Strom einschalten, während es dunkel ist: Die Ausgänge und Türen mit Strom gehen, das Licht bleibt aus. Endet der Ausfall, geht es an.
 
+**Raid 3: Factory, Zombies** (vorher einstellen: Zombies `100`, Stufen `0 / 0 / 100`, dann das Spiel bei beiden neu starten)
+- [ ] Die ersten 3 bis 6 Minuten kommen keine Scavs.
+- [ ] Danach tauchen Infizierte auf. Sie laufen auf euch zu und schlagen, keiner schießt.
+- [ ] Wer etwa 10 Sekunden lang verfolgt wird, bekommt eine Horde.
+- [ ] Beide Spieler sehen dieselben Zombies an derselben Stelle, auch ihre Schläge.
+- [ ] Nach einem Treffer: Durst und dumpfes Gehör, aber das Leben sinkt nicht von selbst weiter.
+- [ ] Das Bild bleibt flüssig, wenn die Horde da ist.
+- [ ] Ein Raid danach mit Zombies `0`: keine Infizierten.
+
 **Nachsehen**
-- [ ] `user/mods/HideoutControl/data/rolls.jsonl` öffnen. Je Raid steht dort, was gewürfelt wurde: `enemies`, `airdrops`, `weather`, `exits`, `looted`, `blackout` und `artillery` mit Beginn und Ende in Sekunden, dazu `time`. `end` 2147483647 heißt „bis zum Schluss“.
+- [ ] `user/mods/HideoutControl/data/rolls.jsonl` öffnen. Je Raid steht dort, was gewürfelt wurde: `enemies`, `airdrops`, `weather`, `exits`, `looted`, `blackout`, `zombies` und `artillery` mit Beginn und Ende in Sekunden, dazu `time`. `end` 2147483647 heißt „bis zum Schluss“.
 - [ ] Hat etwas nicht geklappt: `BepInEx/LogOutput.log` beider Spieler aufheben und nach „Hideout“ und „Raid-Bedingungen“ suchen.
 
 **Werte zurückstellen**
-- [ ] Unter „Regeln“ beim Raid-Würfel **beide** Knöpfe „Vorgabe wiederherstellen“ drücken, dann speichern. Danach stehen dort Bosse `25 / 40 / 22 / 10 / 3`, Airdrops `65 / 27 / 7 / 1`, gesperrt `6`, geplündert `6`, Stromausfall `5`, Artillerie `3`. Eigene Werte vom Foto wieder eintragen.
+- [ ] Unter „Regeln“ beim Raid-Würfel **beide** Knöpfe „Vorgabe wiederherstellen“ drücken, dann speichern. Danach stehen dort Bosse `25 / 40 / 22 / 10 / 3`, Airdrops `65 / 27 / 7 / 1`, gesperrt `6`, geplündert `6`, Stromausfall `5`, Artillerie `3`, Zombies `4` mit `50 / 35 / 15`. Eigene Werte vom Foto wieder eintragen.

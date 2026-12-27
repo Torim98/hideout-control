@@ -5,7 +5,7 @@ namespace Hideout.Tests;
 public class ScoringTests
 {
     [Theory]
-    [InlineData("assault", VictimKind.Scav), InlineData("marksman", VictimKind.Scav), InlineData("infectedAssault", VictimKind.Scav)]
+    [InlineData("assault", VictimKind.Scav), InlineData("marksman", VictimKind.Scav), InlineData("infectedAssault", VictimKind.Scav), InlineData("infectedTagilla", VictimKind.Boss)]
     [InlineData("pmcBot", VictimKind.Elite), InlineData("exUsec", VictimKind.Elite), InlineData("followerBully", VictimKind.Elite), InlineData("sectantPriest", VictimKind.Elite), InlineData("bossBoarSniper", VictimKind.Elite)]
     [InlineData("pmcUSEC", VictimKind.PmcBot), InlineData("PMCBEAR", VictimKind.PmcBot)]
     [InlineData("bossKilla", VictimKind.Boss), InlineData("bossKnight", VictimKind.Boss), InlineData("followerBigPipe", VictimKind.Boss), InlineData("followerBirdEye", VictimKind.Boss)]

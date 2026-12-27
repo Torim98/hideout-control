@@ -25,11 +25,19 @@ public sealed record ConditionSettings
     /// <summary>Chance in Prozent auf Artilleriebeschuss. Löst die Client-Mod des Hosts aus.</summary>
     public int Artillery { get; init; } = 3;
 
+    /// <summary>Chance in Prozent auf Infizierte. Bei 0 bleibt auch das Halloween-Event von SPT unberührt.</summary>
+    public int Zombies { get; init; } = 4;
+    /// <summary>Anteile für Spuren, Herd und Ausbruch, siehe <see cref="OutbreakStage"/>.</summary>
+    public int[] ZombieShares { get; init; } = [50, 35, 15];
+    /// <summary>Nach einem Herd oder Ausbruch ist die Chance dort und nebenan einige Raids lang höher.</summary>
+    public bool ZombieSpread { get; init; } = true;
+
     public static ConditionSettings Clean(ConditionSettings? own)
     {
         var standard = new ConditionSettings();
         if (own is null) return standard;
-        return own with { AirdropShares = DiceSettings.Row(own.AirdropShares, standard.AirdropShares), Fog = Math.Clamp(own.Fog, LeastFog, MostFog), ClosedExits = Math.Clamp(own.ClosedExits, 0, 100), Looted = Math.Clamp(own.Looted, 0, 100), Blackout = Math.Clamp(own.Blackout, 0, 100), Artillery = Math.Clamp(own.Artillery, 0, 100) };
+        return own with { AirdropShares = DiceSettings.Row(own.AirdropShares, standard.AirdropShares), Fog = Math.Clamp(own.Fog, LeastFog, MostFog), ClosedExits = Math.Clamp(own.ClosedExits, 0, 100), Looted = Math.Clamp(own.Looted, 0, 100), Blackout = Math.Clamp(own.Blackout, 0, 100), Artillery = Math.Clamp(own.Artillery, 0, 100),
+            Zombies = Math.Clamp(own.Zombies, 0, 100), ZombieShares = DiceSettings.Row(own.ZombieShares, standard.ZombieShares) };
     }
 }
 

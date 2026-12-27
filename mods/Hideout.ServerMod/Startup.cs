@@ -12,7 +12,7 @@ using SPTarkov.Server.Core.Services.InRaid;
 namespace Hideout.ServerMod;
 
 [Injectable(TypePriority = OnLoadOrder.PostLoad + 100)]
-public sealed class Startup(RoundService rounds, Storage storage, RaidEndPatch patch, RaidDicePatch dice, RaidWeatherPatch weather, RaidTimePatch time, MenuTimePatch menuTime, RaidStartPatch start, GameStartPatch gameStart, StashPatch stashPatch, StashService stash, QuestDiceService quests, ISptLogger<Startup> logger) : IOnLoad
+public sealed class Startup(RoundService rounds, Storage storage, RaidEndPatch patch, RaidDicePatch dice, RaidWeatherPatch weather, RaidTimePatch time, MenuTimePatch menuTime, RaidStartPatch start, GameStartPatch gameStart, StashPatch stashPatch, StashService stash, QuestDiceService quests, OutbreakService outbreaks, ISptLogger<Startup> logger) : IOnLoad
 {
     public Task OnLoadAsync(CancellationToken cancellationToken)
     {
@@ -26,6 +26,7 @@ public sealed class Startup(RoundService rounds, Storage storage, RaidEndPatch p
         stashPatch.Enable();
         rounds.ApplyWorld();
         stash.ApplyAll();
+        outbreaks.Prepare();
         try { quests.Apply(); }
         catch (Exception ex) { logger.Error($"[Hideout] Quests nicht ausgelost, es gelten die Originale: {ex.Message}", ex); }
         var state = rounds.State;
