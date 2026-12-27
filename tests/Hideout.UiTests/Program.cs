@@ -62,9 +62,12 @@ await session.Dispatch<int>(async () =>
             if (page is RulesViewModel rules && role == "host")
             {
                 rules.Shares[1].Cells[9].Text = "30";
+                rules.Counts[0].Cells[4].Text = "50";
                 await rules.SaveCommand.ExecuteAsync(null);
                 await rules.Load();
                 if (rules.Shares[1].Cells[9].Value != 30 || rules.Shares[1].Sum != "130 %") throw new InvalidOperationException("Gruppentabelle wurde nicht gespeichert");
+                if (rules.Counts[0].Cells[4].Value != 50 || rules.Counts[1].Cells.Count != DiceSettings.GroupColumns) throw new InvalidOperationException("Raid-Würfel wurde nicht gespeichert");
+                rules.ResetDiceCommand.Execute(null);
                 rules.ResetSharesCommand.Execute(null);
                 await rules.SaveCommand.ExecuteAsync(null);
             }

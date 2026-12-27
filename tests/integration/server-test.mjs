@@ -117,6 +117,30 @@ try {
     assert.equal((await plan(ids[0], "raid2", "woods")).ranked, false);
     assert.equal((await api("GET", "round")).body.nextMap, "bigmap");
   });
+  await check("Raid-Würfel besetzt jeden Raid neu, ohne die Datenbank zu verändern", async () => {
+    const maps = ["bigmap", "factory4_day", "factory4_night", "interchange", "laboratory", "lighthouse", "rezervbase", "shoreline", "tarkovstreets", "woods", "sandbox", "sandbox_high"];
+    const fika = existsSync(join(runtime, "user/mods/fika-server")); // Fika versteht den Loot-Schalter umgekehrt
+    const current = (await api("GET", "round")).body.settings, path = join(mod, "data/rolls.jsonl");
+    const start = map => game("/client/match/local/start", { serverId: "x", location: map, timeVariant: "CURR", mode: "PVE_OFFLINE", playerSide: "Pmc", sptSkipLootGeneration: !fika, transitionType: 0 }, ids[0]);
+    const rolls = async count => { rmSync(path, { force: true }); for (let i = 0; i < count; i++) for (const map of maps) assert.equal(await start(map), 200, map); return existsSync(path) ? readFileSync(path, "utf8").trim().split("\n").map(JSON.parse) : []; };
+    await api("POST", "round", { ...current, dice: { ...current.dice, bosses: [0, 0, 0, 0, 100], groups: [0, 0, 0, 100] } });
+    const full = await rolls(5);
+    assert.equal(full.length, 60);
+    for (const r of full) {
+      assert.equal(r.zones.length, 4, `${r.map}: ${r.zones}`);
+      assert.ok(r.zones.every(z => z.split(":")[1]), `${r.map} ohne Gebiet: ${r.zones}`);
+      assert.ok(r.special <= 40 || r.pmcs === 0, JSON.stringify(r));
+      assert.ok(r.botLimit >= 5 && r.botLimit <= Math.max(5, 46 - r.special), JSON.stringify(r));
+    }
+    await api("POST", "round", { ...current, dice: { ...current.dice, bosses: [100, 0, 0, 0, 0], groups: [100, 0, 0, 0] } });
+    for (const r of await rolls(1)) assert.equal(r.zones.length, 0, `${r.map}: ${r.zones}`);
+    await api("POST", "round", current);
+    const normal = await rolls(15), row = m => { const x = normal.filter(r => r.map === m), s = k => x.map(r => r[k]).sort((a, b) => a - b); return `${m.padEnd(15)} PMCs ${s("pmcs")[0]}-${s("pmcs").at(-1)}, Median ${s("pmcs")[7]} | Bots max. ${s("botLimit")[0]}-${s("botLimit").at(-1)} | Bosse ${x.map(r => r.bosses.length).join("")}`; };
+    console.log(maps.map(m => "      " + row(m)).join("\n"));
+    await api("POST", "round", { ...current, dice: { ...current.dice, enabled: false } });
+    assert.equal((await rolls(1)).length, 0);
+    await api("POST", "round", current);
+  });
   await check("Server fährt sauber über die API herunter", async () => {
     assert.equal((await api("POST", "shutdown")).status, 200);
     assert.notEqual(await Promise.race([exited, sleep(20000).then(() => "timeout")]), "timeout");

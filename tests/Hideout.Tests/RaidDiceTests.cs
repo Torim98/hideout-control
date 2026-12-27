@@ -1,0 +1,66 @@
+using Hideout.Shared;
+
+namespace Hideout.Tests;
+
+public class RaidDiceTests
+{
+    private static List<RaidRoll> Rolls(DiceSettings settings, string map, int count = 20000)
+    {
+        var random = new Random(7);
+        return Enumerable.Range(0, count).Select(_ => RaidDice.Draw(settings, map, random)).ToList();
+    }
+
+    [Fact]
+    public void Anteile_stimmen_und_Mischungen_kommen_vor()
+    {
+        var rolls = Rolls(new DiceSettings(), "bigmap");
+        double Share(Func<RaidRoll, bool> test) => rolls.Count(test) / (double)rolls.Count;
+        Assert.Equal(0.25, Share(roll => roll.Pmcs < 0.75), 0.02);
+        Assert.Equal(0.10, Share(roll => roll.Scavs > 1.75), 0.02);
+        Assert.Equal(0.25, Share(roll => roll.Bosses.Count == 0), 0.02);
+        Assert.Equal(0.03, Share(roll => roll.Bosses.Count == 4), 0.01);
+        Assert.Contains(rolls, roll => roll is { Pmcs: < 0.7, Scavs: > 1.8, Bosses.Count: >= 3 });
+        Assert.All(rolls, roll => Assert.Equal(roll.Bosses.Count, roll.Bosses.Distinct().Count()));
+    }
+
+    [Theory, MemberData(nameof(AllMaps))]
+    public void Jeder_Boss_kommt_auf_jeder_Karte_vor(string map) =>
+        Assert.Equal(RaidDice.Bosses.Keys.Order(), Rolls(new DiceSettings(), map, 3000).SelectMany(roll => roll.Bosses).Distinct().Order());
+
+    public static TheoryData<string> AllMaps => [.. RaidDice.Maps];
+
+    [Fact]
+    public void Heimatboss_ist_haeufiger()
+    {
+        var bosses = Rolls(new DiceSettings { Bosses = [0, 100, 0, 0, 0] }, "woods").GroupBy(roll => roll.Bosses[0]).ToDictionary(group => group.Key, group => group.Count());
+        Assert.InRange(bosses["bossKojaniy"] / (double)bosses["bossKilla"], 2.6, 3.4);
+    }
+
+    [Fact]
+    public void Ungueltige_Einstellungen_fallen_auf_die_Vorgabe()
+    {
+        var clean = DiceSettings.Clean(new DiceSettings { Pmcs = [], Scavs = null!, Bosses = [0, 0, 0, 0, 0], Groups = [500, -3], HomeBoss = 0, MaxBots = 999 });
+        var standard = new DiceSettings();
+        Assert.Equal((standard.Pmcs, standard.Scavs, standard.Bosses), (clean.Pmcs, clean.Scavs, clean.Bosses), (a, b) => a.Item1.SequenceEqual(b.Item1) && a.Item2.SequenceEqual(b.Item2) && a.Item3.SequenceEqual(b.Item3));
+        Assert.Equal([100, 0, 0, 0], clean.Groups);
+        Assert.Equal((1, 80), (clean.HomeBoss, clean.MaxBots));
+        Assert.True(RoundLogic.Configure(new RoundState(), new RoundSettings { Dice = null! }).Settings.Dice.Enabled);
+    }
+
+    [Fact]
+    public void Scavs_fuellen_nur_bis_zur_Obergrenze_auf()
+    {
+        Assert.Equal(15, RaidDice.BotLimit(30, 0.5, 12, 45));
+        Assert.Equal(20, RaidDice.BotLimit(30, 2, 25, 45));
+        Assert.Equal(5, RaidDice.BotLimit(30, 1, 60, 45));
+    }
+
+    [Fact]
+    public void Runden_und_Begleiter()
+    {
+        var random = new Random(3);
+        Assert.Equal(1.3, Enumerable.Range(0, 20000).Average(_ => RaidDice.Round(1.3, random)), 0.02);
+        Assert.Equal(["2", "3", "4"], Enumerable.Range(0, 200).Select(_ => RaidDice.PickEscort("2,3,4,4", random)).Distinct().Order());
+        Assert.Equal("0", RaidDice.PickEscort(null, random));
+    }
+}

@@ -11,11 +11,12 @@ using SPTarkov.Server.Core.Services.InRaid;
 namespace Hideout.ServerMod;
 
 [Injectable(TypePriority = OnLoadOrder.PostLoad + 100)]
-public sealed class Startup(RoundService rounds, Storage storage, RaidEndPatch patch, ISptLogger<Startup> logger) : IOnLoad
+public sealed class Startup(RoundService rounds, Storage storage, RaidEndPatch patch, RaidDicePatch dice, ISptLogger<Startup> logger) : IOnLoad
 {
     public Task OnLoadAsync(CancellationToken cancellationToken)
     {
         patch.Enable();
+        dice.Enable();
         rounds.ApplyWorld();
         var state = rounds.State;
         logger.Success($"[Hideout] Bereit: {(state.Settings.Ranked ? "gewertet" : "ungewertet")}, {state.Settings.Mode}, nächste Karte {Maps.Display(state.NextMap)}. Schlüssel: {Path.Combine(storage.Data, "keys.json")}");

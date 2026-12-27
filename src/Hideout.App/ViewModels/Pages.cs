@@ -570,6 +570,26 @@ public sealed partial class RulesViewModel(ShellViewModel shell) : PageViewModel
         Shares.Clear();
         foreach (var (row, index) in BotGroups.Clean(shares).Select((row, index) => (row, index))) Shares.Add(new ShareRow(index == 0 ? "Allein" : $"{index + 1}er-Team", row));
     }
+    [ObservableProperty] public partial bool Dice { get; set; }
+    [ObservableProperty] public partial decimal HomeBoss { get; set; }
+    [ObservableProperty] public partial decimal MaxBots { get; set; }
+    public ObservableCollection<ShareRow> Moods { get; } = [];
+    public ObservableCollection<ShareRow> Counts { get; } = [];
+    public static IReadOnlyList<string> MoodNames { get; } = ["ruhig", "normal", "voll", "eskaliert"];
+    public static IReadOnlyList<int> CountNames { get; } = Enumerable.Range(0, DiceSettings.BossColumns).ToList();
+    private void ShowDice(DiceSettings dice)
+    {
+        dice = DiceSettings.Clean(dice);
+        (Dice, HomeBoss, MaxBots) = (dice.Enabled, dice.HomeBoss, dice.MaxBots);
+        Moods.Clear();
+        Counts.Clear();
+        Moods.Add(new ShareRow("KI-PMCs", dice.Pmcs));
+        Moods.Add(new ShareRow("Scavs", dice.Scavs));
+        Counts.Add(new ShareRow("Bosse", dice.Bosses));
+        Counts.Add(new ShareRow("Sondergruppen", dice.Groups));
+    }
+    [RelayCommand] private void ResetDice() => ShowDice(new DiceSettings { Enabled = Dice });
+    private static int[] Values(ShareRow row) => row.Cells.Select(cell => cell.Value!.Value).ToArray();
     [RelayCommand] private void ResetShares() => ShowShares(BotGroups.DefaultShares());
     [ObservableProperty] public partial bool TeamPlates { get; set; }
     [ObservableProperty] public partial bool CustomStash { get; set; }
@@ -595,6 +615,7 @@ public sealed partial class RulesViewModel(ShellViewModel shell) : PageViewModel
         (Scav, Elite, PmcBot, Human, Boss, Extract, RunThrough) = (rules.Scav, rules.Elite, rules.PmcBot, rules.Human, rules.Boss, rules.Extract, rules.RunThrough);
         (EnforceMap, ScaleBots, TeamPlates, CustomStash, ZeroToHero) = (settings.EnforceMap, settings.ScaleBotGroups, settings.TeamOnlyNamePlates, settings.CustomStash, settings.ZeroToHeroOnly);
         ShowShares(settings.BotGroupShares);
+        ShowDice(settings.Dice);
         var rows = settings.StashRows.Concat(new[] { 10, 20, 30, 40 }.Skip(settings.StashRows.Length)).ToArray();
         (Stash1, Stash2, Stash3, Stash4) = (rows[0], rows[1], rows[2], rows[3]);
         var fika = FikaConfigFile.Load(Shell.HostInstall!.FikaConfig);
@@ -604,6 +625,7 @@ public sealed partial class RulesViewModel(ShellViewModel shell) : PageViewModel
     [RelayCommand] private Task Save() => Shell.Guard(async () =>
     {
         if (Shares.Any(row => row.Cells.Any(cell => cell.Value is null))) throw new HideoutException("Bei den KI-PMC-Gruppen sind nur ganze Zahlen von 0 bis 100 erlaubt");
+        if (Moods.Concat(Counts).Any(row => row.Cells.Any(cell => cell.Value is null))) throw new HideoutException("Beim Raid-Würfel sind nur ganze Zahlen von 0 bis 100 erlaubt");
         var install = Shell.HostInstall!;
         var control = new RoundControl(install, Shell.Settings.Port);
         var settings = (await control.Load()).Settings;
@@ -611,6 +633,7 @@ public sealed partial class RulesViewModel(ShellViewModel shell) : PageViewModel
         {
             Rules = settings.Rules with { Scav = (int)Scav, Elite = (int)Elite, PmcBot = (int)PmcBot, Human = (int)Human, Boss = (int)Boss, Extract = (int)Extract, RunThrough = (int)RunThrough },
             EnforceMap = EnforceMap, ScaleBotGroups = ScaleBots, BotGroupShares = Shares.Select(row => row.Cells.Select(cell => cell.Value!.Value).ToArray()).ToArray(), TeamOnlyNamePlates = TeamPlates, CustomStash = CustomStash, ZeroToHeroOnly = ZeroToHero,
+            Dice = new DiceSettings { Enabled = Dice, Pmcs = Values(Moods[0]), Scavs = Values(Moods[1]), Bosses = Values(Counts[0]), Groups = Values(Counts[1]), HomeBoss = (int)HomeBoss, MaxBots = (int)MaxBots },
             StashRows = [(int)Stash1, (int)Stash2, (int)Stash3, (int)Stash4],
         });
         FikaConfigFile.Save(install.FikaConfig, FikaConfigFile.Load(install.FikaConfig) with { FriendlyFire = FriendlyFire, Transits = Transits, SharedQuests = SharedQuests, ItemSending = ItemSending, FreeCam = FreeCam, AnyoneCanStart = AnyoneStarts, Revive = Revive });
