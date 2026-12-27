@@ -595,6 +595,7 @@ public sealed partial class RulesViewModel(ShellViewModel shell) : PageViewModel
     [ObservableProperty] public partial decimal ClosedExits { get; set; }
     [ObservableProperty] public partial decimal Looted { get; set; }
     [ObservableProperty] public partial decimal Blackout { get; set; }
+    [ObservableProperty] public partial decimal Artillery { get; set; }
     [ObservableProperty] public partial bool Clock { get; set; }
     [ObservableProperty] public partial decimal Fog { get; set; }
     [ObservableProperty] public partial string? WeatherEffect { get; set; }
@@ -604,7 +605,7 @@ public sealed partial class RulesViewModel(ShellViewModel shell) : PageViewModel
     {
         conditions = ConditionSettings.Clean(conditions);
         (Airdrops, Weather, Fog, Clock) = (conditions.Airdrops, conditions.Weather, conditions.Fog, conditions.Time);
-        (ClosedExits, Looted, Blackout) = (conditions.ClosedExits, conditions.Looted, conditions.Blackout);
+        (ClosedExits, Looted, Blackout, Artillery) = (conditions.ClosedExits, conditions.Looted, conditions.Blackout, conditions.Artillery);
         Drops.Clear();
         Drops.Add(new ShareRow("Airdrops", conditions.AirdropShares));
     }
@@ -725,7 +726,7 @@ public sealed partial class RulesViewModel(ShellViewModel shell) : PageViewModel
                 MinutesMin = (int)TraderMinutesMin, MinutesMax = (int)TraderMinutesMax, Protect = TraderProtect, Draw = _delivery,
             },
             Dice = new DiceSettings { Enabled = Dice, Pmcs = Values(Moods[0]), Scavs = Values(Moods[1]), Bosses = Values(Counts[0]), Groups = Values(Counts[1]), HomeBoss = (int)HomeBoss, MaxBots = (int)MaxBots },
-            Conditions = new ConditionSettings { Airdrops = Airdrops, AirdropShares = Values(Drops[0]), Weather = Weather, Fog = (int)Fog, Time = Clock, ClosedExits = (int)ClosedExits, Looted = (int)Looted, Blackout = (int)Blackout },
+            Conditions = new ConditionSettings { Airdrops = Airdrops, AirdropShares = Values(Drops[0]), Weather = Weather, Fog = (int)Fog, Time = Clock, ClosedExits = (int)ClosedExits, Looted = (int)Looted, Blackout = (int)Blackout, Artillery = (int)Artillery },
             StashRows = [(int)Stash1, (int)Stash2, (int)Stash3, (int)Stash4], StashRowsPerLevel = (int)StashPerLevel, StashMaxLevel = (int)StashLevel,
         });
         FikaConfigFile.Save(install.FikaConfig, FikaConfigFile.Load(install.FikaConfig) with { FriendlyFire = FriendlyFire, Transits = Transits, SharedQuests = SharedQuests, ItemSending = ItemSending, FreeCam = FreeCam, AnyoneCanStart = AnyoneStarts, Revive = Revive });

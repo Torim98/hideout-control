@@ -91,6 +91,17 @@ public class RaidConditionsTests
     }
 
     [Fact]
+    public void Beschuss_beginnt_in_der_ersten_Raidhaelfte()
+    {
+        var rolls = Enumerable.Range(0, 5000).Select(_ => RaidConditions.Shelling(2400, Random)).ToList();
+        Assert.All(rolls, start => Assert.InRange(start, 180, 960));
+        Assert.True(rolls.Min() < 220 && rolls.Max() > 920);
+        Assert.Equal(180, RaidConditions.Shelling(60, Random));
+        Assert.Subset(RaidDice.Maps.ToHashSet(), RaidConditions.ShelledMaps.ToHashSet());
+        Assert.Equal((0, 100, 3), (ConditionSettings.Clean(new ConditionSettings { Artillery = -1 }).Artillery, ConditionSettings.Clean(new ConditionSettings { Artillery = 101 }).Artillery, JsonSerializer.Deserialize<ConditionSettings>("{}", JsonSerializerOptions.Web)!.Artillery));
+    }
+
+    [Fact]
     public void Ungueltige_und_alte_Einstellungen_fallen_auf_die_Vorgabe()
     {
         var standard = new ConditionSettings();

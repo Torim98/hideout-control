@@ -66,13 +66,13 @@ await session.Dispatch<int>(async () =>
                 rules.Shares[1].Cells[9].Text = "30";
                 rules.Counts[0].Cells[4].Text = "50";
                 rules.Drops[0].Cells[3].Text = "40";
-                (rules.Weather, rules.Fog, rules.Clock, rules.ClosedExits, rules.Looted, rules.Blackout) = (false, 50, false, 12, 0, 100);
+                (rules.Weather, rules.Fog, rules.Clock, rules.ClosedExits, rules.Looted, rules.Blackout, rules.Artillery) = (false, 50, false, 12, 0, 100, 7);
                 (rules.TraderSoldOut, rules.TraderStockMin, rules.TraderStockMax, rules.WeakFence) = (55, 80, 40, false);
                 await rules.SaveCommand.ExecuteAsync(null);
                 await rules.Load();
                 if (rules.Shares[1].Cells[9].Value != 30 || rules.Shares[1].Sum != "130 %") throw new InvalidOperationException("Gruppentabelle wurde nicht gespeichert");
                 if (rules.Counts[0].Cells[4].Value != 50 || rules.Counts[1].Cells.Count != DiceSettings.GroupColumns) throw new InvalidOperationException("Raid-Würfel wurde nicht gespeichert");
-                if (rules.Drops[0].Cells[3].Value != 40 || (rules.Weather, rules.Fog, rules.Clock, rules.ClosedExits, rules.Looted, rules.Blackout) != (false, 50, false, 12, 0, 100)) throw new InvalidOperationException("Airdrops, Wetter, Uhrzeit oder Ereignisse wurden nicht gespeichert");
+                if (rules.Drops[0].Cells[3].Value != 40 || (rules.Weather, rules.Fog, rules.Clock, rules.ClosedExits, rules.Looted, rules.Blackout, rules.Artillery) != (false, 50, false, 12, 0, 100, 7)) throw new InvalidOperationException("Airdrops, Wetter, Uhrzeit oder Ereignisse wurden nicht gespeichert");
                 if ((rules.TraderSoldOut, rules.TraderStockMin, rules.TraderStockMax, rules.WeakFence) != (55, 80, 80, false)) throw new InvalidOperationException("Händler wurden nicht gespeichert");
                 rules.ResetTradersCommand.Execute(null);
                 rules.WeakFence = true;
@@ -80,7 +80,7 @@ await session.Dispatch<int>(async () =>
                 rules.ResetDiceCommand.Execute(null);
                 rules.ResetConditionsCommand.Execute(null);
                 (rules.Weather, rules.Clock) = (true, true);
-                if (rules.Drops[0].Cells[3].Value != 1 || (rules.Fog, rules.ClosedExits, rules.Looted, rules.Blackout) != (35, 6, 6, 5)) throw new InvalidOperationException("Vorgabe der Raid-Bedingungen fehlt");
+                if (rules.Drops[0].Cells[3].Value != 1 || (rules.Fog, rules.ClosedExits, rules.Looted, rules.Blackout, rules.Artillery) != (35, 6, 6, 5, 3)) throw new InvalidOperationException("Vorgabe der Raid-Bedingungen fehlt");
                 rules.ResetSharesCommand.Execute(null);
                 await rules.SaveCommand.ExecuteAsync(null);
             }

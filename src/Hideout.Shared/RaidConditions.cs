@@ -22,12 +22,14 @@ public sealed record ConditionSettings
     public int Looted { get; init; } = 6;
     /// <summary>Chance in Prozent, dass der Strom ausfällt. Schaltet die Client-Mod.</summary>
     public int Blackout { get; init; } = 5;
+    /// <summary>Chance in Prozent auf Artilleriebeschuss. Löst die Client-Mod des Hosts aus.</summary>
+    public int Artillery { get; init; } = 3;
 
     public static ConditionSettings Clean(ConditionSettings? own)
     {
         var standard = new ConditionSettings();
         if (own is null) return standard;
-        return own with { AirdropShares = DiceSettings.Row(own.AirdropShares, standard.AirdropShares), Fog = Math.Clamp(own.Fog, LeastFog, MostFog), ClosedExits = Math.Clamp(own.ClosedExits, 0, 100), Looted = Math.Clamp(own.Looted, 0, 100), Blackout = Math.Clamp(own.Blackout, 0, 100) };
+        return own with { AirdropShares = DiceSettings.Row(own.AirdropShares, standard.AirdropShares), Fog = Math.Clamp(own.Fog, LeastFog, MostFog), ClosedExits = Math.Clamp(own.ClosedExits, 0, 100), Looted = Math.Clamp(own.Looted, 0, 100), Blackout = Math.Clamp(own.Blackout, 0, 100), Artillery = Math.Clamp(own.Artillery, 0, 100) };
     }
 }
 
@@ -50,12 +52,14 @@ public sealed record WeatherPlan(WeatherRoll Start, WeatherRoll? Later, int Chan
 public sealed record RaidExitInfo(string Name, string[] Entries, bool Open, bool Free);
 
 /// <summary>Was die Client-Mod in diesem Raid auslöst, in Sekunden der gemeinsamen Raidzeit. Lauter Nullen heißt: nichts.</summary>
-public sealed record RaidEvents(int BlackoutStart = 0, int BlackoutEnd = 0);
+public sealed record RaidEvents(int BlackoutStart = 0, int BlackoutEnd = 0, int Shelling = 0);
 
 public static class RaidConditions
 {
     /// <summary>Karten mit Innenräumen, in denen Lampen etwas ausmachen. Auf Woods gibt es kaum welche.</summary>
     public static readonly IReadOnlyList<string> LampMaps = [.. RaidDice.Maps.Except(["woods"])];
+    /// <summary>Nur hier hat Tarkov Gebiete für geplanten Beschuss.</summary>
+    public static readonly IReadOnlyList<string> ShelledMaps = ["bigmap", "rezervbase", "shoreline", "woods"];
 
     /// <summary>So viele freie Ausgänge bleiben jeder Startseite, an der etwas gesperrt wird.</summary>
     public const int FreeExits = 2;
@@ -96,6 +100,9 @@ public static class RaidConditions
         var start = (int)(raidSeconds * (0.1 + 0.5 * random.NextDouble()));
         return new(start, start + (int)(raidSeconds * (0.2 + 0.3 * random.NextDouble())));
     }
+
+    /// <summary>Beginn des Beschusses. Er dauert mit Pausen bis zu einer Viertelstunde und soll deshalb in der ersten Raidhälfte anfangen.</summary>
+    public static int Shelling(int raidSeconds, Random random) => random.Next(180, Math.Max(180, (int)(raidSeconds * 0.4)) + 1);
 
     public static bool Happens(int chance, Random random) => random.Next(100) < chance;
 

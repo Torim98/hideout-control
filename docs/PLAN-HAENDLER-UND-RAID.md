@@ -21,7 +21,7 @@ Jeder Schritt enthält Einstellungen unter „Regeln“, Zeilen in „Was gilt?�
 | 5 | Uhrzeit (`RaidClock`) | **gebaut**, am Server geprüft, im Spiel noch nicht |
 | 6 | Gesperrte Ausgänge, geplünderte Karte (`RaidConditions`, `RaidConditionsService`) | **gebaut**, am Server geprüft, im Spiel noch nicht |
 | 7a | Stromausfall (`RaidEventRunner`, `Blackout` in der Client-Mod) | **gebaut**, Verteilung am Server geprüft, im Spiel noch nicht |
-| 7b | Artillerie (Client-Mod) | offen |
+| 7b | Artillerie (`RaidEventRunner`, `Shelling` in der Client-Mod) | **gebaut**, Verteilung am Server geprüft, im Spiel noch nicht |
 
 ## A) Händler
 
@@ -101,8 +101,8 @@ Unabhängig gewürfelt, zusammen in etwa jedem fünften Raid. Auf Karten, die ke
 |---|---|---|
 | Gesperrte Ausgänge | 6 % | Ein oder zwei Ausgänge zu (`Chance`, `ChancePVE` = 0). Je `EntryPoints` bleiben mindestens zwei Ausgänge mit 100 % und ohne Bedingung. Nicht auf Factory, Labs und Reserve |
 | Geplündert | 6 % | 40 % der losen Beute entfernen. Container, `IsAlwaysSpawn` und Quest-Items bleiben |
-| Stromausfall | 5 % | Client-Mod |
-| Artillerie | 3 % | Client-Mod, nutzt die vorhandene Mechanik samt Vorwarnung |
+| Stromausfall | 5 % | Client-Mod, nur Lampen, nicht auf Woods |
+| Artillerie | 3 % | Client-Mod des Hosts, nutzt die vorhandene Mechanik samt Vorwarnung. Nur Customs, Reserve, Shoreline und Woods |
 
 - **Korrektur:** Fünf Ausgänge stehen in den Kartendaten ohne Bedingung, brauchen aber eine grüne Leuchtrakete (im Spiel „(Flare)“): `ex_customs_pmc_flare`, `ex_interchange_pmc_sniper`, `E9_sniper`, `Sniper_exit`, `wood_sniper_exit`. Sie zählen deshalb nicht als frei. Damit haben Interchange und Ground Zero je Startseite nur einen freien Ausgang, dort wird nie gesperrt. Auf Woods gilt das für die Seite „Old Station“.
 - Gesperrt wird auch, was nur manchmal offen ist oder eine Bedingung hat. Hat eine Startseite schon von sich aus weniger als zwei freie Ausgänge, bleibt dort alles offen.
@@ -128,6 +128,14 @@ Wo unten „nachgelesen“ steht, wurde der Maschinencode von `GameAssembly.dll`
 - Wer sich im Dunkeln neu verbindet, übernimmt von Fika die Lampen des Hosts als „aus“. Dann gilt für danach der Zustand vom Laden der Karte.
 - **(V)** Wie dunkel es wird: Lichter ohne `LampController` bleiben an, ebenso Gaslampen und Kerzen. Tagsüber fällt es draußen kaum auf. Ob die Bots im Dunkeln schlechter sehen, ist offen.
 
+**Artillerie**
+- Beginn frühestens nach 3 Minuten, spätestens nach 40 % des Raids. Alles andere (3 Beschüsse, 3 bis 5 Minuten Pause, Gebiete) bleibt wie in `globals.json`.
+- Der Client des Hosts, auch ein Headless-Host, setzt für diese Karte `PlanedShellingOn` und `InitShellingTimer`. Nachgelesen: `ArtilleryShellingControllerServer.Init` wartet, bis der Raid läuft, kopiert erst dann die Einstellung und startet `StartPlanedShelling`. Sie darf also nicht gleich nach dem Anlegen des Reglers zurückgesetzt werden, und eine Antwort nach dem Start käme zu spät.
+- Zurückgestellt wird beim Raid-Ende, beim Abräumen der Karte und zur Sicherheit vor jedem neuen Raid. Nach einem Absturz ist nichts zu tun, die Einstellung lebt nur im Arbeitsspeicher.
+- Fika unterstützt den Regler: Es hängt ihn ans Host-Update und verschickt die Geschosse (`WorldPacket.ArtilleryPackets`).
+- Nachgelesen: Den Alarmton bekommt nur, wer das Warngerät des Spiels dabeihat (`HasDetector`). Alle anderen hören nur die Geschosse.
+- **(V)** Ob der Alarmton auch bei Mitspielern ankommt, Schaden bei Mitspielern, und ob Gebiete mit `IsActive = false` ebenfalls beschossen werden.
+
 ## „Was gilt?“
 Neue Zeilen für Bestände, Preise, Fence, Airdrops, Wetter, Uhrzeit und Ereignisse. SVM überschneidet sich in `Traders` (`EnableTraders`, `RandomizeAssort`, `Fence.EnableFence`, Mengen- und Preisfaktoren), `Loot` (`EnableLoot` mit `EnableAirdrops`) und `Raids` (`EnableRaids`: `Timeacceleration`, `ForceSeason`). TraderScarcity (Forge 3248), Realism und Forecaster (Forge 3241) sind Konflikte.
 
@@ -135,4 +143,40 @@ Neue Zeilen für Bestände, Preise, Fence, Airdrops, Wetter, Uhrzeit und Ereigni
 - Wie „ausverkauft“ aussieht und wann Mitspieler neue Bestände sehen
 - Nebeldichte, Bildrate bei Regen
 - Ob die Uhr im Menü sofort nachzieht, Anzahl der Airdrops
-- Alles zu Stromausfall und Artillerie
+- Wirkung von Stromausfall und Artillerie, siehe Schritt 7
+
+## Testraid
+Zwei Raids zu zweit (Host und ein Mitspieler), dazu ein Blick zu den Händlern, zusammen etwa eine Stunde. Ihr müsst nicht überleben, nehmt nichts Wertvolles mit.
+
+**Vorbereiten**
+1. Werte unter „Regeln“ vorher abfotografieren, falls du sie geändert hast.
+2. Neue Server- und Client-Mod einspielen, Server neu starten. Beide Spieler starten über Hideout Control, damit alle dieselbe Client-Mod haben.
+3. Unter „Regeln“ einstellen und speichern: Airdrops `0 / 100 / 0 / 0`, Ausgänge gesperrt `100`, geplündert `100`, Stromausfall `100`, Artillerie `100`. Bosse `0 / 0 / 100 / 0 / 0`. Alles andere bleibt.
+
+**Händler (5 Minuten, beide im Menü)**
+- [ ] Bei Prapor und Therapist ist manches ausverkauft. Bei beiden Spielern dasselbe.
+- [ ] Einer kauft etwas. Der andere öffnet den Händler neu und sieht weniger davon.
+- [ ] Fence hat nur wenige, teure Sachen.
+- [ ] „Neue Ware jetzt“ unter „Regeln“ bringt neue Bestände und Preise.
+
+**Raid 1: Customs, Nachtzeit wählen**
+- [ ] Uhrzeit im Raid passt zu der im Menü.
+- [ ] Wetter ist bei beiden gleich. Im Nebel seht ihr noch mindestens etwa 50 m weit.
+- [ ] In der Ausgangsliste fehlen ein oder zwei Ausgänge oder sind zu. Ein freier Ausgang funktioniert.
+- [ ] Wohnheime: Die Lampen gehen aus, bei beiden gleichzeitig. Das kann von Anfang an so sein oder erst nach einem guten Stück des Raids. Taschenlampen gehen weiter, Türen auch.
+- [ ] Artillerie schlägt ein, frühestens nach 3, spätestens nach etwa 16 Minuten. Beide sehen und hören sie.
+- [ ] Ein Airdrop kommt.
+- [ ] Das Bild ruckelt nicht, wenn das Licht ausgeht.
+- [ ] Einer beendet unterwegs das Spiel und verbindet sich neu, am besten im Dunkeln. Danach ist es auch bei ihm dunkel.
+
+**Raid 2: Interchange, gleich danach**
+- [ ] Das Menü zeigt eine andere Uhrzeit als vor Raid 1.
+- [ ] Kein Beschuss: Hier gibt es keine Artillerie, und vom ersten Raid darf nichts übrig sein.
+- [ ] Strom einschalten, während es dunkel ist: Die Ausgänge und Türen mit Strom gehen, das Licht bleibt aus. Endet der Ausfall, geht es an.
+
+**Nachsehen**
+- [ ] `user/mods/HideoutControl/data/rolls.jsonl` öffnen. Je Raid steht dort, was gewürfelt wurde: `enemies`, `airdrops`, `weather`, `exits`, `looted`, `blackout` und `artillery` mit Beginn und Ende in Sekunden, dazu `time`. `end` 2147483647 heißt „bis zum Schluss“.
+- [ ] Hat etwas nicht geklappt: `BepInEx/LogOutput.log` beider Spieler aufheben und nach „Hideout“ und „Raid-Bedingungen“ suchen.
+
+**Werte zurückstellen**
+- [ ] Unter „Regeln“ beim Raid-Würfel **beide** Knöpfe „Vorgabe wiederherstellen“ drücken, dann speichern. Danach stehen dort Bosse `25 / 40 / 22 / 10 / 3`, Airdrops `65 / 27 / 7 / 1`, gesperrt `6`, geplündert `6`, Stromausfall `5`, Artillerie `3`. Eigene Werte vom Foto wieder eintragen.

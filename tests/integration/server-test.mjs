@@ -293,12 +293,12 @@ try {
     assert.equal(rolled("exits").length + rolled("looted").length, count); await conditions(before);
   });
   await check("Ereignisse der Client-Mod: Mitspieler bekommen das ihres Hosts, jede Gruppe und jeder Raid ein eigenes", async () => {
-    const [anna, bert, cleo, dora, emil] = ids, before = (await api("GET", "round")).body.settings.conditions, nothing = { blackoutStart: 0, blackoutEnd: 0 };
+    const [anna, bert, cleo, dora, emil] = ids, before = (await api("GET", "round")).body.settings.conditions, nothing = { blackoutStart: 0, blackoutEnd: 0, shelling: 0 };
     const event = async id => { const r = await fetch(`${base}/hideout/client/event`, { headers: { Cookie: `PHPSESSID=${id}` } }); assert.equal(r.status, 200); return r.json(); };
     const same = (e, r) => assert.deepEqual([e.blackoutStart, e.blackoutEnd], [r.start, r.end]);
     assert.equal((await fetch(`${base}/hideout/client/event`)).status, 401);
     const known = log.length, roll = () => rolled("blackout").at(-1); rmSync(rollFile, { force: true });
-    await conditions({ blackout: 100 });
+    await conditions({ blackout: 100, artillery: 0 });
     if (existsSync(join(runtime, "user/mods/fika-server"))) {
       const settings = location => ({ location, timeVariant: "CURR", metabolismDisabled: false, side: "Pmc", raidMode: "Local", playersSpawnPlace: "SamePlace", timeAndWeatherSettings: { isRandomTime: false, isRandomWeather: false, cloudinessType: "Clear", rainType: "NoRain", fogType: "NoFog", windType: "Light", timeFlowType: "x1", hourOfDay: -1 }, botSettings: { isScavWars: false, botAmount: "AsOnline" }, wavesSettings: { botAmount: "AsOnline", botDifficulty: "AsOnline", isBosses: true, isTaggedAndCursed: false } });
       const host = async (id, location) => assert.equal((await load("/fika/raid/create", { raidCode: "test", serverId: id, serverGuid: "11111111-1111-1111-1111-111111111111", hostUsername: "Test", timestamp: 1, settings: settings(location), gameVersion: "x", crc32: 1, side: 0, time: 0, isSpectator: false }, id)).success, true);
@@ -315,11 +315,19 @@ try {
       for (let i = 0; i < 8 && (fresh === first || fresh.start === first.start); i++) { await raid("bigmap", anna); fresh = roll(); assert.equal(rolled("blackout").length, ++count); same(await event(anna), fresh); same(await event(bert), fresh); same(await event(dora), second); }
       assert.notEqual(fresh.start, first.start, "neuer Raid würfelt nicht neu");
       await conditions({ blackout: 0 }); same(await event(bert), fresh); await raid("bigmap", anna); assert.deepEqual([await event(anna), await event(bert)], [nothing, nothing], "Chance 0"); same(await event(dora), second);
-      await conditions({ blackout: 100 }); await raid("woods", anna); assert.deepEqual(await event(anna), nothing, "Woods");
+      await conditions({ blackout: 100 }); await raid("woods", anna); assert.deepEqual(await event(anna), nothing, "Woods"); await conditions({ artillery: 100 }); await raid("woods", anna); assert.deepEqual([await event(anna), await event(bert)], Array(2).fill({ ...nothing, shelling: rolled("artillery").at(-1).start })); same(await event(dora), second); await conditions({ artillery: 0 });
       for (const [id, server] of [[bert, anna], [anna, anna], [dora, cleo], [cleo, cleo]]) await leave(id, server);
       assert.deepEqual(await event(anna), nothing);
     } else { await raid("bigmap", anna); same(await event(anna), roll()); assert.deepEqual(await event(bert), nothing); }
-    assert.doesNotMatch(log.slice(known), /blackout|stromausf|ereignis/i, "steht im Log"); await conditions(before);
+    // Beschuss gibt es genau auf den Karten, für die Tarkov Gebiete mitbringt
+    const globals = JSON.parse(readFileSync(join(runtime, "SPT_Data/database/globals.json"))), shells = (globals.config ?? globals).ArtilleryShelling.ArtilleryMapsConfigs, solo = !existsSync(join(runtime, "user/mods/fika-server"));
+    await conditions({ blackout: 0, artillery: 100 }); rmSync(rollFile, { force: true }); const served = [];
+    for (const map of ["bigmap", "factory4_day", "factory4_night", "interchange", "laboratory", "lighthouse", "rezervbase", "shoreline", "tarkovstreets", "woods", "sandbox", "sandbox_high"]) {
+      const before = rolled("artillery").length, zones = Object.entries(shells).find(([name]) => name.toLowerCase() === map)?.[1].ShellingZones.some(z => z.UsedInPlanedShelling) ?? false, { EscapeTimeLimit } = await raid(map, anna);
+      assert.equal(rolled("artillery").length - before, zones ? 1 : 0, map); if (zones) { const r = rolled("artillery").at(-1); served.push(r.map); assert.ok(r.start >= 180 && r.start <= EscapeTimeLimit * 60 * 0.4, JSON.stringify(r)); if (solo) assert.equal((await event(anna)).shelling, r.start); }
+    }
+    assert.equal(served.length, 4); assert.equal(rolled("blackout").length, 0, "unabhängig voneinander");
+    assert.doesNotMatch(log.slice(known), /blackout|stromausf|ereignis|artiller|shelling|beschuss/i, "steht im Log"); await conditions(before);
   });
   const grants = () => existsSync(join(mod, "data/stash.json")) ? JSON.parse(readFileSync(join(mod, "data/stash.json"))) : {};
   await check("Stash wächst mit dem Level, SVM kommt nicht dazwischen", async () => {

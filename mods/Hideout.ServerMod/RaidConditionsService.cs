@@ -45,11 +45,16 @@ public sealed class RaidConditionsService(RoundService rounds, WeatherHelper clo
 
     private void Events(ConditionSettings settings, MongoId host, string map, LocationBase location)
     {
-        var events = new RaidEvents();
+        var (events, raid) = (new RaidEvents(), (int)(location.EscapeTimeLimit * 60));
         if (RaidConditions.LampMaps.Contains(map) && RaidConditions.Happens(settings.Blackout, Random.Shared))
         {
-            events = RaidConditions.Blackout((int)(location.EscapeTimeLimit * 60), Random.Shared);
+            events = RaidConditions.Blackout(raid, Random.Shared);
             storage.Roll(new { dice = "blackout", time = DateTimeOffset.UtcNow, map, start = events.BlackoutStart, end = events.BlackoutEnd });
+        }
+        if (RaidConditions.ShelledMaps.Contains(map) && RaidConditions.Happens(settings.Artillery, Random.Shared))
+        {
+            events = events with { Shelling = RaidConditions.Shelling(raid, Random.Shared) };
+            storage.Roll(new { dice = "artillery", time = DateTimeOffset.UtcNow, map, start = events.Shelling });
         }
         lock (_gate) _raids[host] = _raids[host] with { Events = events };
     }

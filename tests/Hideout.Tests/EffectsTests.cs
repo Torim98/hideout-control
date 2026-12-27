@@ -112,13 +112,15 @@ public class EffectsTests
     [Fact]
     public void Ereignisse_nennen_nur_was_an_ist()
     {
-        EffectReport With(int exits, int looted, int blackout = 0) => Build(new RoundSettings { Conditions = new ConditionSettings { ClosedExits = exits, Looted = looted, Blackout = blackout } }, null);
+        EffectReport With(int exits, int looted, int blackout = 0, int artillery = 0) => Build(new RoundSettings { Conditions = new ConditionSettings { ClosedExits = exits, Looted = looted, Blackout = blackout, Artillery = artillery } }, null);
         Assert.Contains("6 % ein oder zwei gesperrte Ausgänge, 4 % eine geplünderte Karte", With(6, 4)["events"]!.Detail);
         Assert.DoesNotContain("Ausgänge", With(0, 4)["events"]!.Detail);
         Assert.StartsWith("Original", With(0, 0)["events"]!.Winner);
         Assert.Null(With(0, 4)["events"]!.Note);
         Assert.Contains("5 % ein Stromausfall", With(0, 0, 5)["events"]!.Detail);
         Assert.Contains("Client-Mod", With(0, 0, 5)["events"]!.Note);
+        Assert.Contains("3 % Artilleriebeschuss", With(0, 0, 0, 3)["events"]!.Detail);
+        Assert.Contains("nur auf Customs", With(0, 0, 0, 3)["events"]!.Note);
     }
 
     [Fact]
