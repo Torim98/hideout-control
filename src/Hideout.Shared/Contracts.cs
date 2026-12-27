@@ -44,6 +44,8 @@ public sealed record RoundSettings
     public bool WeakFence { get; init; } = true;
     public bool TeamOnlyNamePlates { get; init; } = true;
     public ScoringRules Rules { get; init; } = new();
+    /// <summary>Gilt für alle Spieler und wirkt nur auf die Anzeige, siehe <see cref="Ratings"/>.</summary>
+    public RankingMode Ranking { get; init; } = RankingMode.Performance;
     /// <summary>Zeilen des Stashs je Ausbaustufe (10 Felder breit).</summary>
     public int[] StashRows { get; init; } = [10, 20, 30, 40];
     public bool CustomStash { get; init; } = true;

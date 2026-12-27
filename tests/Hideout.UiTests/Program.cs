@@ -68,8 +68,18 @@ await session.Dispatch<int>(async () =>
                 rules.Drops[0].Cells[3].Text = "40";
                 (rules.Weather, rules.Fog, rules.Clock, rules.ClosedExits, rules.Looted, rules.Blackout, rules.Artillery) = (false, 50, false, 12, 0, 100, 7);
                 (rules.TraderSoldOut, rules.TraderStockMin, rules.TraderStockMax, rules.WeakFence) = (55, 80, 40, false);
+                if (!rules.RankPerformance || rules.RankElo) throw new InvalidOperationException("Leistungswert ist nicht die Vorgabe");
+                rules.RankElo = true;
                 await rules.SaveCommand.ExecuteAsync(null);
                 await rules.Load();
+                if (!rules.RankElo || rules.RankPerformance) throw new InvalidOperationException("Art der Rangliste wurde nicht gespeichert");
+                shell.Open<LeaderboardViewModel>();
+                await Task.Delay(400);
+                Shot(window, $"{role}-Rangliste-elo");
+                shell.SelectCommand.Execute(rules);
+                await Task.Delay(400);
+                rules.RankPerformance = true;
+                if (rules.RankElo) throw new InvalidOperationException("Beide Wertungen gleichzeitig gewählt");
                 if (rules.Shares[1].Cells[9].Value != 30 || rules.Shares[1].Sum != "130 %") throw new InvalidOperationException("Gruppentabelle wurde nicht gespeichert");
                 if (rules.Counts[0].Cells[4].Value != 50 || rules.Counts[1].Cells.Count != DiceSettings.GroupColumns) throw new InvalidOperationException("Raid-Würfel wurde nicht gespeichert");
                 if (rules.Drops[0].Cells[3].Value != 40 || (rules.Weather, rules.Fog, rules.Clock, rules.ClosedExits, rules.Looted, rules.Blackout, rules.Artillery) != (false, 50, false, 12, 0, 100, 7)) throw new InvalidOperationException("Airdrops, Wetter, Uhrzeit oder Ereignisse wurden nicht gespeichert");

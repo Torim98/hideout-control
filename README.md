@@ -29,14 +29,21 @@ Der SPT-Launcher prüft vor jedem Spielstart nur die Existenz eines lokalen EFT-
 | Spieleinstellungen | Maus, FOV, Leistung, Grafik und Ton von Tarkov, samt Übernahme alter Einstellungen und Tasten |
 | Profile | Spielerprofile ansehen, zurücksetzen (Wipe) und löschen, immer mit Backup |
 | Netzwerk | ZeroTier installieren, starten, beenden, beitreten, Geräte freigeben, Verbindung testen |
-| Rangliste | Punkte, Kampf- und Teamstatistiken, beste Duos, letzte Raids |
-| Regeln | Punktetabelle, Raid-Würfel (Gegnerdichte, Bosse, Airdrops, Wetter, Uhrzeit, seltene Ereignisse), zufällige Quests, wechselnde Händlerbestände und Preise, schwächerer Fence, Bot-Gruppen, Stash-Größe, Fika-Optionen |
+| Rangliste | Leistungswert oder Elo, Punkte, Kampf- und Teamstatistiken, beste Duos, letzte Raids |
+| Regeln | Punktetabelle, Art der Rangliste, Raid-Würfel (Gegnerdichte, Bosse, Airdrops, Wetter, Uhrzeit, seltene Ereignisse), zufällige Quests, wechselnde Händlerbestände und Preise, schwächerer Fence, Bot-Gruppen, Stash-Größe, Fika-Optionen |
 | Updates | Prüft einen Versionswechsel vorab und führt ihn mit Backup durch |
 
 ### Punkte
 | Scav | Rogue, Raider, Wache | KI-PMC | Echter Spieler | Boss | Extract | Run Through | Teamkill |
 |---|---|---|---|---|---|---|---|
 | 1 | 2 | 3 | 5 | 10 | 5 | 1 | 0 |
+
+Über den Platz in der Rangliste entscheidet nicht die Punktesumme, sondern der Vergleich mit den anderen im selben Raid. Unter „Regeln“ stehen zwei Wertungen zur Wahl:
+
+- **Leistungswert** (Vorgabe): eigene Punkte im Verhältnis zum Schnitt der anderen, über die letzten 20 Raids. 100 ist genauso gut, 120 ist 20 % besser.
+- **Elo:** Start bei 1000, berücksichtigt zusätzlich, wie stark die anderen sind.
+
+Einen Platz gibt es ab 5 Raids. Raids allein oder als Scav zählen dafür nicht. Ein Wechsel wertet alle bisherigen Raids neu aus.
 
 Scav-Kills als Scav zählen nicht. Ist die Kartenauslosung an, zählt ein Raid nur auf der ausgelosten Karte.
 

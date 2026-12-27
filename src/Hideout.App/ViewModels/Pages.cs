@@ -475,8 +475,14 @@ public sealed partial class ReadinessViewModel(ShellViewModel shell) : PageViewM
     }
 }
 
-public sealed record BoardRow(PlayerStats Stats, double Bar)
+public sealed record BoardRow(PlayerStats Stats, RankingMode Mode)
 {
+    public string Place => Stats.Rank > 0 ? $"{Stats.Rank}" : "–";
+    public string Value => Stats.Rating.Placed ? $"{Stats.Rating.Value:0}" : "–";
+    public string ValueLabel => Stats.Rating.Placed ? Mode == RankingMode.Elo ? "Elo" : "Leistung"
+        : Ratings.RaidsForPlace - Stats.Rating.Raids is var missing && missing == 1 ? "noch 1 Raid" : $"noch {missing} Raids";
+    /// <summary>In beiden Wertungen steht die Mitte für „so gut wie die anderen“.</summary>
+    public double Bar => !Stats.Rating.Placed ? 0 : Mode == RankingMode.Elo ? 100 * Ratings.Expected(Stats.Rating.Value, Ratings.EloStart) : Math.Min(100, Stats.Rating.Value / 2);
     private static string P(double? value) => value is { } v ? $"{v:P0}" : "–";
     public string Average => $"{Stats.PointsPerRaid:0.0}";
     public string Survival => P(Stats.SurvivalRate);
@@ -502,16 +508,28 @@ public sealed record RaidRow(RaidRecord Raid)
 public sealed partial class LeaderboardViewModel(ShellViewModel shell) : PageViewModel(shell, "Rangliste", Icons.Trophy)
 {
     private List<RaidRecord> _raids = [];
+    private RankingMode _mode;
     public ObservableCollection<BoardRow> Board { get; } = [];
     public ObservableCollection<DuoRow> Duos { get; } = [];
     public ObservableCollection<RaidRow> Raids { get; } = [];
     [ObservableProperty] public partial bool IncludeUnranked { get; set; }
     [ObservableProperty] public partial bool Empty { get; set; } = true;
+    [ObservableProperty] public partial string Explanation { get; set; } = "";
 
     public override async Task Load()
     {
-        if (Shell.IsHost) _raids = Shell.HostInstall is { HasServer: true } install ? await new RoundControl(install, Shell.Settings.Port).Raids() : [];
-        else if (Shell.Settings.Invite is { } code) { using var client = HideoutClient.From(Invite.Decode(code)); _raids = await client.Raids(); }
+        if (Shell.IsHost)
+        {
+            var control = Shell.HostInstall is { HasServer: true } install ? new RoundControl(install, Shell.Settings.Port) : null;
+            _raids = control is null ? [] : await control.Raids();
+            if (control is not null) _mode = (await control.Load()).Settings.Ranking;
+        }
+        else if (Shell.Settings.Invite is { } code)
+        {
+            using var client = HideoutClient.From(Invite.Decode(code));
+            _raids = await client.Raids();
+            _mode = (await client.Status()).Round.Settings.Ranking;
+        }
         Build();
     }
 
@@ -520,10 +538,13 @@ public sealed partial class LeaderboardViewModel(ShellViewModel shell) : PageVie
 
     private void Build()
     {
-        var board = Statistics.Leaderboard(_raids, !IncludeUnranked);
-        var best = Math.Max(1, board.Select(stats => stats.Points).DefaultIfEmpty().Max());
+        var board = Statistics.Leaderboard(_raids, !IncludeUnranked, _mode);
+        Explanation = (_mode == RankingMode.Elo
+            ? $"Elo: Jeder startet mit {Ratings.EloStart:0}. Wer besser abschneidet als erwartet, steigt, gegen Stärkere geht es schneller."
+            : $"Leistung: deine Punkte im Vergleich zu den anderen im selben Raid, über die letzten {Ratings.Window} Raids. 100 ist genauso gut, 120 ist 20 % besser.")
+            + $" Einen Platz gibt es ab {Ratings.RaidsForPlace} Raids. Raids allein oder als Scav zählen dafür nicht.";
         Board.Clear(); Duos.Clear(); Raids.Clear();
-        foreach (var stats in board) Board.Add(new BoardRow(stats, stats.Points * 100.0 / best));
+        foreach (var stats in board) Board.Add(new BoardRow(stats, _mode));
         foreach (var duo in Statistics.Duos(_raids, !IncludeUnranked).Take(10)) Duos.Add(new DuoRow(duo));
         foreach (var raid in _raids.Where(raid => raid.Ranked || IncludeUnranked).Take(30)) Raids.Add(new RaidRow(raid));
         Empty = Board.Count == 0;
@@ -561,6 +582,8 @@ public sealed partial class RulesViewModel(ShellViewModel shell) : PageViewModel
     [ObservableProperty] public partial decimal Boss { get; set; }
     [ObservableProperty] public partial decimal Extract { get; set; }
     [ObservableProperty] public partial decimal RunThrough { get; set; }
+    [ObservableProperty] public partial bool RankPerformance { get; set; }
+    [ObservableProperty] public partial bool RankElo { get; set; }
     [ObservableProperty] public partial bool EnforceMap { get; set; }
     [ObservableProperty] public partial bool ScaleBots { get; set; }
     public ObservableCollection<ShareRow> Shares { get; } = [];
@@ -688,6 +711,7 @@ public sealed partial class RulesViewModel(ShellViewModel shell) : PageViewModel
         var rules = settings.Rules;
         (Scav, Elite, PmcBot, Human, Boss, Extract, RunThrough) = (rules.Scav, rules.Elite, rules.PmcBot, rules.Human, rules.Boss, rules.Extract, rules.RunThrough);
         (EnforceMap, ScaleBots, TeamPlates, CustomStash, ZeroToHero) = (settings.EnforceMap, settings.ScaleBotGroups, settings.TeamOnlyNamePlates, settings.CustomStash, settings.ZeroToHeroOnly);
+        (RankPerformance, RankElo) = (settings.Ranking != RankingMode.Elo, settings.Ranking == RankingMode.Elo);
         ShowShares(settings.BotGroupShares);
         ShowDice(settings.Dice);
         ShowConditions(settings.Conditions);
@@ -719,7 +743,7 @@ public sealed partial class RulesViewModel(ShellViewModel shell) : PageViewModel
             Rules = settings.Rules with { Scav = (int)Scav, Elite = (int)Elite, PmcBot = (int)PmcBot, Human = (int)Human, Boss = (int)Boss, Extract = (int)Extract, RunThrough = (int)RunThrough },
             EnforceMap = EnforceMap, ScaleBotGroups = ScaleBots, BotGroupShares = Shares.Select(row => row.Cells.Select(cell => cell.Value!.Value).ToArray()).ToArray(), TeamOnlyNamePlates = TeamPlates, CustomStash = CustomStash, ZeroToHeroOnly = ZeroToHero,
             Quests = new QuestDiceSettings { Enabled = QuestsOn, Weapon = (int)QuestWeapon, Location = (int)QuestLocation, Special = (int)QuestSpecial, AddKills = (int)QuestKills, Items = (int)QuestItems, Experience = (int)QuestExperience, Draw = _draw },
-            WeakFence = WeakFence,
+            WeakFence = WeakFence, Ranking = RankElo ? RankingMode.Elo : RankingMode.Performance,
             Traders = new TraderDiceSettings
             {
                 Enabled = TradersOn, SoldOut = (int)TraderSoldOut, StockMin = (int)TraderStockMin, StockMax = (int)TraderStockMax, Price = (int)TraderPrice, PriceRare = (int)TraderPriceRare,
@@ -731,7 +755,7 @@ public sealed partial class RulesViewModel(ShellViewModel shell) : PageViewModel
         });
         FikaConfigFile.Save(install.FikaConfig, FikaConfigFile.Load(install.FikaConfig) with { FriendlyFire = FriendlyFire, Transits = Transits, SharedQuests = SharedQuests, ItemSending = ItemSending, FreeCam = FreeCam, AnyoneCanStart = AnyoneStarts, Revive = Revive });
         await Load();
-        Shell.Show(Shell.Server is { IsRunning: true } ? "Gespeichert. Punkte und Raid-Würfel gelten ab dem nächsten Raid, Händler sofort, Fika- und Stash-Einstellungen nach einem Neustart des Servers." : "Gespeichert");
+        Shell.Show(Shell.Server is { IsRunning: true } ? "Gespeichert. Punkte und Raid-Würfel gelten ab dem nächsten Raid, Rangliste und Händler sofort, Fika- und Stash-Einstellungen nach einem Neustart des Servers." : "Gespeichert");
     });
 
     [RelayCommand] private void OpenMods() => Shell.Desktop.Open(Shell.HostInstall!.ServerMods);

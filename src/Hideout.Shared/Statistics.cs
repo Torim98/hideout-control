@@ -2,7 +2,9 @@ namespace Hideout.Shared;
 
 public sealed record PlayerStats
 {
+    /// <summary>0, solange es zu wenige Raids mit Vergleich gibt.</summary>
     public int Rank { get; init; }
+    public Rating Rating { get; init; } = new(0, 0);
     public string PlayerId { get; init; } = "";
     public string Name { get; init; } = "";
     public int Points { get; init; }
@@ -38,16 +40,17 @@ public sealed record DuoStats(string PlayerA, string PlayerB, int Raids, double 
 public static class Statistics
 {
     /// <param name="rankedOnly">Nur gewertete Raids; für die Rangliste immer true.</param>
-    public static List<PlayerStats> Leaderboard(IEnumerable<RaidRecord> raids, bool rankedOnly = true)
+    public static List<PlayerStats> Leaderboard(IEnumerable<RaidRecord> raids, bool rankedOnly = true, RankingMode mode = RankingMode.Performance)
     {
         var all = raids.Where(raid => raid.Ranked || !rankedOnly).OrderBy(raid => raid.Started).ToList();
         var names = all.SelectMany(raid => raid.Players).GroupBy(p => p.PlayerId).ToDictionary(g => g.Key, g => g.Last().Name);
 
+        var ratings = Ratings.Of(all, mode);
         return all.SelectMany(raid => raid.Players.Select(player => (raid, player)))
             .GroupBy(entry => entry.player.PlayerId)
-            .Select(group => Build(group.Key, names, group.ToList()))
-            .OrderByDescending(s => s.Points).ThenByDescending(s => s.PointsPerRaid).ThenBy(s => s.Name, StringComparer.OrdinalIgnoreCase)
-            .Select((stats, index) => stats with { Rank = index + 1 })
+            .Select(group => Build(group.Key, names, group.ToList()) with { Rating = ratings.GetValueOrDefault(group.Key) ?? new Rating(0, 0) })
+            .OrderByDescending(s => s.Rating.Placed).ThenByDescending(s => s.Rating.Placed ? s.Rating.Value : 0).ThenByDescending(s => s.Points).ThenByDescending(s => s.PointsPerRaid).ThenBy(s => s.Name, StringComparer.OrdinalIgnoreCase)
+            .Select((stats, index) => stats with { Rank = stats.Rating.Placed ? index + 1 : 0 })
             .ToList();
     }
 

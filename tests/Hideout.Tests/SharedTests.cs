@@ -179,3 +179,93 @@ public class StatisticsTests
         Assert.Equal(("a", "b", 1, 15.0, 0.0, 1), (duo.PlayerA, duo.PlayerB, duo.Raids, duo.PointsPerRaid, duo.BothSurvivedRate, duo.TeamKills));
     }
 }
+
+public class RatingsTests
+{
+    private static RaidRecord Raid(int number, params (string Id, int Points)[] players) => new()
+    {
+        Id = $"{number:000}", Ranked = true, Started = DateTimeOffset.UnixEpoch.AddHours(number),
+        Players = players.Select(p => new PlayerRaid { PlayerId = p.Id, Name = p.Id, Exit = RaidExit.Killed, Kills = Enumerable.Repeat(new KillRecord { Kind = VictimKind.Scav }, p.Points).ToList() }).ToList(),
+    };
+
+    private static List<RaidRecord> Many(int count, params (string Id, int Points)[] players) => Enumerable.Range(0, count).Select(i => Raid(i, players)).ToList();
+
+    [Theory, InlineData(RankingMode.Performance), InlineData(RankingMode.Elo)]
+    public void Viel_spielen_bringt_allein_keinen_Vorsprung(RankingMode mode)
+    {
+        var raids = Many(30, ("viel", 8), ("dritter", 10));
+        raids.AddRange(Enumerable.Range(30, 10).Select(i => Raid(i, ("gut", 12), ("dritter", 9))));
+        var board = Statistics.Leaderboard(raids, true, mode);
+        Assert.Equal("gut", board[0].PlayerId);
+        Assert.True(board.Single(s => s.PlayerId == "viel").Points > board[0].Points);
+    }
+
+    [Theory, InlineData(RankingMode.Performance, 100), InlineData(RankingMode.Elo, 1000)]
+    public void Gleich_gute_Spieler_bleiben_in_der_Mitte(RankingMode mode, double middle)
+    {
+        Assert.All(Ratings.Of(Many(10, ("a", 7), ("b", 7), ("c", 7)), mode).Values, rating => Assert.Equal(middle, rating.Value, 6));
+        Assert.All(Ratings.Of(Many(10, ("a", 0), ("b", 0)), mode).Values, rating => Assert.Equal(middle, rating.Value, 6));
+    }
+
+    [Fact]
+    public void Leistung_rechnet_wie_beschrieben()
+    {
+        // 10 Raids zu 12:8 Punkten, dazu 5 durchschnittliche zu je 10
+        var ratings = Ratings.Of(Many(10, ("a", 12), ("b", 8)), RankingMode.Performance);
+        Assert.Equal(100.0 * (120 + 50) / (80 + 50), ratings["a"].Value, 6);
+        Assert.Equal(100.0 * (80 + 50) / (120 + 50), ratings["b"].Value, 6);
+    }
+
+    [Fact]
+    public void Alte_Raids_verblassen_bei_der_Leistung()
+    {
+        var raids = Many(20, ("a", 2), ("b", 10));
+        raids.AddRange(Enumerable.Range(20, Ratings.Window).Select(i => Raid(i, ("a", 10), ("b", 2))));
+        Assert.True(Ratings.Of(raids, RankingMode.Performance)["a"].Value > 200);
+    }
+
+    [Theory, InlineData(RankingMode.Performance), InlineData(RankingMode.Elo)]
+    public void Allein_und_als_Scav_zaehlt_nicht_und_Neue_haben_keinen_Platz(RankingMode mode)
+    {
+        var raids = Many(5, ("a", 5), ("b", 10));
+        raids.Add(Raid(5, ("a", 90)));
+        var scav = Raid(6, ("a", 90), ("b", 1));
+        raids.Add(scav with { Players = [scav.Players[0] with { AsScav = true }, scav.Players[1]] });
+        raids.Add(Raid(7, ("neu", 20), ("b", 10)));
+        var board = Statistics.Leaderboard(raids, true, mode);
+        Assert.Equal([("b", 1, 6), ("a", 2, 5), ("neu", 0, 1)], board.Select(s => (s.PlayerId, s.Rank, s.Rating.Raids)));
+    }
+
+    [Fact]
+    public void Elo_beruecksichtigt_die_Staerke_der_anderen()
+    {
+        // Beide holen doppelt so viel wie ihre Gegner, einer davon gegen deutlich Stärkere
+        var raids = Enumerable.Range(0, 40).SelectMany(i => new[] { Raid(i * 3, ("stark", 12), ("schwach", 4)), Raid(i * 3 + 1, ("a", 12), ("stark", 6)), Raid(i * 3 + 2, ("b", 12), ("schwach", 6)) }).ToList();
+        var elo = Ratings.Of(raids, RankingMode.Elo);
+        Assert.True(elo["a"].Value > elo["b"].Value + 50);
+        Assert.Equal(4000, elo.Values.Sum(rating => rating.Value), 6);
+    }
+
+    [Fact]
+    public void Elo_findet_trotz_Glueck_die_richtige_Reihenfolge()
+    {
+        var right = 0;
+        for (var seed = 0; seed < 200; seed++)
+        {
+            var random = new Random(seed);
+            // Im Schnitt 15, 10 und 6,5 Punkte, einzelne Raids schwanken zwischen null und dem Doppelten
+            var raids = Enumerable.Range(0, 30).Select(i => Raid(i, ("a", random.Next(31)), ("b", random.Next(21)), ("c", random.Next(14)))).ToList();
+            var elo = Ratings.Of(raids, RankingMode.Elo);
+            if (elo["a"].Value > elo["b"].Value && elo["b"].Value > elo["c"].Value) right++;
+        }
+        Assert.True(right >= 160, $"{right} von 200");
+    }
+
+    [Fact]
+    public void Leistung_ist_Vorgabe_auch_fuer_alte_Einstellungen()
+    {
+        var options = new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web);
+        Assert.Equal(RankingMode.Performance, System.Text.Json.JsonSerializer.Deserialize<RoundSettings>("{}", options)!.Ranking);
+        Assert.Equal(RankingMode.Elo, RoundLogic.Configure(new RoundState(), new RoundSettings { Ranking = RankingMode.Elo }).Settings.Ranking);
+    }
+}

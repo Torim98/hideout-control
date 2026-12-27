@@ -2,16 +2,18 @@
   <ScrollViewer Classes="page"><StackPanel Spacing="16">
     <Grid ColumnDefinitions="*,Auto,10,Auto"><local:Caps Classes="h1" Text="Rangliste"/><CheckBox Grid.Column="1" IsChecked="{Binding IncludeUnranked}" Content="Auch ungewertete Raids"/><Button Grid.Column="3" Command="{Binding RefreshCommand}" Content="Neu laden"/></Grid>
     <TextBlock Classes="muted" IsVisible="{Binding Empty}" Text="Noch keine Raids. Nach dem ersten gewerteten Raid erscheinen hier Punkte und Statistiken."/>
+    <TextBlock Classes="muted" IsVisible="{Binding !Empty}" TextWrapping="Wrap" Text="{Binding Explanation}"/>
     <ItemsControl ItemsSource="{Binding Board}"><ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:BoardRow">
       <Border Classes="card" Margin="0,0,0,8" Padding="16,12"><StackPanel Spacing="8">
-        <Grid ColumnDefinitions="44,*,90,90,90,90,90">
-          <TextBlock FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource Accent}" Text="{Binding Stats.Rank}" VerticalAlignment="Center"/>
+        <Grid ColumnDefinitions="44,*,110,90,90,90,90,90">
+          <TextBlock FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource Accent}" Text="{Binding Place}" VerticalAlignment="Center"/>
           <TextBlock Grid.Column="1" FontSize="18" FontWeight="SemiBold" Text="{Binding Stats.Name}" VerticalAlignment="Center"/>
-          <StackPanel Grid.Column="2"><TextBlock FontSize="18" FontWeight="SemiBold" Text="{Binding Stats.Points}"/><TextBlock Classes="muted small" Text="Punkte"/></StackPanel>
-          <StackPanel Grid.Column="3"><TextBlock FontSize="18" Text="{Binding Average}"/><TextBlock Classes="muted small" Text="je Raid"/></StackPanel>
-          <StackPanel Grid.Column="4"><TextBlock FontSize="18" Text="{Binding Stats.Raids}"/><TextBlock Classes="muted small" Text="Raids"/></StackPanel>
-          <StackPanel Grid.Column="5"><TextBlock FontSize="18" Text="{Binding Survival}"/><TextBlock Classes="muted small" Text="überlebt"/></StackPanel>
-          <StackPanel Grid.Column="6"><TextBlock FontSize="18" Text="{Binding Kd}"/><TextBlock Classes="muted small" Text="Kills/Tod"/></StackPanel>
+          <StackPanel Grid.Column="2"><TextBlock FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource Accent}" Text="{Binding Value}"/><TextBlock Classes="muted small" Text="{Binding ValueLabel}"/></StackPanel>
+          <StackPanel Grid.Column="3"><TextBlock FontSize="18" Text="{Binding Stats.Points}"/><TextBlock Classes="muted small" Text="Punkte"/></StackPanel>
+          <StackPanel Grid.Column="4"><TextBlock FontSize="18" Text="{Binding Average}"/><TextBlock Classes="muted small" Text="je Raid"/></StackPanel>
+          <StackPanel Grid.Column="5"><TextBlock FontSize="18" Text="{Binding Stats.Raids}"/><TextBlock Classes="muted small" Text="Raids"/></StackPanel>
+          <StackPanel Grid.Column="6"><TextBlock FontSize="18" Text="{Binding Survival}"/><TextBlock Classes="muted small" Text="überlebt"/></StackPanel>
+          <StackPanel Grid.Column="7"><TextBlock FontSize="18" Text="{Binding Kd}"/><TextBlock Classes="muted small" Text="Kills/Tod"/></StackPanel>
         </Grid>
         <ProgressBar Value="{Binding Bar}" Height="5"/>
         <TextBlock Classes="small" Text="{Binding Detail}"/><TextBlock Classes="muted small" Text="{Binding Combat}"/><TextBlock Classes="muted small" Text="{Binding Team}"/>
