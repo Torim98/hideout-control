@@ -114,7 +114,7 @@ public static class Net
             {
                 await DownloadOnce(url, part, progress, label, token);
                 if (verify is null || verify(part)) { File.Move(part, target, true); return; }
-                last = new HideoutException($"{label}: Die Prüfsumme stimmt nicht");
+                last = new HideoutException($"{label}: Die geladene Datei ist beschädigt");
                 File.Delete(part);
             }
             catch (Exception ex) when (ex is HttpRequestException or IOException || (ex is OperationCanceledException && !token.IsCancellationRequested)) { last = ex; }

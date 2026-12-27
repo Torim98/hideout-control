@@ -32,6 +32,18 @@ public class LiveTests(ITestOutputHelper output)
         Assert.True(ready.Playable);
     }
 
+    /// <summary>SVM tauscht seine Datei öfter ohne neue Versionsnummer aus.</summary>
+    [Fact]
+    public async Task SVM_laesst_sich_installieren()
+    {
+        Require(Live);
+        using var temp = new TempFolder();
+        var manager = new ModManager(new SptInstall(Path.Combine(temp.Path, "spt")));
+        var result = await manager.InstallFromForge(236, "5.0.0");
+        output.WriteLine($"{result.Mod.Name} {result.Mod.Version}: {result.Mod.Files.Count} Dateien");
+        Assert.True(result.Mod.HasServer);
+    }
+
     [Fact]
     public async Task Addon_und_Abhaengigkeiten_von_der_Mod_Seite()
     {

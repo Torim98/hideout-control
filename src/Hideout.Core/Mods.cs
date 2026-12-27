@@ -138,8 +138,25 @@ public sealed class ModManager(SptInstall install)
     private static async Task<string> Fetch(string id, string name, string version, string link, long? size, IProgress<StepProgress>? progress, CancellationToken token)
     {
         var file = CacheFile(id, version);
-        await Net.Download([link], file, path => size is null || new FileInfo(path).Length == size, progress, $"{name} {version} laden", token);
+        await Fetch(file, link, size, progress, $"{name} {version} laden", token);
         return file;
+    }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, long?> Fetched = new();
+
+    /// <summary>Autoren tauschen Dateien ohne neue Versionsnummer aus, die Größe auf der Mod-Seite hinkt dann hinterher.
+    /// Sie entscheidet deshalb nur, ob neu geladen wird. Ob der Download taugt, zeigt das Archiv selbst.</summary>
+    internal static async Task Fetch(string file, string link, long? size, IProgress<StepProgress>? progress, string label, CancellationToken token)
+    {
+        if (File.Exists(file))
+        {
+            if (size is null || new FileInfo(file).Length == size || (Fetched.TryGetValue(file, out var seen) && seen == size)) return;
+            File.Delete(file);
+        }
+        // Ein alter Teildownload könnte noch von der ausgetauschten Datei stammen
+        File.Delete(file + ".part");
+        await Net.Download([link], file, Archives.IsReadable, progress, label, token);
+        Fetched[file] = size;
     }
     private static Task<string> Fetch(ForgeAddon addon, ForgeAddonVersion version, IProgress<StepProgress>? progress, CancellationToken token) =>
         Fetch($"addon{addon.Id}", addon.Name.Trim(), version.Version, version.Link, version.Size, progress, token);

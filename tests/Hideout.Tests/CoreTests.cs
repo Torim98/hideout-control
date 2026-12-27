@@ -292,6 +292,48 @@ public class ModTests
     }
 
     [Fact]
+    public async Task Ausgetauschte_Datei_trotz_veralteter_Groesse()
+    {
+        using var temp = new TempFolder();
+        var free = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        free.Start();
+        var link = $"http://localhost:{((System.Net.IPEndPoint)free.LocalEndpoint).Port}/";
+        free.Stop();
+        using var server = new System.Net.HttpListener();
+        server.Prefixes.Add(link);
+        server.Start();
+        var (body, requests) = (File.ReadAllBytes(temp.Zip("Neu.zip", ("BepInEx/plugins/neu.dll", "neu"))), 0);
+        var good = body;
+        _ = Task.Run(async () =>
+        {
+            while (true)
+            {
+                System.Net.HttpListenerContext context;
+                try { context = await server.GetContextAsync(); } catch (Exception) { return; }
+                requests++;
+                context.Response.ContentLength64 = body.Length;
+                await context.Response.OutputStream.WriteAsync(body);
+                context.Response.Close();
+            }
+        });
+        var file = Path.Combine(temp.Path, "cache", "mod.archive");
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        File.WriteAllText(file, "alter Stand");
+        File.WriteAllText(file + ".part", "Rest der alten Datei");
+        Task Fetch(long? size) => ModManager.Fetch(file, link, size, null, "Mod laden", TestContext.Current.CancellationToken);
+
+        await Fetch(good.Length + 67);
+        await Fetch(good.Length + 67);
+        Assert.Equal(good, File.ReadAllBytes(file));
+        Assert.Equal(1, requests);
+
+        // Eine Fehlerseite ist kein Archiv, auch wenn sie vollständig ankommt
+        body = "<html>Fehler</html>"u8.ToArray();
+        Assert.Contains("beschädigt", (await Assert.ThrowsAsync<HideoutException>(() => Fetch(5))).Message);
+        Assert.False(File.Exists(file));
+    }
+
+    [Fact]
     public async Task Fremde_Dateien_und_boese_Archive_werden_abgelehnt()
     {
         using var temp = new TempFolder();

@@ -36,6 +36,13 @@ public static class Archives
         }
     }
 
+    /// <summary>Lässt sich das Inhaltsverzeichnis lesen? Fehlerseiten und abgeschnittene Downloads fallen hier durch.</summary>
+    public static bool IsReadable(string archive)
+    {
+        try { using var source = SharpCompress.Archives.ArchiveFactory.Open(archive, new ReaderOptions()); return source.Entries.Any(entry => !entry.IsDirectory); }
+        catch (Exception ex) when (ex is not (OutOfMemoryException or UnauthorizedAccessException)) { return false; }
+    }
+
     private static bool IsSevenZip(string archive)
     {
         using var file = File.OpenRead(archive);
