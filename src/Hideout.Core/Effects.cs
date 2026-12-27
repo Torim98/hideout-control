@@ -157,7 +157,7 @@ public static class Effects
                 conditions.ClosedExits > 0 ? "Zwei freie Ausgänge bleiben je Startseite immer offen. Auf Factory, Labs, Reserve, Interchange und Ground Zero wird deshalb nichts gesperrt." : null,
                 conditions.Blackout > 0 ? "Einen Stromausfall gibt es überall außer auf Woods. Er braucht die aktuelle Client-Mod, Türen, Schalter und Ausgänge funktionieren weiter." : null,
                 conditions.Artillery > 0 ? "Artillerie gibt es nur auf Customs, Reserve, Shoreline und Woods. Dafür braucht der Host die aktuelle Client-Mod." : null,
-                conditions.Zombies > 0 ? $"Zombies: {Shares(conditions.ZombieShares, ["Spuren", "Herd", "Ausbruch"])}.{(conditions.ZombieSpread ? " Danach sind sie dort und nebenan einige Raids lang wahrscheinlicher." : "")} Auch dafür braucht der Host die aktuelle Client-Mod. Das Halloween-Event von SPT ersetzt der Würfel." : null,
+                conditions.Zombies > 0 ? $"Zombies: {Shares(conditions.ZombieShares, ["Spuren", "Herd", "Ausbruch"])}.{(conditions.ZombieSpread ? " Danach sind sie dort und nebenan einige Raids lang wahrscheinlicher." : "")} Auch dafür braucht der Host die aktuelle Client-Mod. Das Halloween-Event von SPT läuft zusätzlich wie gewohnt." : null,
             }.OfType<string>()) is { Length: > 0 } note ? note : null });
 
         // Wie die Bots sind

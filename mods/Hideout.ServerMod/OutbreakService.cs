@@ -22,7 +22,7 @@ public sealed class OutbreakService(RoundService rounds, SeasonalEventConfig sea
     private const double Thirst = -0.05;
 
     private readonly Lock _gate = new();
-    private (List<StimulatorBuff> Buffs, double Thirst, bool Display)? _original;
+    private (List<StimulatorBuff> Buffs, double Thirst)? _original;
     private string TrailPath => Path.Combine(storage.Data, "plague.json");
 
     /// <summary>
@@ -33,15 +33,13 @@ public sealed class OutbreakService(RoundService rounds, SeasonalEventConfig sea
     {
         try
         {
-            var (effects, display) = (globals.Configuration.Health.Effects, globals.Configuration.SeasonActivity.InfectionHalloween);
+            var effects = globals.Configuration.Health.Effects;
             lock (_gate)
             {
-                var (buffs, thirst, shown) = _original ??= (effects.Stimulator.Buffs[Buff].ToList(), effects.ZombieInfection.Dehydration, display.DisplayUIEnabled);
+                var (buffs, thirst) = _original ??= (effects.Stimulator.Buffs[Buff].ToList(), effects.ZombieInfection.Dehydration);
                 var on = Settings.Zombies > 0;
                 effects.Stimulator.Buffs[Buff] = on ? Mild(buffs) : buffs;
                 effects.ZombieInfection.Dehydration = on ? Thirst : thirst;
-                // Ende Oktober zeigt Tarkov sonst je Karte an, wie verseucht sie ist
-                display.DisplayUIEnabled = !on && shown;
             }
         }
         catch (Exception ex) { logger.Error($"[Hideout] Ansteckung nicht entschärft, dort gilt das Original: {ex.Message}", ex); }
@@ -61,10 +59,7 @@ public sealed class OutbreakService(RoundService rounds, SeasonalEventConfig sea
     public OutbreakPlan? Apply(string map, LocationBase location)
     {
         var settings = Settings;
-        // Ohne Würfel bleibt auch das Halloween-Event von SPT, wie es ist
         if (settings.Zombies <= 0 || location.Events?.Halloween2024 is not { } crowd) return null;
-        location.BossLocationSpawn = location.BossLocationSpawn.Where(spawn => !Outbreak.IsInfected(spawn.BossName)).ToList();
-        crowd.InfectionPercentage = 0;
 
         lock (_gate)
         {
@@ -93,7 +88,8 @@ public sealed class OutbreakService(RoundService rounds, SeasonalEventConfig sea
         var hostility = Hostility(location.BotLocationModifier.AdditionalHostilitySettings ?? []);
 
         // Erst ganz am Ende übernehmen: Schlägt vorher etwas fehl, bleibt es ein normaler Raid
-        location.BossLocationSpawn = [.. location.BossLocationSpawn, .. added];
+        // An Halloween bringt SPT eigene Infizierte mit. Trifft unser Würfel, treten seine an ihre Stelle, sonst bleibt das Event unberührt
+        location.BossLocationSpawn = [.. location.BossLocationSpawn.Where(spawn => !Outbreak.IsInfected(spawn.BossName)), .. added];
         location.BotLocationModifier.AdditionalHostilitySettings = hostility;
         crowd.CrowdAttackSpawnParams = crowd.CrowdAttackSpawnParams.Select(kind => kind.Difficulty.Equals("hard", StringComparison.OrdinalIgnoreCase) ? kind with { Weight = 0 } : kind).ToList();
         (crowd.CrowdsLimit, crowd.CrowdCooldownPerPlayerSec, crowd.InfectionPercentage) = (plan.Crowds, plan.Cooldown, plan.Infection);

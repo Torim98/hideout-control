@@ -25,7 +25,7 @@ public sealed record ConditionSettings
     /// <summary>Chance in Prozent auf Artilleriebeschuss. Löst die Client-Mod des Hosts aus.</summary>
     public int Artillery { get; init; } = 3;
 
-    /// <summary>Chance in Prozent auf Infizierte. Bei 0 bleibt auch das Halloween-Event von SPT unberührt.</summary>
+    /// <summary>Chance in Prozent auf Infizierte. Das Halloween-Event von SPT läuft unabhängig davon.</summary>
     public int Zombies { get; init; } = 4;
     /// <summary>Anteile für Spuren, Herd und Ausbruch, siehe <see cref="OutbreakStage"/>.</summary>
     public int[] ZombieShares { get; init; } = [50, 35, 15];

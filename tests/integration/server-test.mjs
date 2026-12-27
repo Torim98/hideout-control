@@ -360,8 +360,8 @@ try {
       const bots = (await load("/client/game/bot/generate", { conditions: [{ Role, Limit: 3, Difficulty }] }, anna)).data; assert.ok(bots.length >= 3, Role); assert.ok(bots.every(b => b.Info.Settings.Role === Role && b.Inventory.items.length > 0), Role);
     }
     // Ansteckung: Durst und Gehör, aber kein Lebensverlust und keine Vorteile für Spieler
-    const effects = async () => { const g = (await load("/client/globals", {}, anna)).data.config; return { buffs: g.Health.Effects.Stimulator.Buffs.BuffsZombieInfection, thirst: g.Health.Effects.ZombieInfection.Dehydration, ui: g.SeasonActivity.InfectionHalloween.DisplayUIEnabled }; };
-    const mild = await effects(); assert.equal(mild.thirst, -0.05); assert.equal(mild.ui, false); assert.ok(!mild.buffs.some(b => b.BuffType === "HealthRate" && b.Value < 0)); assert.ok(mild.buffs.some(b => b.BuffType === "ZombieInfection" && !b.ApplyToRole?.length));
+    const effects = async () => { const g = (await load("/client/globals", {}, anna)).data.config; return { buffs: g.Health.Effects.Stimulator.Buffs.BuffsZombieInfection, thirst: g.Health.Effects.ZombieInfection.Dehydration }; };
+    const mild = await effects(); assert.equal(mild.thirst, -0.05); assert.ok(!mild.buffs.some(b => b.BuffType === "HealthRate" && b.Value < 0)); assert.ok(mild.buffs.some(b => b.BuffType === "ZombieInfection" && !b.ApplyToRole?.length));
     assert.ok(mild.buffs.filter(b => b.BuffType !== "ZombieInfection").every(b => b.ApplyToRole.length && b.ApplyToRole.every(r => /^infected/.test(r))), JSON.stringify(mild.buffs));
     // Wandern: Factory steckt Customs an, Lighthouse nicht
     await conditions({ zombies: 1, zombieSpread: true, zombieShares: [0, 0, 100], closedExits: 0 });
@@ -373,6 +373,21 @@ try {
     for (const map of all) { const l = await raid(map), base = JSON.parse(readFileSync(join(db, `locations/${map}/base.json`))); assert.equal(infected(l).length, 0, map); assert.ok(!l.Events.Halloween2024.InfectionPercentage); assert.equal(l.BotStart, base.BotStart); assert.deepEqual(l.Events.Halloween2024.CrowdAttackSpawnParams, base.Events.Halloween2024.CrowdAttackSpawnParams); }
     assert.equal(rolled("zombies").length, count); const plain = await effects(); assert.equal(plain.thirst, -0.5); assert.ok(plain.buffs.some(b => b.BuffType === "HealthRate" && b.Value === -1));
     assert.doesNotMatch(log.slice(known).split("\n").filter(l => l.includes("[Hideout]")).join(), /zombie|infizier|ausbruch|seuche|ansteckung/i, "steht im Log"); rmSync(trail, { force: true }); await conditions(before);
+  });
+  await check("Zombies an Halloween: Das Event von SPT bleibt, nur ein Treffer des Würfels ersetzt seine Infizierten", async () => {
+    const file = join(runtime, "SPT_Data/configs/seasonalevents.json"), original = readFileSync(file, "utf8"), config = JSON.parse(original.replace(/^\uFEFF/, "")), event = config.events.find(e => e.name === "halloween");
+    const infected = l => l.BossLocationSpawn.filter(s => /^infected/.test(s.BossName)), before = (await api("GET", "round")).body.settings.conditions;
+    await stop();
+    try {
+      Object.assign(event, { startDay: "1", startMonth: "1", endDay: "31", endMonth: "12" }); config.events = [event, ...config.events.filter(e => e !== event)]; writeFileSync(file, JSON.stringify(config)); launch(); await online();
+      const ui = (await load("/client/globals", {}, ids[0])).data.config.SeasonActivity.InfectionHalloween; assert.deepEqual([ui.Enabled, ui.DisplayUIEnabled], [true, true], "Anzeige");
+      await conditions({ zombies: 0 }); const plain = await raid("bigmap"); assert.equal(plain.Events.Halloween2024.InfectionPercentage, 6); assert.equal(infected(plain).length, 3);
+      await conditions({ zombies: 1, zombieSpread: false }); let kept = 0;
+      for (let i = 0; i < 10; i++) { const n = rolled("zombies").length, l = await raid("bigmap"); if (rolled("zombies").length > n) continue; kept++; assert.equal(l.Events.Halloween2024.InfectionPercentage, 6); assert.deepEqual(infected(l), infected(plain)); }
+      assert.ok(kept > 5);
+      await conditions({ zombies: 100, zombieShares: [0, 100, 0] }); const own = await raid("bigmap"); assert.equal(own.Events.Halloween2024.InfectionPercentage, 100); assert.equal(infected(own).filter(s => s.BossName === "infectedScreamer").length, 2, "nicht doppelt");
+      await conditions(before);
+    } finally { await stop(); writeFileSync(file, original); launch(); await online(); }
   });
   const grants = () => existsSync(join(mod, "data/stash.json")) ? JSON.parse(readFileSync(join(mod, "data/stash.json"))) : {};
   await check("Stash wächst mit dem Level, SVM kommt nicht dazwischen", async () => {

@@ -154,7 +154,7 @@ Tarkov bringt alles für sein Halloween-Event mit: sechs Arten Infizierter, ihre
 - **Scavs:** Die Stille verschiebt nur Wellen und `BotStart`, die Zahl der Wellen bleibt.
 - **Ansteckung, nachgelesen:** Jeder Nahkampftreffer eines Infizierten löst `BuffsZombieInfection` aus. Im Original kostet das bis zum Raidende 1 Leben pro Sekunde und leert den Wasservorrat in gut 3 Minuten. Bei uns kein Lebensverlust, Durst -0,05 je Sekunde (etwa doppelt so schnell wie normal), das dumpfe Gehör bleibt. Der Client lädt das beim Anmelden, eine Änderung gilt also erst nach einem Neustart des Spiels.
 - **Wandern:** Nach Herd oder Ausbruch gilt dort +15 und auf den Karten mit Transit dorthin +8 Prozentpunkte, abklingend über 5 Raids des ganzen Servers (`data/plague.json`).
-- **Halloween:** Vom 29.10. bis 24.11. schaltet SPT selbst Zombies samt Anzeige ein. Solange unsere Chance über 0 liegt, entfernt der Würfel sie aus jedem Raid und blendet die Anzeige aus.
+- **Halloween:** Vom 29.10. bis 24.11. schaltet SPT selbst Zombies samt Anzeige ein. Das Event bleibt vollständig erhalten (A). Trifft in dieser Zeit unser Würfel, ersetzt er für diesen einen Raid die Infizierten des Events. Die Anzeige nennt nur die Werte von SPT und verrät unseren Wurf nicht. Die milde Ansteckung gilt auch dann.
 - APBS lässt Infizierte in Ruhe. Für SAIN widersprechen sich die Angaben anderer Mods, beim Einbau prüfen.
 - **(V)** Ob die Zombies flüssig laufen und treffen, wie groß die Horden wirklich werden, die Bildrate, und ob Mitspieler alles sehen.
 
