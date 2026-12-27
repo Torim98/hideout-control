@@ -19,7 +19,7 @@ Jeder Schritt enthält Einstellungen unter „Regeln“, Zeilen in „Was gilt?�
 | 3 | Airdrops (`RaidConditions`, `RaidConditionsService`) | **gebaut**, am Server geprüft, im Spiel noch nicht |
 | 4 | Wetter (`RaidConditions`, `RaidWeatherPatch`) | **gebaut**, am Server geprüft, im Spiel noch nicht |
 | 5 | Uhrzeit (`RaidClock`) | **gebaut**, am Server geprüft, im Spiel noch nicht |
-| 6 | Gesperrte Ausgänge, geplünderte Karte | offen |
+| 6 | Gesperrte Ausgänge, geplünderte Karte (`RaidConditions`, `RaidConditionsService`) | **gebaut**, am Server geprüft, im Spiel noch nicht |
 | 7 | Stromausfall, Artillerie (Client-Mod) | offen |
 
 ## A) Händler
@@ -94,7 +94,7 @@ Jeder Schritt enthält Einstellungen unter „Regeln“, Zeilen in „Was gilt?�
 - Die Vorhersage von SPT ist für einen Tag im Voraus berechnet, ihre Uhrzeiten werden deshalb bei jedem Abruf angepasst.
 
 ### Ereignisse
-Unabhängig gewürfelt, zusammen in etwa jedem fünften Raid.
+Unabhängig gewürfelt, zusammen in etwa jedem fünften Raid. Auf Karten, die keine Sperrung zulassen, entsprechend seltener.
 
 | Ereignis | Chance | Regel |
 |---|---|---|
@@ -103,9 +103,19 @@ Unabhängig gewürfelt, zusammen in etwa jedem fünften Raid.
 | Stromausfall | 5 % | Client-Mod |
 | Artillerie | 3 % | Client-Mod, nutzt die vorhandene Mechanik samt Vorwarnung |
 
+- **Korrektur:** Fünf Ausgänge stehen in den Kartendaten ohne Bedingung, brauchen aber eine grüne Leuchtrakete (im Spiel „(Flare)“): `ex_customs_pmc_flare`, `ex_interchange_pmc_sniper`, `E9_sniper`, `Sniper_exit`, `wood_sniper_exit`. Sie zählen deshalb nicht als frei. Damit haben Interchange und Ground Zero je Startseite nur einen freien Ausgang, dort wird nie gesperrt. Auf Woods gilt das für die Seite „Old Station“.
+- Gesperrt wird auch, was nur manchmal offen ist oder eine Bedingung hat. Hat eine Startseite schon von sich aus weniger als zwei freie Ausgänge, bleibt dort alles offen.
+- Bei der Beute bleiben zusätzlich alle vorgeschriebenen Fundorte (`spawnpointsForced`): Dort liegen auch Quest-Schlüssel, die nicht als Quest-Gegenstand markiert sind.
 - Fika erzeugt die Kartenkopie in `MatchService.CreateMatch` und ab dem zweiten Raid desselben Matches in `StartLocalRaidOverride`.
 - `EscapeTimeLimit` aus der Kopie wird vom Client überschrieben, die Raidlänge ist so nicht würfelbar.
 - Die Artillerie-Gebiete stehen in `globals.json` (`ArtilleryShelling`), der Client lädt sie beim Anmelden. Fika startet und verteilt den Beschuss (`InitShellingController`).
+
+### Hinweise für Schritt 7
+- **Würfeln** wie die anderen Teile in `RaidConditionsService.Apply`, dort läuft es genau einmal je Raid und kennt den Host (`_raids`). Eigene Chancen in `ConditionSettings` ergänzen.
+- **Weg zum Client (Vorschlag):** eigene Abfrage `GET /hideout/client/event`, ausgewiesen über die Spielsitzung. Der Server liefert das Ereignis des Hosts. Den Host eines Mitspielers kennt Fikas `MatchService.GetMatchIdByProfile`, lesbar über den Namen wie in `RaidClock.Matches`. `RaidPlan` eignet sich schlecht: Seine Raid-Kennung bleibt gleich, wenn derselbe Host im selben Match dieselbe Karte noch einmal spielt, und Headless-Hosts holen ihn nicht (`PlanClient.Fetch`).
+- **Zeitpunkt:** erst nach `GenerateLocationAndLoot`, etwa in `HostGameController.CreateSpawnSystem`. Nichts ins BepInEx-Log schreiben, sonst verrät es das Ereignis.
+- **Artillerie:** Nur der Host steuert den Beschuss. `InitShellingController` läuft in `CoopGame` und liest `GlobalConfiguration.ArtilleryShelling`, die Änderung (`PlanedShellingOn`) muss also vorher im Client des Hosts passieren und nach dem Raid zurück. Gebiete für geplanten Beschuss gibt es nur auf Customs, Woods, Shoreline und Reserve.
+- **Stromausfall:** Jeder Client schaltet seine Lampen selbst, also muss jeder fragen, auch wer später dazukommt.
 
 ## „Was gilt?“
 Neue Zeilen für Bestände, Preise, Fence, Airdrops, Wetter, Uhrzeit und Ereignisse. SVM überschneidet sich in `Traders` (`EnableTraders`, `RandomizeAssort`, `Fence.EnableFence`, Mengen- und Preisfaktoren), `Loot` (`EnableLoot` mit `EnableAirdrops`) und `Raids` (`EnableRaids`: `Timeacceleration`, `ForceSeason`). TraderScarcity (Forge 3248), Realism und Forecaster (Forge 3241) sind Konflikte.

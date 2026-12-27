@@ -110,6 +110,15 @@ public class EffectsTests
     }
 
     [Fact]
+    public void Ereignisse_nennen_nur_was_an_ist()
+    {
+        EffectReport With(int exits, int looted) => Build(new RoundSettings { Conditions = new ConditionSettings { ClosedExits = exits, Looted = looted } }, null);
+        Assert.Contains("6 % ein oder zwei gesperrte Ausgänge, 4 % eine geplünderte Karte", With(6, 4)["events"]!.Detail);
+        Assert.DoesNotContain("Ausgänge", With(0, 4)["events"]!.Detail);
+        Assert.StartsWith("Original", With(0, 0)["events"]!.Winner);
+    }
+
+    [Fact]
     public void Stash_waechst_je_Level_bis_zur_Grenze()
     {
         var settings = new RoundSettings();

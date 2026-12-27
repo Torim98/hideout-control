@@ -16,11 +16,16 @@ public sealed record ConditionSettings
     /// <summary>Nach jedem Raid eine neue Uhrzeit, sobald auf dem ganzen Server niemand mehr spielt.</summary>
     public bool Time { get; init; } = true;
 
+    /// <summary>Chance in Prozent, dass ein oder zwei Ausgänge zu sind.</summary>
+    public int ClosedExits { get; init; } = 6;
+    /// <summary>Chance in Prozent, dass schon jemand da war: Ein großer Teil der losen Beute fehlt.</summary>
+    public int Looted { get; init; } = 6;
+
     public static ConditionSettings Clean(ConditionSettings? own)
     {
         var standard = new ConditionSettings();
         if (own is null) return standard;
-        return own with { AirdropShares = DiceSettings.Row(own.AirdropShares, standard.AirdropShares), Fog = Math.Clamp(own.Fog, LeastFog, MostFog) };
+        return own with { AirdropShares = DiceSettings.Row(own.AirdropShares, standard.AirdropShares), Fog = Math.Clamp(own.Fog, LeastFog, MostFog), ClosedExits = Math.Clamp(own.ClosedExits, 0, 100), Looted = Math.Clamp(own.Looted, 0, 100) };
     }
 }
 
@@ -37,8 +42,20 @@ public sealed record WeatherRoll(double Cloud, int Rain, double RainIntensity, d
 /// <param name="ChangeAfter">Sekunden bis zum Umschwung.</param>
 public sealed record WeatherPlan(WeatherRoll Start, WeatherRoll? Later, int ChangeAfter);
 
+/// <param name="Entries">Startseiten, von denen aus der Ausgang gilt.</param>
+/// <param name="Open">Kann in diesem Raid überhaupt offen sein.</param>
+/// <param name="Free">Sicher offen und ohne Bedingung.</param>
+public sealed record RaidExitInfo(string Name, string[] Entries, bool Open, bool Free);
+
 public static class RaidConditions
 {
+    /// <summary>So viele freie Ausgänge bleiben jeder Startseite, an der etwas gesperrt wird.</summary>
+    public const int FreeExits = 2;
+    /// <summary>Anteil der losen Beute, der auf einer geplünderten Karte fehlt.</summary>
+    public const double LootedShare = 0.4;
+    /// <summary>Auf Factory, Labs und Reserve hängt zu viel an einzelnen Ausgängen.</summary>
+    public static readonly IReadOnlyList<string> ClosableMaps = [.. RaidDice.Maps.Except(["factory4_day", "factory4_night", "laboratory", "rezervbase"])];
+
     /// <summary>So lange dauert ein Wetterumschwung in Sekunden.</summary>
     public const int WeatherTurn = 300;
     /// <summary>Darunter regnet es auch im Original nicht.</summary>
@@ -62,6 +79,23 @@ public static class RaidConditions
     {
         var start = Sky(settings, random);
         return random.Next(3) == 0 ? new(start, Sky(settings, random), random.Next(300, 1500)) : new(start, null, 0);
+    }
+
+    public static bool Happens(int chance, Random random) => random.Next(100) < chance;
+
+    /// <summary>Fünf Ausgänge brauchen eine grüne Leuchtrakete, in den Kartendaten steht davon nichts. Erkennbar sind sie nur am Namen.</summary>
+    public static bool NeedsFlare(string exit) => exit.Contains("flare", StringComparison.OrdinalIgnoreCase) || exit.Contains("sniper", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Sperrt einen oder zwei Ausgänge. Leer, wenn die Karte das nicht hergibt: Hat eine Startseite schon von sich aus zu wenige freie Ausgänge, bleibt dort alles offen.</summary>
+    public static List<string> CloseExits(IReadOnlyList<RaidExitInfo> exits, Random random)
+    {
+        var (closed, wanted) = (new List<RaidExitInfo>(), random.Next(1, 3));
+        foreach (var exit in exits.Where(exit => exit.Open).OrderBy(_ => random.Next()))
+        {
+            if (closed.Count == wanted) break;
+            if (exit.Entries.All(entry => exits.Except(closed).Count(other => other != exit && other.Free && other.Entries.Contains(entry, StringComparer.OrdinalIgnoreCase)) >= FreeExits)) closed.Add(exit);
+        }
+        return closed.Select(exit => exit.Name).ToList();
     }
 
     private static WeatherRoll Sky(ConditionSettings settings, Random random)

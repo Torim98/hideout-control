@@ -159,7 +159,7 @@ try {
     await api("POST", "round", current);
   });
   // Startet einen Raid wie der Client und liefert die Karte, die er bekommt
-  const raid = async (map, id = ids[0], side = "Pmc") => (await load("/client/match/local/start", { serverId: "x", location: map, timeVariant: "CURR", mode: "PVE_OFFLINE", playerSide: side, sptSkipLootGeneration: !existsSync(join(runtime, "user/mods/fika-server")), transitionType: 0 }, id)).data.locationLoot;
+  const raid = async (map, id = ids[0], loot = false) => (await load("/client/match/local/start", { serverId: "x", location: map, timeVariant: "CURR", mode: "PVE_OFFLINE", playerSide: "Pmc", sptSkipLootGeneration: loot === existsSync(join(runtime, "user/mods/fika-server")), transitionType: 0 }, id)).data.locationLoot;
   const conditions = async change => { const { settings: s } = (await api("GET", "round")).body; await api("POST", "round", { ...s, conditions: { ...s.conditions, ...change } }); return s; };
   const logged = text => log.split("\n").filter(l => l.includes("[Hideout]") && text.test(l));
   await check("Airdrops: gewürfelte Zahl und Zeit stehen in der Karte, auch ohne Gegner-Würfel", async () => {
@@ -253,6 +253,43 @@ try {
     assert.ok(lit[0] > lit[12] + 0.4, JSON.stringify(lit)); assert.deepEqual(logged(/Uhr/), [], "steht im Log");
     await conditions({ time: false }); await same(0, "Abschalten stellt das Original her");
     await conditions({ time: true });
+  });
+  await check("Ereignisse: gesperrte Ausgänge und geplünderte Karte, nur in der Kopie des Raids", async () => {
+    const maps = ["bigmap", "lighthouse", "shoreline", "tarkovstreets", "woods"], untouched = ["interchange", "sandbox", "sandbox_high", "factory4_day", "laboratory", "rezervbase"], db = join(runtime, "SPT_Data/database");
+    const items = JSON.parse(readFileSync(join(db, "templates/items.json"))), before = (await api("GET", "round")).body.settings.conditions, original = {}, free = e => e.Chance >= 100 && e.ChancePVE >= 100 && (e.PassageRequirement ?? "None") === "None" && !/flare|sniper/i.test(e.Name);
+    const sides = e => e.EntryPoints.split(",").map(s => s.trim());
+    await conditions({ closedExits: 0, looted: 0 });
+    for (const map of [...maps, ...untouched]) original[map] = (await raid(map)).exits;
+    rmSync(rollFile, { force: true });
+    await conditions({ closedExits: 100, looted: 0 });
+    const seen = new Set();
+    for (let i = 0; i < 6; i++) for (const map of maps) {
+      const { exits } = await raid(map), { closed } = rolled("exits").at(-1); closed.forEach(name => seen.add(name));
+      assert.ok(closed.length >= 1 && closed.length <= 2);
+      assert.deepEqual(exits, original[map].map(e => closed.includes(e.Name) ? { ...e, Chance: 0, ChancePVE: 0 } : e), map);
+      for (const side of new Set(exits.filter(e => closed.includes(e.Name)).flatMap(sides))) assert.ok(exits.filter(e => free(e) && sides(e).includes(side)).length >= 2, `${map}, ${side}: ${closed}`);
+    }
+    assert.ok(seen.size > 8, [...seen].join()); assert.equal(rolled("exits").length, maps.length * 6);
+    for (const map of untouched) assert.deepEqual((await raid(map)).exits, original[map], map);
+
+    // Lose Beute schwankt auch ohne uns, deshalb zählt das Verhältnis aus rolls.jsonl
+    const quest = l => l.Items.some(i => items[i._tpl]?._props.QuestItem), loose = l => l.filter(x => !x.IsContainer && !x.IsAlwaysSpawn);
+    for (const map of ["bigmap", "woods", "factory4_day"]) {
+      await conditions({ closedExits: 0, looted: 0 }); const full = []; for (let i = 0; i < 4; i++) full.push((await raid(map, ids[0], true)).Loot);
+      await conditions({ looted: 100 }); const poor = []; for (let i = 0; i < 4; i++) { poor.push((await raid(map, ids[0], true)).Loot); const r = rolled("looted").at(-1); assert.equal(r.map, map); assert.ok(Math.abs(r.removed - r.loose * 0.4) <= 0.5 && r.loose > 20, JSON.stringify(r)); }
+      const mean = (sets, f) => sets.reduce((sum, l) => sum + f(l), 0) / sets.length, ratio = mean(poor, l => loose(l).length) / mean(full, l => loose(l).length);
+      const forced = new Set(JSON.parse(readFileSync(join(db, `locations/${map}/looseLoot.json`))).spawnpointsForced.filter(p => p.probability === 1).map(p => p.template.Id)), steady = l => l.filter(x => forced.has(x.Id)).length;
+      console.log(`      ${map}: lose Beute ${mean(full, l => loose(l).length).toFixed(0)} auf ${mean(poor, l => loose(l).length).toFixed(0)}, Behälter ${mean(full, l => l.filter(x => x.IsContainer).length).toFixed(0)}/${mean(poor, l => l.filter(x => x.IsContainer).length).toFixed(0)}, Quest-Gegenstände ${mean(full, l => l.filter(quest).length)}/${mean(poor, l => l.filter(quest).length)}`);
+      await conditions({ looted: 0 }); assert.ok(loose((await raid(map, ids[0], true)).Loot).length > mean(poor, l => loose(l).length) * 1.2, "Abschalten bringt die Beute zurück");
+      assert.ok(ratio > 0.5 && ratio < 0.72, `${map}: ${ratio}`);
+      assert.equal(Math.min(...poor.map(steady)), Math.max(...full.map(steady)), "vorgeschriebene Fundorte");
+      assert.ok(mean(poor, l => l.filter(quest).length) >= mean(full, l => l.filter(quest).length) * 0.85, "Quest-Gegenstände fehlen");
+      assert.ok(mean(poor, l => l.filter(x => x.IsContainer).length) > mean(full, l => l.filter(x => x.IsContainer).length) * 0.93, "Behälter fehlen");
+    }
+    assert.deepEqual(logged(/usg|eute|plünder/), [], "steht im Log");
+    await conditions({ closedExits: 0, looted: 0 }); const count = rolled("exits").length + rolled("looted").length;
+    for (const map of [...maps, ...untouched]) assert.deepEqual((await raid(map)).exits, original[map], "Abschalten stellt das Original her");
+    assert.equal(rolled("exits").length + rolled("looted").length, count); await conditions(before);
   });
   const grants = () => existsSync(join(mod, "data/stash.json")) ? JSON.parse(readFileSync(join(mod, "data/stash.json"))) : {};
   await check("Stash wächst mit dem Level, SVM kommt nicht dazwischen", async () => {

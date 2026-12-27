@@ -34,6 +34,46 @@ public class RaidConditionsTests
         Assert.All(plans.Where(plan => plan.Later is not null), plan => Assert.InRange(plan.ChangeAfter, 300, 1500));
     }
 
+    /// <summary>Ausgänge aus den Kartendaten von SPT 5.0.0: Name | Startseiten | frei (f), mit Bedingung oder unsicher (b), nie offen (z).</summary>
+    private static readonly Dictionary<string, string> Exits = new()
+    {
+        ["bigmap"] = "crossroads|B|f;trailerpark|B|f;zb1011|C|f;rail_milbase|C|f;gasstation|C|b;auto|C,B|b;pmc_flare|C,B|f;zb1013|C,B|b;coop|C,B|b",
+        ["interchange"] = "railway|SE|f;emercom|NW|f;auto|SE,NW|b;saferoom|SE,NW|b;coop|SE,NW|b;pmc_sniper|SE,NW|f",
+        ["lighthouse"] = "Train|T,N|b;Alpinist|T,N|b;shared|T,N|b;Nothern|T|f;Coastal|N|f;Shorl_free|T,N|f;V-Ex|T,N|b",
+        ["shoreline"] = "Tunnel|R|f;Rock|R,V|z;Pier|R,V|b;CCP|V|b;Customs|V|f;Lighthouse|R,V|f;railbridge|V|f;V-Ex|R,V|b;alp|R,V|b;coop|R,V|b",
+        ["tarkovstreets"] = "E1|61,12|f;E2|23,12|f;E3|23,34|f;E4|45,34|f;E5|45,56|f;E6|61,56|z;E7_car|12,61,23,34,45,56,61|b;E8_yard|12,61,23,34,45,56,61|b;E9_sniper|12,61,23,34,45,56,61|f;coop|12,61,23,34,45,56,61|b;E7|61,56|f;E8|61,56|f",
+        ["woods"] = "ZB-016|H|b;Outskirts|O|f;UN|H|f;RUAF|H|b;ZB-014|O|b;V-Ex|H,O|b;Factory|H,O|b;un-sec|H|f;wood_sniper_exit|H,O|f",
+        ["sandbox"] = "Unity|e|f;V-Exit|w,e|b;Sniper_exit|w,e|f;coop|w,e|b;Nakatani|w|f",
+    };
+
+    [Fact]
+    public void An_jeder_gesperrten_Startseite_bleiben_zwei_freie_Ausgaenge()
+    {
+        foreach (var map in RaidConditions.ClosableMaps)
+        {
+            var exits = Exits[map == "sandbox_high" ? "sandbox" : map].Split(';').Select(line => line.Split('|')).Select(part => new RaidExitInfo(part[0], part[1].Split(','), part[2] != "z", part[2] == "f" && !RaidConditions.NeedsFlare(part[0]))).ToList();
+            var results = Enumerable.Range(0, 5000).Select(_ => RaidConditions.CloseExits(exits, Random)).ToList();
+            foreach (var closed in results)
+            {
+                Assert.InRange(closed.Count, 0, 2);
+                foreach (var entry in exits.Where(exit => closed.Contains(exit.Name)).SelectMany(exit => exit.Entries).Distinct())
+                    Assert.True(exits.Count(exit => exit.Free && !closed.Contains(exit.Name) && exit.Entries.Contains(entry)) >= 2, $"{map}, Seite {entry}: {string.Join(", ", closed)}");
+                Assert.DoesNotContain(closed, name => exits.Find(exit => exit.Name == name)!.Open == false);
+            }
+            // Interchange und Ground Zero haben je Seite nur einen wirklich freien Ausgang
+            if (map is "interchange" or "sandbox" or "sandbox_high") Assert.All(results, Assert.Empty);
+            else Assert.True(results.All(closed => closed.Count > 0) && results.Any(closed => closed.Count == 2) && results.SelectMany(closed => closed).Distinct().Count() > 1, map);
+        }
+    }
+
+    [Fact]
+    public void Ereignisse_treffen_ihre_Chance()
+    {
+        Assert.Equal(0.06, Enumerable.Range(0, 50000).Count(_ => RaidConditions.Happens(6, Random)) / 50000.0, 0.005);
+        Assert.DoesNotContain(Enumerable.Range(0, 2000), _ => RaidConditions.Happens(0, Random) || !RaidConditions.Happens(100, Random));
+        Assert.Equal((0, 100), ConditionSettings.Clean(new ConditionSettings { ClosedExits = -4, Looted = 400 }) is var clean ? (clean.ClosedExits, clean.Looted) : default);
+    }
+
     [Fact]
     public void Ungueltige_und_alte_Einstellungen_fallen_auf_die_Vorgabe()
     {

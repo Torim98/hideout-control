@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Reflection;
 using Hideout.Shared;
 using SPTarkov.Common.Models.Logging;
@@ -11,6 +12,7 @@ using SPTarkov.Server.Core.Models.Eft.Common;
 using SPTarkov.Server.Core.Models.Eft.Weather;
 using SPTarkov.Server.Core.Models.Enums;
 using SPTarkov.Server.Core.Models.Spt.Config;
+using SPTarkov.Server.Core.Models.Spt.Tables;
 using SPTarkov.Server.Core.Models.Spt.Weather;
 using SPTarkov.Server.Core.Utils;
 
@@ -21,11 +23,13 @@ namespace Hideout.ServerMod;
 /// Jeder Teil ist einzeln abgesichert: Schlägt einer fehl, gilt dort das Original.
 /// </summary>
 [Injectable(InjectionType.Singleton)]
-public sealed class RaidConditionsService(RoundService rounds, WeatherHelper clock, WeatherConfig weather, TimeUtil time, Storage storage, ISptLogger<RaidConditionsService> logger)
+public sealed class RaidConditionsService(RoundService rounds, WeatherHelper clock, WeatherConfig weather, TimeUtil time, LocationTable locations, TemplateTable templates, Storage storage, ISptLogger<RaidConditionsService> logger)
 {
     private readonly Lock _gate = new();
     /// <summary>Letzter Raid je Host mit seinem Wetter. Mehrere Gruppen spielen gleichzeitig, und ein Host kann mehrere Raids nacheinander im selben Match spielen.</summary>
     private readonly Dictionary<MongoId, (string Map, List<Weather>? Weather)> _raids = [];
+    /// <summary>Vorgeschriebene Fundorte je Karte, dort liegen Quest-Gegenstände und Schlüssel. Das Lesen dauert, deshalb nur einmal.</summary>
+    private readonly ConcurrentDictionary<string, HashSet<string>> _fixed = [];
 
     public void Apply(MongoId host, string name, LocationBase location)
     {
@@ -34,6 +38,37 @@ public sealed class RaidConditionsService(RoundService rounds, WeatherHelper clo
         if (!RaidDice.Maps.Contains(map)) return;
         var settings = ConditionSettings.Clean(rounds.State.Settings.Conditions);
         Try("Airdrops", () => Airdrops(settings, map, location));
+        Try("Ausgänge", () => Exits(settings, map, location));
+        Try("Beute", () => Loot(settings, map, location));
+    }
+
+    private void Exits(ConditionSettings settings, string map, LocationBase location)
+    {
+        if (!RaidConditions.ClosableMaps.Contains(map) || !RaidConditions.Happens(settings.ClosedExits, Random.Shared)) return;
+        var exits = location.Exits.ToList();
+        var closed = RaidConditions.CloseExits(exits.ConvertAll(Describe), Random.Shared);
+        if (closed.Count == 0) return;
+        location.Exits = exits.ConvertAll(exit => closed.Contains(exit.Name) ? exit with { Chance = 0, ChancePVE = 0 } : exit);
+        storage.Roll(new { dice = "exits", time = DateTimeOffset.UtcNow, map, closed });
+    }
+
+    private static RaidExitInfo Describe(Exit exit)
+    {
+        var chance = Math.Min(exit.Chance ?? 100, exit.ChancePVE ?? exit.Chance ?? 100);
+        return new(exit.Name, (exit.EntryPoints ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries), Math.Max(exit.Chance ?? 100, exit.ChancePVE ?? 0) > 0,
+            chance >= 100 && exit.PassageRequirement == RequirementState.None && (exit.MinTime ?? 0) <= 0 && (exit.MinTimePVE ?? 0) <= 0 && !RaidConditions.NeedsFlare(exit.Name));
+    }
+
+    /// <summary>Behälter, feste Waffen und alles, was immer oder für Quests daliegt, bleibt.</summary>
+    private void Loot(ConditionSettings settings, string map, LocationBase location)
+    {
+        if (location.Loot?.ToList() is not { Count: > 0 } loot || !RaidConditions.Happens(settings.Looted, Random.Shared)) return;
+        if (!_fixed.TryGetValue(map, out var kept)) _fixed[map] = kept = locations.GetLocation(map)?.LooseLoot?.Value?.SpawnpointsForced?.Select(point => point.Template?.Id).OfType<string>().ToHashSet() ?? [];
+        var loose = loot.Where(spot => !spot.IsContainer && !spot.IsAlwaysSpawn && !kept.Contains(spot.Id) && !spot.Items.Any(item => templates.Items.GetValueOrDefault(item.Template)?.Properties?.QuestItem == true)).ToArray();
+        Random.Shared.Shuffle(loose);
+        var gone = loose.Take((int)Math.Round(loose.Length * RaidConditions.LootedShare)).ToHashSet<object>(ReferenceEqualityComparer.Instance);
+        location.Loot = loot.Where(spot => !gone.Contains(spot)).ToList();
+        storage.Roll(new { dice = "looted", time = DateTimeOffset.UtcNow, map, loose = loose.Length, removed = gone.Count });
     }
 
     /// <summary>Den Abruf macht nur der Host, er verteilt das Ergebnis an seine Mitspieler. Jeder weitere Abruf im selben Raid liefert dasselbe.</summary>

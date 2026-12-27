@@ -148,6 +148,9 @@ public static class Effects
         effects.Add(new("time", Conditions, "Uhrzeit", conditions.Time ? pace != 7 ? $"SVM und {Dice}" : Dice : pace != 7 ? svmName : Original,
             $"{(conditions.Time ? "Nach jedem Raid eine neue Uhrzeit für alle, sobald niemand mehr spielt. Das Menü zeigt beide Zeiten ehrlich an." : "Die Uhr läuft ohne Sprünge durch.")}{(pace != 7 ? $" Die Zeit vergeht dank SVM {pace:0.#}-mal so schnell wie in Wirklichkeit." : "")}")
             { State = conditions.Time && pace != 7 ? EffectState.Together : EffectState.Fine });
+        effects.Add(new("events", Conditions, "Seltene Ereignisse", conditions is { ClosedExits: 0, Looted: 0 } ? Original : Dice, conditions is { ClosedExits: 0, Looted: 0 } ? "Alle Ereignisse sind aus."
+            : $"Je Raid: {string.Join(", ", new[] { (Chance: conditions.ClosedExits, Name: "ein oder zwei gesperrte Ausgänge"), (Chance: conditions.Looted, Name: "eine geplünderte Karte") }.Where(entry => entry.Chance > 0).Select(entry => $"{entry.Chance} % {entry.Name}"))}.")
+            { Note = conditions.ClosedExits > 0 ? "Zwei freie Ausgänge bleiben je Startseite immer offen. Auf Factory, Labs, Reserve, Interchange und Ground Zero wird deshalb nichts gesperrt." : null });
 
         // Wie die Bots sind
         var svmPmc = Flag("PMC", "EnablePMC");
