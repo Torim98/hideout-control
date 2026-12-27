@@ -14,6 +14,7 @@ using Fika.Core.Modding;
 using Fika.Core.Modding.Events;
 using Hideout.Shared;
 using SPTushonka.Common.Http;
+using SPTushonka.Reflection.Il2Cpp;
 using SPTushonka.Reflection.Patching;
 
 namespace Hideout.ClientMod;
@@ -28,16 +29,20 @@ public class Plugin : BasePlugin
     public override void Load()
     {
         LogSource = Log;
+        // Eigene Komponenten kennt das Spiel erst nach der Anmeldung
+        try { Il2CppInjection.RegisterAll(typeof(Plugin).Assembly, Log); }
+        catch (Exception ex) { Log.LogError($"Komponenten nicht angemeldet: {ex.Message}"); }
         // Einzeln abgesichert: Ändert Fika eine Stelle, sollen die übrigen Funktionen weiterlaufen
         Enable(() => new SeparateSpawnPatch());
         Enable(() => new HostSpawnPatch());
         Enable(() => new ClientSpawnPatch());
         Enable(() => new NamePlatePatch());
         Enable(() => new PingPatch());
+        Enable(() => new RaidEventPatch());
         ModulePatch.Summarise("Hideout Control");
 
         FikaEventDispatcher.SubscribeEvent<FikaRaidStartedEvent>(_ => TeamTracker.Begin());
-        FikaEventDispatcher.SubscribeEvent<FikaGameEndedEvent>(_ => { TeamTracker.End(); PlanClient.Reset(); });
+        FikaEventDispatcher.SubscribeEvent<FikaGameEndedEvent>(_ => { RaidEventRunner.End(); TeamTracker.End(); PlanClient.Reset(); });
     }
 
     private static void Enable(Func<ModulePatch> create)
@@ -50,7 +55,7 @@ public class Plugin : BasePlugin
 /// <summary>Holt die Teamzuordnung vom Server und merkt sie sich bis zum Raid-Ende.</summary>
 internal static class PlanClient
 {
-    private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
+    internal static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
     private static RaidPlan _plan;
     private static string _map;
 
@@ -96,7 +101,7 @@ internal static class PlanClient
     });
 
     // Bewusst nicht RequestHandler.GetJson: Der verwürfelt Anfragen nach EFT-Art, unsere Schnittstelle spricht reines JSON
-    private static string Send(HttpMethod method, string path, string body)
+    internal static string Send(HttpMethod method, string path, string body)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
         using var request = RequestHandler.HttpClient.CreateNewHttpRequest(method, path);

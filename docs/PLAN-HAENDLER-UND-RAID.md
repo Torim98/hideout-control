@@ -20,7 +20,8 @@ Jeder Schritt enthält Einstellungen unter „Regeln“, Zeilen in „Was gilt?�
 | 4 | Wetter (`RaidConditions`, `RaidWeatherPatch`) | **gebaut**, am Server geprüft, im Spiel noch nicht |
 | 5 | Uhrzeit (`RaidClock`) | **gebaut**, am Server geprüft, im Spiel noch nicht |
 | 6 | Gesperrte Ausgänge, geplünderte Karte (`RaidConditions`, `RaidConditionsService`) | **gebaut**, am Server geprüft, im Spiel noch nicht |
-| 7 | Stromausfall, Artillerie (Client-Mod) | offen |
+| 7a | Stromausfall (`RaidEventRunner`, `Blackout` in der Client-Mod) | **gebaut**, Verteilung am Server geprüft, im Spiel noch nicht |
+| 7b | Artillerie (Client-Mod) | offen |
 
 ## A) Händler
 
@@ -110,12 +111,22 @@ Unabhängig gewürfelt, zusammen in etwa jedem fünften Raid. Auf Karten, die ke
 - `EscapeTimeLimit` aus der Kopie wird vom Client überschrieben, die Raidlänge ist so nicht würfelbar.
 - Die Artillerie-Gebiete stehen in `globals.json` (`ArtilleryShelling`), der Client lädt sie beim Anmelden. Fika startet und verteilt den Beschuss (`InitShellingController`).
 
-### Hinweise für Schritt 7
-- **Würfeln** wie die anderen Teile in `RaidConditionsService.Apply`, dort läuft es genau einmal je Raid und kennt den Host (`_raids`). Eigene Chancen in `ConditionSettings` ergänzen.
-- **Weg zum Client (Vorschlag):** eigene Abfrage `GET /hideout/client/event`, ausgewiesen über die Spielsitzung. Der Server liefert das Ereignis des Hosts. Den Host eines Mitspielers kennt Fikas `MatchService.GetMatchIdByProfile`, lesbar über den Namen wie in `RaidClock.Matches`. `RaidPlan` eignet sich schlecht: Seine Raid-Kennung bleibt gleich, wenn derselbe Host im selben Match dieselbe Karte noch einmal spielt, und Headless-Hosts holen ihn nicht (`PlanClient.Fetch`).
-- **Zeitpunkt:** erst nach `GenerateLocationAndLoot`, etwa in `HostGameController.CreateSpawnSystem`. Nichts ins BepInEx-Log schreiben, sonst verrät es das Ereignis.
-- **Artillerie:** Nur der Host steuert den Beschuss. `InitShellingController` läuft in `CoopGame` und liest `GlobalConfiguration.ArtilleryShelling`, die Änderung (`PlanedShellingOn`) muss also vorher im Client des Hosts passieren und nach dem Raid zurück. Gebiete für geplanten Beschuss gibt es nur auf Customs, Woods, Shoreline und Reserve.
-- **Stromausfall:** Jeder Client schaltet seine Lampen selbst, also muss jeder fragen, auch wer später dazukommt.
+### Stromausfall und Artillerie (Schritt 7)
+Wo unten „nachgelesen“ steht, wurde der Maschinencode von `GameAssembly.dll` (Stand Dezember 2026) geprüft. Im Spiel lief es noch nicht.
+
+**Weg zum Client**
+- `RaidConditionsService.Apply` würfelt einmal je Raid und merkt das Ergebnis beim Host. `GET /hideout/client/event` liefert es über die Spielsitzung, für Mitspieler das ihres Hosts (`FikaMatches.HostOf` ruft Fikas `GetMatchIdByProfile` auf, mit PMC oder Scav). Wer in keinem Match ist, bekommt nichts.
+- Gefragt wird in `BaseGameController.InitShellingController`. Mitspieler warten davor auf den Host, der Server hat also schon gewürfelt, auch beim zweiten Raid im selben Match. Die Abfrage läuft im Hintergrund und wird bei einem Fehler zweimal wiederholt. Ohne Antwort bleibt der Raid normal.
+- Alle Zeiten sind Sekunden der Raid-Uhr (`GameTimer.PastTime`). Fika gibt jedem dieselbe Startzeit, auch Nachzüglern.
+- Meldungen im BepInEx-Log nennen nur „Raid-Bedingungen“. Was Tarkov selbst in seine eigenen Logs schreibt, haben wir nicht in der Hand.
+
+**Stromausfall**
+- In jedem dritten Fall der ganze Raid, sonst Beginn nach 10 bis 60 % und Dauer 20 bis 50 % des Raids. Überall außer auf Woods.
+- Geschaltet wird `LampController.Enabled`. Nachgelesen: Eine gesperrte Lampe geht aus, merkt sich, was Schalter inzwischen von ihr wollen, und holt es bei der Freigabe nach. Türen, Schalter und Ausgänge laufen nicht über diese Klasse. Wer auf Interchange im Dunkeln den Strom einschaltet, bekommt also alles außer Licht.
+- Lampen mit Zeitschaltung (`isTimeOfDayDependant`) gehen trotz Sperre an, der Schalter wird deshalb solange ausgesetzt.
+- Die Lampen werden einmal beim Laden gesucht. Danach prüft jedes Bild 100 davon reihum.
+- Wer sich im Dunkeln neu verbindet, übernimmt von Fika die Lampen des Hosts als „aus“. Dann gilt für danach der Zustand vom Laden der Karte.
+- **(V)** Wie dunkel es wird: Lichter ohne `LampController` bleiben an, ebenso Gaslampen und Kerzen. Tagsüber fällt es draußen kaum auf. Ob die Bots im Dunkeln schlechter sehen, ist offen.
 
 ## „Was gilt?“
 Neue Zeilen für Bestände, Preise, Fence, Airdrops, Wetter, Uhrzeit und Ereignisse. SVM überschneidet sich in `Traders` (`EnableTraders`, `RandomizeAssort`, `Fence.EnableFence`, Mengen- und Preisfaktoren), `Loot` (`EnableLoot` mit `EnableAirdrops`) und `Raids` (`EnableRaids`: `Timeacceleration`, `ForceSeason`). TraderScarcity (Forge 3248), Realism und Forecaster (Forge 3241) sind Konflikte.

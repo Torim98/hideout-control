@@ -16,12 +16,47 @@ using Path = System.IO.Path;
 
 namespace Hideout.ServerMod;
 
+/// <summary>Fikas laufende Matches. Fika ist keine feste Voraussetzung, deshalb über den Namen.</summary>
+[Injectable(InjectionType.Singleton)]
+public sealed class FikaMatches(IServiceProvider services, ISptLogger<FikaMatches> logger)
+{
+    private readonly Lock _gate = new();
+    private bool _searched;
+    private ICollection? _matches;
+    private Func<MongoId, MongoId?>? _host;
+
+    public int Count { get { Find(); return _matches?.Count ?? 0; } }
+
+    /// <summary>Host des Matches, in dem der Spieler gerade ist, mit PMC oder Scav. Ohne Fika ist jeder sein eigener.</summary>
+    public MongoId? HostOf(MongoId player)
+    {
+        Find();
+        return _host is null ? player : _host(player);
+    }
+
+    private void Find()
+    {
+        lock (_gate)
+        {
+            if (_searched) return;
+            var type = AppDomain.CurrentDomain.GetAssemblies().Select(assembly => assembly.GetType("FikaServer.Services.MatchService")).FirstOrDefault(type => type is not null);
+            if (type is not null && services.GetService(type) is { } service)
+            {
+                _matches = type.GetProperty("Matches")?.GetValue(service) as ICollection;
+                _host = type.GetMethod("GetMatchIdByProfile", [typeof(MongoId)])?.CreateDelegate(typeof(Func<MongoId, MongoId?>), service) as Func<MongoId, MongoId?>;
+            }
+            if (type is not null && (_matches is null || _host is null)) logger.Warning("[Hideout] Fikas Raidliste ist nicht ganz lesbar, die Uhr richtet sich nur nach den einzelnen Spielern, und Mitspieler bekommen nicht alles vom Raid ihres Hosts mit");
+            _searched = true;
+        }
+    }
+}
+
 /// <summary>
 /// Stellt die Uhr nach jedem Raid neu, gemeinsam für den ganzen Server. Sie springt nur, wenn niemand mehr im Raid ist, und nur in dem Moment, in dem ein Menü nach der Zeit fragt.
 /// So zeigt das Menü immer die Zeit, mit der auch der Server die Bots ausrüstet.
 /// </summary>
 [Injectable(InjectionType.Singleton)]
-public sealed class RaidClock(RoundService rounds, ProfileActivityService activity, TimeUtil time, IServiceProvider services, Storage storage, ISptLogger<RaidClock> logger)
+public sealed class RaidClock(RoundService rounds, ProfileActivityService activity, TimeUtil time, FikaMatches matches, Storage storage)
 {
     /// <param name="Offset">Verschiebung der Uhr in Sekunden, 0 ist die Zeit von Tarkov.</param>
     /// <param name="Played">Seit dem letzten Sprung hat ein Raid begonnen.</param>
@@ -36,7 +71,6 @@ public sealed class RaidClock(RoundService rounds, ProfileActivityService activi
     private readonly long _started = time.GetTimeStamp();
     private Saved? _state;
     private bool _matchSeen;
-    private Func<int>? _matches;
     private string StatePath => Path.Combine(storage.Data, "clock.json");
     private Saved State => _state ??= storage.Read<Saved>(StatePath) ?? new Saved(0, false, []);
 
@@ -46,7 +80,7 @@ public sealed class RaidClock(RoundService rounds, ProfileActivityService activi
     {
         lock (_gate)
         {
-            _matchSeen |= Matches() > 0;
+            _matchSeen |= matches.Count > 0;
             State.Raids[player.ToString()] = time.GetTimeStamp() + LongestRaid;
             Save(State with { Played = true });
         }
@@ -83,7 +117,7 @@ public sealed class RaidClock(RoundService rounds, ProfileActivityService activi
     private bool Busy()
     {
         // Fika führt jedes Match, bis der Host es verlässt, auch wenn er längst tot ist. Bricht seine Verbindung ab, räumt Fika nach wenigen Minuten selbst auf
-        if (Matches() > 0) return _matchSeen = true;
+        if (matches.Count > 0) return _matchSeen = true;
         if (_matchSeen) State.Raids.Clear();
         _matchSeen = false;
         // Ohne Fika, und nach einem Neustart des Servers mitten im Raid
@@ -91,19 +125,6 @@ public sealed class RaidClock(RoundService rounds, ProfileActivityService activi
         foreach (var (player, latest) in State.Raids.ToList())
             if (now > latest || now - Math.Max(activity.GetLastActive(player) ?? 0, _started) > Silence) State.Raids.Remove(player);
         return State.Raids.Count > 0;
-    }
-
-    /// <summary>Fika ist keine feste Voraussetzung, deshalb über den Namen.</summary>
-    private int Matches()
-    {
-        if (_matches is null)
-        {
-            var type = AppDomain.CurrentDomain.GetAssemblies().Select(assembly => assembly.GetType("FikaServer.Services.MatchService")).FirstOrDefault(type => type is not null);
-            var matches = type is null || services.GetService(type) is not { } service ? null : type.GetProperty("Matches")?.GetValue(service) as ICollection;
-            if (type is not null && matches is null) logger.Warning("[Hideout] Fikas Raidliste ist nicht lesbar, die Uhr richtet sich nur nach Start und Ende der einzelnen Spieler");
-            _matches = () => matches?.Count ?? 0;
-        }
-        return _matches();
     }
 
     private void Save(Saved state) => storage.Write(StatePath, _state = state);

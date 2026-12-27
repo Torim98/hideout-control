@@ -75,6 +75,22 @@ public class RaidConditionsTests
     }
 
     [Fact]
+    public void Stromausfall_liegt_im_Raid_oder_dauert_ihn_ganz()
+    {
+        const int raid = 2400;
+        var rolls = Enumerable.Range(0, 20000).Select(_ => RaidConditions.Blackout(raid, Random)).ToList();
+        Assert.Equal(1 / 3.0, rolls.Count(roll => roll == new RaidEvents(0, int.MaxValue)) / 20000.0, 0.02);
+        Assert.All(rolls.Where(roll => roll.BlackoutStart > 0), roll =>
+        {
+            Assert.InRange(roll.BlackoutStart, raid * 0.1, raid * 0.6);
+            Assert.InRange(roll.BlackoutEnd - roll.BlackoutStart, raid * 0.2 - 1, raid * 0.5);
+        });
+        Assert.DoesNotContain("woods", RaidConditions.LampMaps);
+        Assert.Equal(RaidDice.Maps.Count - 1, RaidConditions.LampMaps.Count);
+        Assert.Equal((0, 100, 5), (ConditionSettings.Clean(new ConditionSettings { Blackout = -1 }).Blackout, ConditionSettings.Clean(new ConditionSettings { Blackout = 101 }).Blackout, JsonSerializer.Deserialize<ConditionSettings>("{}", JsonSerializerOptions.Web)!.Blackout));
+    }
+
+    [Fact]
     public void Ungueltige_und_alte_Einstellungen_fallen_auf_die_Vorgabe()
     {
         var standard = new ConditionSettings();

@@ -275,12 +275,13 @@ try {
     // Lose Beute schwankt auch ohne uns, deshalb zählt das Verhältnis aus rolls.jsonl
     const quest = l => l.Items.some(i => items[i._tpl]?._props.QuestItem), loose = l => l.filter(x => !x.IsContainer && !x.IsAlwaysSpawn);
     for (const map of ["bigmap", "woods", "factory4_day"]) {
-      await conditions({ closedExits: 0, looted: 0 }); const full = []; for (let i = 0; i < 4; i++) full.push((await raid(map, ids[0], true)).Loot);
-      await conditions({ looted: 100 }); const poor = []; for (let i = 0; i < 4; i++) { poor.push((await raid(map, ids[0], true)).Loot); const r = rolled("looted").at(-1); assert.equal(r.map, map); assert.ok(Math.abs(r.removed - r.loose * 0.4) <= 0.5 && r.loose > 20, JSON.stringify(r)); }
+      const raids = map === "factory4_day" ? 20 : 4; // Dort liegt so wenig, dass vier Raids zu stark streuen
+      await conditions({ closedExits: 0, looted: 0 }); const full = []; for (let i = 0; i < raids; i++) full.push((await raid(map, ids[0], true)).Loot);
+      await conditions({ looted: 100 }); const poor = []; for (let i = 0; i < raids; i++) { poor.push((await raid(map, ids[0], true)).Loot); const r = rolled("looted").at(-1); assert.equal(r.map, map); assert.ok(Math.abs(r.removed - r.loose * 0.4) <= 0.5 && r.loose > 20, JSON.stringify(r)); }
       const mean = (sets, f) => sets.reduce((sum, l) => sum + f(l), 0) / sets.length, ratio = mean(poor, l => loose(l).length) / mean(full, l => loose(l).length);
       const forced = new Set(JSON.parse(readFileSync(join(db, `locations/${map}/looseLoot.json`))).spawnpointsForced.filter(p => p.probability === 1).map(p => p.template.Id)), steady = l => l.filter(x => forced.has(x.Id)).length;
       console.log(`      ${map}: lose Beute ${mean(full, l => loose(l).length).toFixed(0)} auf ${mean(poor, l => loose(l).length).toFixed(0)}, Behälter ${mean(full, l => l.filter(x => x.IsContainer).length).toFixed(0)}/${mean(poor, l => l.filter(x => x.IsContainer).length).toFixed(0)}, Quest-Gegenstände ${mean(full, l => l.filter(quest).length)}/${mean(poor, l => l.filter(quest).length)}`);
-      await conditions({ looted: 0 }); assert.ok(loose((await raid(map, ids[0], true)).Loot).length > mean(poor, l => loose(l).length) * 1.2, "Abschalten bringt die Beute zurück");
+      await conditions({ looted: 0 }); const back = []; for (let i = 0; i < raids; i++) back.push((await raid(map, ids[0], true)).Loot); assert.ok(mean(back, l => loose(l).length) > mean(poor, l => loose(l).length) * 1.2, "Abschalten bringt die Beute zurück");
       assert.ok(ratio > 0.5 && ratio < 0.72, `${map}: ${ratio}`);
       assert.equal(Math.min(...poor.map(steady)), Math.max(...full.map(steady)), "vorgeschriebene Fundorte");
       assert.ok(mean(poor, l => l.filter(quest).length) >= mean(full, l => l.filter(quest).length) * 0.85, "Quest-Gegenstände fehlen");
@@ -290,6 +291,35 @@ try {
     await conditions({ closedExits: 0, looted: 0 }); const count = rolled("exits").length + rolled("looted").length;
     for (const map of [...maps, ...untouched]) assert.deepEqual((await raid(map)).exits, original[map], "Abschalten stellt das Original her");
     assert.equal(rolled("exits").length + rolled("looted").length, count); await conditions(before);
+  });
+  await check("Ereignisse der Client-Mod: Mitspieler bekommen das ihres Hosts, jede Gruppe und jeder Raid ein eigenes", async () => {
+    const [anna, bert, cleo, dora, emil] = ids, before = (await api("GET", "round")).body.settings.conditions, nothing = { blackoutStart: 0, blackoutEnd: 0 };
+    const event = async id => { const r = await fetch(`${base}/hideout/client/event`, { headers: { Cookie: `PHPSESSID=${id}` } }); assert.equal(r.status, 200); return r.json(); };
+    const same = (e, r) => assert.deepEqual([e.blackoutStart, e.blackoutEnd], [r.start, r.end]);
+    assert.equal((await fetch(`${base}/hideout/client/event`)).status, 401);
+    const known = log.length, roll = () => rolled("blackout").at(-1); rmSync(rollFile, { force: true });
+    await conditions({ blackout: 100 });
+    if (existsSync(join(runtime, "user/mods/fika-server"))) {
+      const settings = location => ({ location, timeVariant: "CURR", metabolismDisabled: false, side: "Pmc", raidMode: "Local", playersSpawnPlace: "SamePlace", timeAndWeatherSettings: { isRandomTime: false, isRandomWeather: false, cloudinessType: "Clear", rainType: "NoRain", fogType: "NoFog", windType: "Light", timeFlowType: "x1", hourOfDay: -1 }, botSettings: { isScavWars: false, botAmount: "AsOnline" }, wavesSettings: { botAmount: "AsOnline", botDifficulty: "AsOnline", isBosses: true, isTaggedAndCursed: false } });
+      const host = async (id, location) => assert.equal((await load("/fika/raid/create", { raidCode: "test", serverId: id, serverGuid: "11111111-1111-1111-1111-111111111111", hostUsername: "Test", timestamp: 1, settings: settings(location), gameVersion: "x", crc32: 1, side: 0, time: 0, isSpectator: false }, id)).success, true);
+      const enter = (id, serverId, profileId = id) => game("/fika/update/addplayer", { serverId, profileId, isSpectator: false }, id), leave = (id, serverId, profileId = id) => game("/fika/raid/leave", { serverId, profileId }, id);
+      await raid("bigmap", bert); assert.deepEqual(await event(bert), nothing, "ohne Match kein Rest vom letzten Raid");
+      await host(anna, "bigmap"); const first = roll(); await enter(bert, anna); await raid("bigmap", anna); await raid("bigmap", bert);
+      same(await event(anna), first); assert.deepEqual(await event(bert), await event(anna)); assert.equal(rolled("blackout").length, 2, "Mitspieler würfeln nicht neu");
+      await host(cleo, "interchange"); const second = roll(); await enter(dora, cleo); await raid("interchange", cleo); await raid("interchange", dora);
+      assert.notDeepEqual([first.map, first.start, first.end], [second.map, second.start, second.end]); same(await event(cleo), second); same(await event(dora), second); same(await event(bert), first);
+      const scav = JSON.parse(readFileSync(join(runtime, "user/profiles", emil + ".json"))).characters.scav._id;
+      await enter(emil, anna, scav); same(await event(emil), first); await leave(emil, anna, scav); assert.deepEqual(await event(emil), nothing, "nach dem Verlassen");
+      // Zweiter Raid im selben Match, dieselbe Karte
+      let count = rolled("blackout").length, fresh = first;
+      for (let i = 0; i < 8 && (fresh === first || fresh.start === first.start); i++) { await raid("bigmap", anna); fresh = roll(); assert.equal(rolled("blackout").length, ++count); same(await event(anna), fresh); same(await event(bert), fresh); same(await event(dora), second); }
+      assert.notEqual(fresh.start, first.start, "neuer Raid würfelt nicht neu");
+      await conditions({ blackout: 0 }); same(await event(bert), fresh); await raid("bigmap", anna); assert.deepEqual([await event(anna), await event(bert)], [nothing, nothing], "Chance 0"); same(await event(dora), second);
+      await conditions({ blackout: 100 }); await raid("woods", anna); assert.deepEqual(await event(anna), nothing, "Woods");
+      for (const [id, server] of [[bert, anna], [anna, anna], [dora, cleo], [cleo, cleo]]) await leave(id, server);
+      assert.deepEqual(await event(anna), nothing);
+    } else { await raid("bigmap", anna); same(await event(anna), roll()); assert.deepEqual(await event(bert), nothing); }
+    assert.doesNotMatch(log.slice(known), /blackout|stromausf|ereignis/i, "steht im Log"); await conditions(before);
   });
   const grants = () => existsSync(join(mod, "data/stash.json")) ? JSON.parse(readFileSync(join(mod, "data/stash.json"))) : {};
   await check("Stash wächst mit dem Level, SVM kommt nicht dazwischen", async () => {

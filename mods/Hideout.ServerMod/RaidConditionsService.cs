@@ -23,23 +23,42 @@ namespace Hideout.ServerMod;
 /// Jeder Teil ist einzeln abgesichert: Schlägt einer fehl, gilt dort das Original.
 /// </summary>
 [Injectable(InjectionType.Singleton)]
-public sealed class RaidConditionsService(RoundService rounds, WeatherHelper clock, WeatherConfig weather, TimeUtil time, LocationTable locations, TemplateTable templates, Storage storage, ISptLogger<RaidConditionsService> logger)
+public sealed class RaidConditionsService(RoundService rounds, WeatherHelper clock, WeatherConfig weather, TimeUtil time, LocationTable locations, TemplateTable templates, FikaMatches matches, Storage storage, ISptLogger<RaidConditionsService> logger)
 {
     private readonly Lock _gate = new();
-    /// <summary>Letzter Raid je Host mit seinem Wetter. Mehrere Gruppen spielen gleichzeitig, und ein Host kann mehrere Raids nacheinander im selben Match spielen.</summary>
-    private readonly Dictionary<MongoId, (string Map, List<Weather>? Weather)> _raids = [];
+    /// <summary>Letzter Raid je Host mit seinem Wetter und dem, was die Client-Mod auslöst. Mehrere Gruppen spielen gleichzeitig, und ein Host kann mehrere Raids nacheinander im selben Match spielen.</summary>
+    private readonly Dictionary<MongoId, (string Map, List<Weather>? Weather, RaidEvents Events)> _raids = [];
     /// <summary>Vorgeschriebene Fundorte je Karte, dort liegen Quest-Gegenstände und Schlüssel. Das Lesen dauert, deshalb nur einmal.</summary>
     private readonly ConcurrentDictionary<string, HashSet<string>> _fixed = [];
 
     public void Apply(MongoId host, string name, LocationBase location)
     {
         var map = name.ToLowerInvariant();
-        lock (_gate) _raids[host] = (map, null);
+        lock (_gate) _raids[host] = (map, null, new());
         if (!RaidDice.Maps.Contains(map)) return;
         var settings = ConditionSettings.Clean(rounds.State.Settings.Conditions);
         Try("Airdrops", () => Airdrops(settings, map, location));
         Try("Ausgänge", () => Exits(settings, map, location));
         Try("Beute", () => Loot(settings, map, location));
+        Try("Ereignisse", () => Events(settings, host, map, location));
+    }
+
+    private void Events(ConditionSettings settings, MongoId host, string map, LocationBase location)
+    {
+        var events = new RaidEvents();
+        if (RaidConditions.LampMaps.Contains(map) && RaidConditions.Happens(settings.Blackout, Random.Shared))
+        {
+            events = RaidConditions.Blackout((int)(location.EscapeTimeLimit * 60), Random.Shared);
+            storage.Roll(new { dice = "blackout", time = DateTimeOffset.UtcNow, map, start = events.BlackoutStart, end = events.BlackoutEnd });
+        }
+        lock (_gate) _raids[host] = _raids[host] with { Events = events };
+    }
+
+    /// <summary>Jeder bekommt das Ergebnis seines Hosts, auch wer später dazukommt. Wer in keinem Match ist, bekommt nichts.</summary>
+    public RaidEvents EventsFor(MongoId player)
+    {
+        if (matches.HostOf(player) is not { } host) return new();
+        lock (_gate) return _raids.TryGetValue(host, out var raid) ? raid.Events : new();
     }
 
     private void Exits(ConditionSettings settings, string map, LocationBase location)
