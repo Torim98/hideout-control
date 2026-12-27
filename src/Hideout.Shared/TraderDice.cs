@@ -76,3 +76,14 @@ public static class TraderDice
 
     private static double Between(double from, double to, Random random) => from + (to - from) * random.NextDouble();
 }
+
+/// <summary>Höchstens so viel hat Fence im Angebot. Der Rabattbereich für hohes Ansehen schrumpft im selben Verhältnis.</summary>
+public static class WeakFence
+{
+    public const int Items = 40, Weapons = 5, Armor = 2, DiscountItems = 8, DiscountWeapons = 1, DiscountArmor = 1;
+    /// <summary>Schlechtester Zustand in Prozent.</summary>
+    public const int Condition = 30;
+    public const int RefreshSeconds = 3600;
+    /// <summary>Aufschlag auf den Handbuchwert. Das Original nimmt 1,62.</summary>
+    public const double Price = 2;
+}

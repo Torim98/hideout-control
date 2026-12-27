@@ -15,7 +15,7 @@ Jeder Schritt enthält Einstellungen unter „Regeln“, Zeilen in „Was gilt?�
 | Nr. | Schritt | Stand |
 |---|---|---|
 | 1 | Händler: Bestände, Preise, Wechselzeit (`TraderDice`, `TraderDiceService`) | **gebaut**, am Server geprüft, im Spiel noch nicht |
-| 2 | Fence abgeschwächt | offen |
+| 2 | Fence abgeschwächt (`WeakFence`, `FenceTweaks`) | **gebaut**, am Server geprüft, im Spiel noch nicht |
 | 3 | Airdrops | offen |
 | 4 | Wetter | offen |
 | 5 | Uhrzeit | offen |
@@ -60,6 +60,9 @@ Jeder Schritt enthält Einstellungen unter „Regeln“, Zeilen in „Was gilt?�
 - `RegenerateAssortsOnRefresh` bleibt **aus**: Damit würfelt `GetFenceAssorts` bei jedem Öffnen durch irgendeinen Spieler für alle neu.
 - `ItemPriceMult` steckt schon im Grundsortiment (`FenceBaseAssortGenerator`). Nach einer Änderung muss es neu aufgebaut werden. `GenerateFenceBaseAssorts` hängt nur an, vorher also `Items`, `BarterScheme` und `LoyalLevelItems` von Fence leeren. Danach `FenceService.GenerateFenceAssorts`.
 - Abschalten stellt die vorherigen Werte (samt SVM) wieder her.
+- Rabattbereich neu: 8 Einzelteile (vorher 20), 0 bis 1 Waffe und 0 bis 1 Rüstung.
+- `TraderController.Update` ersetzt nach Ablauf das ganze Sortiment, nicht nur 15 %. Die angezeigte Zeit kommt aus `UpdateTime` und wird deshalb ebenfalls auf 3600 s gesetzt.
+- Fences Ware wird wie im Original nicht gespeichert, ein Neustart des Servers bringt ihm also neue.
 
 ## B) Raid-Würfel
 

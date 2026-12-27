@@ -30,7 +30,7 @@ Der SPT-Launcher prüft vor jedem Spielstart nur die Existenz eines lokalen EFT-
 | Profile | Spielerprofile ansehen, zurücksetzen (Wipe) und löschen, immer mit Backup |
 | Netzwerk | ZeroTier installieren, starten, beenden, beitreten, Geräte freigeben, Verbindung testen |
 | Rangliste | Punkte, Kampf- und Teamstatistiken, beste Duos, letzte Raids |
-| Regeln | Punktetabelle, Raid-Würfel (Gegnerdichte und Bosse), zufällige Quests, wechselnde Händlerbestände und Preise, Bot-Gruppen, Stash-Größe, Fika-Optionen |
+| Regeln | Punktetabelle, Raid-Würfel (Gegnerdichte und Bosse), zufällige Quests, wechselnde Händlerbestände und Preise, schwächerer Fence, Bot-Gruppen, Stash-Größe, Fika-Optionen |
 | Updates | Prüft einen Versionswechsel vorab und führt ihn mit Backup durch |
 
 ### Punkte

@@ -618,7 +618,9 @@ public sealed partial class RulesViewModel(ShellViewModel shell) : PageViewModel
     [ObservableProperty] public partial decimal TraderMinutesMin { get; set; }
     [ObservableProperty] public partial decimal TraderMinutesMax { get; set; }
     [ObservableProperty] public partial bool TraderProtect { get; set; }
+    [ObservableProperty] public partial bool WeakFence { get; set; }
     [ObservableProperty] public partial string? TraderEffect { get; set; }
+    [ObservableProperty] public partial string? FenceEffect { get; set; }
     private int _delivery = 1;
     private void ShowTraders(TraderDiceSettings traders)
     {
@@ -672,12 +674,12 @@ public sealed partial class RulesViewModel(ShellViewModel shell) : PageViewModel
         (_draw, QuestDraw) = (quests.Draw, $"Auslosung Nr. {quests.Draw}");
         var traders = TraderDiceSettings.Clean(settings.Traders);
         ShowTraders(traders);
-        _delivery = traders.Draw;
+        (_delivery, WeakFence) = (traders.Draw, settings.WeakFence);
         var rows = settings.StashRows.Concat(new[] { 10, 20, 30, 40 }.Skip(settings.StashRows.Length)).ToArray();
         (Stash1, Stash2, Stash3, Stash4) = (rows[0], rows[1], rows[2], rows[3]);
         (StashPerLevel, StashLevel) = (settings.StashRowsPerLevel, settings.StashMaxLevel);
         var effects = await EffectsViewModel.Read(Shell);
-        (DiceEffect, StashEffect, TraderEffect) = (Clash(effects["bosses"]), Clash(effects["stash"]), Clash(effects["stock"]));
+        (DiceEffect, StashEffect, TraderEffect, FenceEffect) = (Clash(effects["bosses"]), Clash(effects["stash"]), Clash(effects["stock"]), Clash(effects["fence"]));
         var fika = FikaConfigFile.Load(Shell.HostInstall!.FikaConfig);
         (FriendlyFire, Transits, SharedQuests, ItemSending, FreeCam, AnyoneStarts, Revive) = (fika.FriendlyFire, fika.Transits, fika.SharedQuests, fika.ItemSending, fika.FreeCam, fika.AnyoneCanStart, fika.Revive);
     }
@@ -694,6 +696,7 @@ public sealed partial class RulesViewModel(ShellViewModel shell) : PageViewModel
             Rules = settings.Rules with { Scav = (int)Scav, Elite = (int)Elite, PmcBot = (int)PmcBot, Human = (int)Human, Boss = (int)Boss, Extract = (int)Extract, RunThrough = (int)RunThrough },
             EnforceMap = EnforceMap, ScaleBotGroups = ScaleBots, BotGroupShares = Shares.Select(row => row.Cells.Select(cell => cell.Value!.Value).ToArray()).ToArray(), TeamOnlyNamePlates = TeamPlates, CustomStash = CustomStash, ZeroToHeroOnly = ZeroToHero,
             Quests = new QuestDiceSettings { Enabled = QuestsOn, Weapon = (int)QuestWeapon, Location = (int)QuestLocation, Special = (int)QuestSpecial, AddKills = (int)QuestKills, Items = (int)QuestItems, Experience = (int)QuestExperience, Draw = _draw },
+            WeakFence = WeakFence,
             Traders = new TraderDiceSettings
             {
                 Enabled = TradersOn, SoldOut = (int)TraderSoldOut, StockMin = (int)TraderStockMin, StockMax = (int)TraderStockMax, Price = (int)TraderPrice, PriceRare = (int)TraderPriceRare,

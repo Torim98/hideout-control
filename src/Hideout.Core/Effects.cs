@@ -176,6 +176,18 @@ public static class Effects
             effects.Add(new("prices", Market, "Preise", rival ?? (svmTraders ? svmName : Original), "Der Händler-Würfel ist aus."));
         }
 
+        var svmFence = svmTraders && Flag("Traders", "Fence", "EnableFence");
+        // Nur die Obergrenze der Haltbarkeit aus SVM gilt weiter
+        string[] fence = [.. new[] { "AmountOnSale", "PremiumAmountOnSale", "PresetCount", "PresetMult", "PriceMult", "GunDurability_Min", "ArmorDurability_Min", "StockTime_Min", "StockTime_Max" }.Select(name => "Traders/Fence/" + name)];
+        if (settings.WeakFence) Mark(fence, "Wirkt nicht: Fence schwächt Hideout Control unter „Regeln“ ab.");
+        effects.Add(settings.WeakFence
+            ? new("fence", Market, "Fence", Own, $"Höchstens {WeakFence.Items} Einzelteile, {WeakFence.Weapons} fertige Waffen und {WeakFence.Armor} Rüstungen zum doppelten Handbuchwert, Zustand ab {WeakFence.Condition} %. Neue Ware einmal pro Stunde.")
+            {
+                State = clash is not null ? EffectState.Conflict : svmFence ? EffectState.Overrules : EffectState.Fine, Overruled = svmFence ? [new("SVM", "Menge, Preise und Zustand bei Fence", fence)] : [],
+                Note = clash ?? "Ab Ansehen 6 kommen bis zu 10 günstigere Angebote dazu. Was ihr Fence verkauft, liegt ebenfalls bei ihm.",
+            }
+            : new("fence", Market, "Fence", rival ?? (svmFence ? svmName : Original), "Abschwächung ist unter „Regeln“ ausgeschaltet."));
+
         // Der Rest von SVM greift ungestört
         if (svm is not null)
         {

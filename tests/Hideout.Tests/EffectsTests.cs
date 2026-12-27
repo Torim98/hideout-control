@@ -29,7 +29,7 @@ public class EffectsTests
     [Fact]
     public void Ohne_Eingriff_von_Hideout_Control_gilt_SVM()
     {
-        var report = Build(new RoundSettings { Dice = new DiceSettings { Enabled = false }, Traders = new TraderDiceSettings { Enabled = false }, CustomStash = false }, Svm, apbs: false);
+        var report = Build(new RoundSettings { Dice = new DiceSettings { Enabled = false }, Traders = new TraderDiceSettings { Enabled = false }, WeakFence = false, CustomStash = false }, Svm, apbs: false);
         Assert.All(new[] { "bosses", "stash", "levels", "groups" }, key => Assert.StartsWith("SVM", report[key]!.Winner));
         Assert.Empty(report.SvmRows);
         Assert.All(report.Effects, effect => Assert.Empty(effect.Overruled));
@@ -61,6 +61,17 @@ public class EffectsTests
         var off = Build(new RoundSettings { Traders = new TraderDiceSettings { Enabled = false } }, With("true", "1"));
         Assert.StartsWith("SVM", off["stock"]!.Winner);
         Assert.DoesNotContain("Traders/RandomizeAssort", off.SvmRows.Keys);
+    }
+
+    [Theory, InlineData(true, true), InlineData(true, false), InlineData(false, true)]
+    public void Fence_ueberstimmt_SVM_nur_wenn_beide_an_sind(bool weak, bool svm)
+    {
+        var values = JsonNode.Parse($$"""{ "Traders": { "EnableTraders": true, "Fence": { "EnableFence": {{(svm ? "true" : "false")}} } } }""");
+        var report = Build(new RoundSettings { WeakFence = weak }, values);
+        Assert.Equal(weak && svm ? EffectState.Overrules : EffectState.Fine, report["fence"]!.State);
+        Assert.StartsWith(weak ? "Hideout" : "SVM", report["fence"]!.Winner);
+        Assert.Equal(weak, report.SvmRows.ContainsKey("Traders/Fence/AmountOnSale"));
+        Assert.DoesNotContain("Traders/Fence/GunDurability_Max", report.SvmRows.Keys);
     }
 
     [Theory, InlineData(3248), InlineData(416)]

@@ -4,6 +4,7 @@ using SPTarkov.Common.Models.Logging;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Reflection.Patching;
 using SPTarkov.Server.Core.DI;
+using SPTarkov.Server.Core.Generators;
 using SPTarkov.Server.Core.Helpers.Commerce;
 using SPTarkov.Server.Core.Helpers.Traders;
 using SPTarkov.Server.Core.Models.Common;
@@ -121,9 +122,10 @@ public sealed class TraderDiceService(RoundService rounds, TradersTable traders,
     private void SetTimes(TraderDiceSettings settings)
     {
         _times ??= config.UpdateTime;
-        if (!settings.Enabled) { config.UpdateTime = _times; return; }
-        var ours = Merchants.ToHashSet();
-        config.UpdateTime = [.. _times.Where(time => !ours.Contains(time.TraderId)), .. ours.Select(id => new UpdateTime { TraderId = id, Seconds = new MinMax<int>(settings.MinutesMin * 60, settings.MinutesMax * 60) })];
+        var ours = settings.Enabled ? Merchants.ToDictionary(id => id, _ => (Min: settings.MinutesMin * 60, Max: settings.MinutesMax * 60)) : [];
+        // Bei Fence ist das nur die angezeigte Zeit, sie muss zu seiner echten passen
+        if (rounds.State.Settings.WeakFence) ours[Traders.FENCE] = (WeakFence.RefreshSeconds, WeakFence.RefreshSeconds);
+        config.UpdateTime = [.. _times.Where(time => !ours.ContainsKey(time.TraderId)), .. ours.Select(entry => new UpdateTime { TraderId = entry.Key, Seconds = new MinMax<int>(entry.Value.Min, entry.Value.Max) })];
     }
 
     private Dictionary<MongoId, Dictionary<MongoId, Original>> Remember()
@@ -201,15 +203,71 @@ public sealed class TraderDiceService(RoundService rounds, TradersTable traders,
     }
 }
 
+/// <summary>
+/// Macht Fence kleiner, schlechter und teurer. Er bekommt dafür eine eigene Fassung seiner Einstellungen, die Originale samt SVM bleiben unberührt.
+/// </summary>
+[Injectable(InjectionType.Singleton)]
+public sealed class FenceTweaks(RoundService rounds, TradersTable traders, TraderConfig config, FenceBaseAssortGenerator generator, FenceService fence)
+{
+    private readonly Lock _gate = new();
+    private FenceConfig? _original;
+    private (bool Weak, int Draw)? _applied;
+
+    /// <summary>Vor dem Laden genügen die Einstellungen, danach baut SPT das Sortiment selbst damit auf.</summary>
+    public void Prepare() => Apply(false);
+    public void Apply() => Apply(true);
+
+    private void Apply(bool loaded)
+    {
+        lock (_gate)
+        {
+            var wanted = (Weak: rounds.State.Settings.WeakFence, TraderDiceSettings.Clean(rounds.State.Settings.Traders).Draw);
+            if (wanted == _applied || loaded && _applied is null) return;
+            var rebuild = loaded && wanted.Weak != _applied?.Weak;
+            _original ??= config.Fence;
+            config.Fence = wanted.Weak ? Weaken(_original) : _original;
+            _applied = wanted;
+            if (rebuild)
+            {
+                // Der Preisfaktor steckt schon im Grundsortiment, und SPT hängt beim Aufbauen nur an
+                var assort = traders[Traders.FENCE].Assort;
+                (assort.Items, assort.BarterScheme, assort.LoyalLevelItems) = ([], [], []);
+                generator.GenerateFenceBaseAssorts();
+            }
+            if (loaded) fence.GenerateFenceAssorts();
+        }
+    }
+
+    private static FenceConfig Weaken(FenceConfig original) => original with
+    {
+        AssortSize = WeakFence.Items, WeaponPresetMinMax = new(0, WeakFence.Weapons), EquipmentPresetMinMax = new(0, WeakFence.Armor),
+        ItemPriceMult = WeakFence.Price, PresetPriceMult = WeakFence.Price, PartialRefreshTimeSeconds = WeakFence.RefreshSeconds, RegenerateAssortsOnRefresh = false,
+        WeaponDurabilityPercentMinMax = Worse(original.WeaponDurabilityPercentMinMax), ArmorMaxDurabilityPercentMinMax = Worse(original.ArmorMaxDurabilityPercentMinMax),
+        DiscountOptions = original.DiscountOptions with
+        {
+            AssortSize = WeakFence.DiscountItems, WeaponPresetMinMax = new(0, WeakFence.DiscountWeapons), EquipmentPresetMinMax = new(0, WeakFence.DiscountArmor),
+            // Einzelteile tragen den Aufschlag schon in sich, fertige Waffen noch nicht
+            PresetPriceMult = WeakFence.Price * original.DiscountOptions.ItemPriceMult,
+        },
+    };
+
+    private static ItemDurabilityCurrentMax Worse(ItemDurabilityCurrentMax original) => original with { Current = new(WeakFence.Condition, Math.Max(WeakFence.Condition, original.Current.Max)) };
+
+    /// <summary>Was von einem Angebot noch da ist, null wenn es keins mehr ist oder Fence original bleibt.</summary>
+    public int? Left(MongoId offer) => _applied is not { Weak: true } ? null
+        : (int?)new[] { fence.GetMainFenceAssort(), fence.GetDiscountFenceAssort() }.SelectMany(assort => assort?.Items ?? []).FirstOrDefault(item => item.Id == offer)?.Upd?.StackObjectsCount;
+}
+
 /// <summary>Kurz bevor SPT die Händler lädt, also nach SVM (100010 und 101000).</summary>
 [Injectable(TypePriority = OnLoadOrder.TraderCallbacks - 100)]
-public sealed class TraderPrepare(TraderDiceService dice, TraderRestockPatch restock, TraderPurchasePatch purchase) : IOnLoad
+public sealed class TraderPrepare(TraderDiceService dice, FenceTweaks fence, TraderRestockPatch restock, TraderPurchasePatch purchase) : IOnLoad
 {
     public Task OnLoadAsync(CancellationToken cancellationToken)
     {
         restock.Enable();
         purchase.Enable();
         dice.Prepare();
+        fence.Prepare();
         return Task.CompletedTask;
     }
 }
@@ -254,10 +312,11 @@ public sealed class TraderPurchasePatch : AbstractPatch
 {
     private static readonly Lock Till = new();
     private static TraderDiceService _dice = null!;
+    private static FenceTweaks _fence = null!;
     private static HttpResponseUtil _responses = null!;
     private static ISptLogger<TraderPurchasePatch> _logger = null!;
 
-    public TraderPurchasePatch(TraderDiceService dice, HttpResponseUtil responses, ISptLogger<TraderPurchasePatch> logger) => (_dice, _responses, _logger) = (dice, responses, logger);
+    public TraderPurchasePatch(TraderDiceService dice, FenceTweaks fence, HttpResponseUtil responses, ISptLogger<TraderPurchasePatch> logger) => (_dice, _fence, _responses, _logger) = (dice, fence, responses, logger);
 
     protected override MethodBase GetTargetMethod() => typeof(TradeHelper).GetMethod(nameof(TradeHelper.BuyItem))!;
 
@@ -266,7 +325,8 @@ public sealed class TraderPurchasePatch : AbstractPatch
     {
         Till.Enter();
         __state = true;
-        if (_dice.Left(buyRequestData.TransactionId, buyRequestData.ItemId) is not { } left || buyRequestData.Count <= left) return true;
+        var stock = buyRequestData.TransactionId == Traders.FENCE ? _fence.Left(buyRequestData.ItemId) : _dice.Left(buyRequestData.TransactionId, buyRequestData.ItemId);
+        if (stock is not { } left || buyRequestData.Count <= left) return true;
         _responses.AppendErrorToOutput(output, left == 0 ? "Ausverkauft" : $"Davon sind nur noch {left} da", BackendErrorCodes.OfferOutOfStock);
         return false;
     }

@@ -38,6 +38,8 @@ public sealed record RoundSettings
     public DiceSettings Dice { get; init; } = new();
     public QuestDiceSettings Quests { get; init; } = new();
     public TraderDiceSettings Traders { get; init; } = new();
+    /// <summary>Fence verkauft weniger, schlechter und teurer, siehe <see cref="WeakFence"/>.</summary>
+    public bool WeakFence { get; init; } = true;
     public bool TeamOnlyNamePlates { get; init; } = true;
     public ScoringRules Rules { get; init; } = new();
     /// <summary>Zeilen des Stashs je Ausbaustufe (10 Felder breit).</summary>

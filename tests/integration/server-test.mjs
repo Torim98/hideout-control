@@ -220,12 +220,14 @@ try {
     const r = await load("/client/game/profile/items/moving", { data: [{ Action: "TradingConfirm", type: "buy_from_trader", tid: trader, item_id: offer, count, scheme_id: 0, scheme_items: [{ id: wallet._id, count: Math.ceil(price * count) }] }], tm: 2, reload: 0 }, id);
     return { warnings: r.data.warnings ?? [], left: wallet.upd.StackObjectsCount };
   };
+  const therapist = "54cb57776803fa99248b456e"; let expired;
   await check("Händler: gemeinsamer Vorrat, Käufe zählen für alle und überstehen einen Absturz", async () => {
     const prapor = "54cb50c76803fa8b248b4571", [anna, bert] = ids;
     await stop();
-    for (const id of [anna, bert]) {
+    for (const id of ids.slice(0, 3)) {
       const path = join(runtime, "user/profiles", id + ".json"), profile = JSON.parse(readFileSync(path)), inventory = profile.characters.pmc.Inventory;
       inventory.items.push({ _id: id.slice(0, 20) + "beef", _tpl: money, parentId: inventory.stash, slotId: "hideout", location: { x: 9, y: 9, r: 0, isSearched: true }, upd: { StackObjectsCount: 5000000 } });
+      if (id === ids[2]) (profile.characters.pmc.TradersInfo["579dc571d53a0658a154fbec"] ??= { loyaltyLevel: 1, salesSum: 0, unlocked: true, disabled: false }).standing = 6.5; // sieht den Rabattbereich von Fence
       writeFileSync(path, JSON.stringify(profile));
     }
     const before = traderFile();
@@ -259,23 +261,21 @@ try {
     assert.ok((await buy(anna, prapor, offer, 1, cost)).warnings.length > 0, "Ausverkauftes gekauft");
 
     server.kill(); await exited;
+    expired = traderFile(); // Derselbe Neustart prüft gleich mit, was nach abgelaufener Zeit passiert
+    writeFileSync(join(mod, "data/traders.json"), JSON.stringify({ ...expired, traders: { ...expired.traders, [therapist]: { ...expired.traders[therapist], next: 1000, stock: Object.fromEntries(Object.keys(expired.traders[therapist].stock).map(k => [k, 0])) } } }));
     launch(); await online();
     assert.deepEqual(await left(), [0, 0], "nach Absturz wieder aufgefüllt");
     assert.equal(offers(await assort(prapor, anna))[offer].price[0][0].count, cost);
     assert.equal((await assort(prapor, anna)).nextResupply, before.traders[prapor].next);
   });
   await check("Händler: Nachschub zur Zeit und auf Knopfdruck, Abschalten stellt das Original her", async () => {
-    const prapor = "54cb50c76803fa8b248b4571", round = (await api("GET", "round")).body.settings;
-    await stop();
-    const old = traderFile(), past = { ...old, traders: { ...old.traders, [prapor]: { ...old.traders[prapor], next: 1000, stock: Object.fromEntries(Object.keys(old.traders[prapor].stock).map(k => [k, 0])) } } };
-    writeFileSync(join(mod, "data/traders.json"), JSON.stringify(past));
-    launch(); await online();
-    for (let i = 0; i < 90 && traderFile().traders[prapor].next === 1000; i++) await sleep(1000);
-    const filled = traderFile(), seen = await assort(prapor, ids[0]);
-    assert.ok(filled.traders[prapor].next > Date.now() / 1000 + 59 * 60, "kein Nachschub");
-    assert.ok(Object.values(filled.traders[prapor].stock).filter(s => s > 0).length > 200); assert.equal(seen.nextResupply, filled.traders[prapor].next);
-    for (const [id, o] of Object.entries(offers(seen))) assert.equal(o.stock, filled.traders[prapor].stock[id]);
-    for (const t of Object.keys(old.traders).filter(t => t !== prapor)) assert.deepEqual(filled.traders[t], old.traders[t], "nur der abgelaufene Händler wechselt");
+    const round = (await api("GET", "round")).body.settings;
+    for (let i = 0; i < 360 && traderFile().traders[therapist].next === 1000; i++) await sleep(250);
+    const filled = traderFile(), seen = await assort(therapist, ids[0]);
+    assert.ok(filled.traders[therapist].next > Date.now() / 1000 + 59 * 60, "kein Nachschub");
+    assert.ok(Object.values(filled.traders[therapist].stock).filter(s => s > 0).length > 40); assert.equal(seen.nextResupply, filled.traders[therapist].next);
+    for (const [id, o] of Object.entries(offers(seen))) assert.equal(o.stock, filled.traders[therapist].stock[id]);
+    for (const t of Object.keys(filled.traders).filter(t => t !== therapist)) assert.deepEqual(filled.traders[t], expired.traders[t], "nur der abgelaufene Händler wechselt");
 
     await api("POST", "round", { ...round, ranked: !round.ranked });
     assert.deepEqual(traderFile(), filled, "andere Änderungen bringen keine neue Ware");
@@ -291,7 +291,44 @@ try {
       for (const [id, o] of Object.entries(offers(await assort(t, ids[0])))) assert.deepEqual([o.stock, o.unlimited, o.price[0].map(p => p.count)], [original[id].stock, original[id].unlimited, original[id].price[0].map(p => p.count)]);
     }
     await api("POST", "round", round);
-    assert.ok(Object.values(offers(await assort(prapor, ids[0]))).some(o => o.stock === 0));
+    assert.ok(Object.values(offers(await assort(therapist, ids[0]))).some(o => o.stock === 0));
+  });
+  await check("Händler Fence: weniger, teurer, für alle gleich, Abschalten stellt das Original her", async () => {
+    const id = "579dc571d53a0658a154fbec", round = (await api("GET", "round")).body.settings, templates = JSON.parse(readFileSync(join(runtime, "SPT_Data/database/templates/items.json")));
+    const prices = Object.fromEntries(JSON.parse(readFileSync(join(runtime, "SPT_Data/database/templates/handbook.json"))).Items.map(i => [i.Id, i.Price]));
+    const is = (tpl, base) => { for (; tpl; tpl = templates[tpl]?._parent) if (tpl === base) return true; return false; };
+    const look = async who => {
+      const a = await assort(id, who), roots = a.items.filter(i => i.slotId === "hideout"), presets = roots.filter(i => i.upd.sptPresetId), weapons = presets.filter(i => is(i._tpl, "5422acb9af1c889c16000029"));
+      // Unbeschädigte Einzelteile kosten genau Faktor mal Handbuchwert
+      const factor = roots.filter(i => !i.upd.sptPresetId && prices[i._tpl] > 100 && !is(i._tpl, "543be5cb4bdc2deb348b4568")).map(i => a.barter_scheme[i._id][0][0].count / prices[i._tpl]);
+      return { a, single: roots.length - presets.length, weapons: weapons.length, armor: presets.length - weapons.length, bare: roots.filter(i => !i.upd.sptPresetId && is(i._tpl, "5422acb9af1c889c16000029")).length, factor: Math.max(...factor), worst: Math.min(...a.items.filter(i => i.upd?.Repairable).map(i => 100 * i.upd.Repairable.Durability / templates[i._tpl]._props.MaxDurability)) };
+    };
+    const show = f => `${f.single} Einzelteile (${f.bare} Waffen ohne Anbauteile), ${f.weapons} fertige Waffen, ${f.armor} Rüstungen, Preisfaktor ${f.factor.toFixed(2)}, schlechtester Zustand ${f.worst.toFixed(0)} %`;
+    const draw = n => api("POST", "round", { ...round, traders: { ...round.traders, draw: n } });
+    const first = await look(ids[0]);
+    console.log("      " + show(first));
+    assert.deepEqual((await look(ids[1])).a, first.a); assert.deepEqual((await look(ids[0])).a, first.a, "zweites Öffnen zeigt andere Ware");
+    assert.ok(Math.abs(first.a.nextResupply - Date.now() / 1000 - 3600) < 180, "angezeigte Zeit");
+    const seen = [first];
+    for (let i = 2; i < 12; i++) { await draw(i); seen.push(await look(ids[0])); }
+    assert.notDeepEqual(seen[1].a.items, first.a.items);
+    for (const f of seen) assert.ok(f.single <= 40 && f.single > 25 && f.weapons <= 5 && f.armor <= 2 && Math.abs(f.factor - 2) < 0.02 && f.worst >= 20, show(f));
+    assert.ok(new Set(seen.map(f => f.weapons)).size > 2, "Waffenzahl schwankt nicht"); assert.ok(Math.min(...seen.map(f => f.worst)) < 50, "alles in gutem Zustand");
+    const friend = await look(ids[2]), last = seen.at(-1), extra = friend.single + friend.weapons + friend.armor - last.single - last.weapons - last.armor;
+    assert.ok(extra > 0 && extra <= 10, `Rabattbereich mit ${extra} Angeboten`);
+
+    const now = seen.at(-1).a, item = now.items.find(i => i.slotId === "hideout" && !i.upd.sptPresetId && i.upd.StackObjectsCount <= 20 && now.barter_scheme[i._id][0][0].count < 100000), cost = now.barter_scheme[item._id][0][0].count, count = item.upd.StackObjectsCount;
+    const still = async () => (await assort(id, ids[1])).items.find(i => i._id === item._id)?.upd.StackObjectsCount;
+    assert.match((await buy(ids[0], id, item._id, count + 1, cost)).warnings[0]?.errmsg ?? "zu viel gekauft", /nur noch/); assert.equal(await still(), count);
+    assert.deepEqual((await buy(ids[0], id, item._id, count, cost)).warnings, []); assert.equal(await still(), undefined, "gekauft und trotzdem noch da");
+    assert.ok((await buy(ids[1], id, item._id, 1, cost)).warnings.length > 0);
+
+    await api("POST", "round", { ...round, weakFence: false });
+    const original = await look(ids[0]);
+    console.log("      Original: " + show(original));
+    assert.ok(original.single > 60 && original.weapons >= 31 && original.armor >= 6 && Math.abs(original.factor - 1.62) < 0.02, show(original));
+    await api("POST", "round", round);
+    const again = await look(ids[0]); assert.ok(again.single <= 40 && again.weapons <= 5 && Math.abs(again.factor - 2) < 0.02, show(again));
   });
   await check("Server fährt sauber über die API herunter", async () => {
     assert.equal((await api("POST", "shutdown")).status, 200);
