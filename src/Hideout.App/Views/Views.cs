@@ -38,7 +38,8 @@ public partial class MainWindow : Window, IDesktop
 
     public async Task Copy(string text) { if (Clipboard is { } clipboard) await clipboard.SetTextAsync(text); }
 
-    public void Open(string target) => Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
+    // Programme wie Greed suchen ihre Dateien im Arbeitsordner, nicht neben sich
+    public void Open(string target) => Process.Start(new ProcessStartInfo(target) { UseShellExecute = true, WorkingDirectory = File.Exists(target) ? Path.GetDirectoryName(target) : "" });
 
     public async Task<bool> Confirm(string title, string text, string action)
     {
