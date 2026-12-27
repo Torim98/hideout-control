@@ -20,13 +20,15 @@ Muss = ohne das fangen wir nicht richtig an. Soll = wichtig, darf nachkommen.
 
 | Nr. | Anforderung | Rang | Quelle |
 |---|---|---|---|
-| R1 | Koop, Team-Raids und „alle gegen alle“ sind vor jedem Raid frei wählbar, bei wechselnder Spielerzahl | Muss | A |
+| R1 | Koop, Team-Raids und „alle gegen alle“ sind vor jedem Raid frei wählbar, bei 1 bis 8 Spielern (8 sehr selten) | Muss | A |
 | R2 | Einstiegsphase im Koop: Einige spielen Tarkov zum ersten Mal | Muss | A |
+| R3 | Keine Sonderhilfen für Neulinge: kein geteilter Quest-Fortschritt, kein Wiederbeleben | Muss | A |
 | K1 | KI so stark wie zuletzt: kluges Verhalten, langsamere Reaktion, mehr Streuung | Muss | A, E |
 | K2 | KI-PMCs verfolgen Ziele, looten und verlassen den Raid | Muss | E |
 | K3 | Ausrüstung der KI wächst mit dem Spielerlevel | Soll | E |
 | V1 | Gegnerdichte schwankt stark von Raid zu Raid, im Mittel wie zuletzt | Muss | A, D |
 | V2 | Jeder Boss kann auf jeder Karte spawnen, auch mehrere gleichzeitig | Muss | A |
+| V4 | Kein Hinweis vor dem Raid, wie er ausfällt. Auch extreme Raids dürfen einfach passieren | Muss | A |
 | V3 | Weitere Zufallsfaktoren je Raid, etwa Ereignisse, Wetter, Tageszeit, Airdrops | Soll | A |
 | Q1 | Zufällige Quests: Waffen, Karten und Abgaben wechseln | Muss | A |
 | G1 | Realistische Ballistik und Rüstung | Muss | A, E |
@@ -34,7 +36,7 @@ Muss = ohne das fangen wir nicht richtig an. Soll = wichtig, darf nachkommen.
 | G3 | Händler mit zufälligen Beständen und Preisen, Fence abgeschwächt | Muss | A, E |
 | G4 | Medizin, Essen, Bewegung und Gefahrenzonen bleiben wie im Original | Muss | E |
 | F1 | Start als „Zero to hero“ mit sehr kleinem Stash | Muss | A |
-| F2 | Stash wächst in vielen feinen Schritten bis zu einer sehr großen Endgröße | Muss | A |
+| F2 | Stash wächst in vielen feinen Schritten bis etwa 128 Zeilen | Muss | A |
 | B1 | Bequeme Oberfläche: Suche, Preise, Quest-Markierungen, Munitionswerte | Soll | E |
 | L1 | Läuft auch auf den schwächeren Rechnern der Runde flüssig | Muss | A |
 | L2 | Mitspieler richten nichts von Hand ein, Hideout Control gleicht alles ab | Muss | A |
@@ -103,7 +105,7 @@ Mod-Ampel vom 27.12.2026: 8 von 38 Mods bereit, 4 mit Ersatz. Aktueller Stand je
 | G1, G2 | Realism endet bei 3.11. Einzelteile (Recoil Rework, Stance Overhaul) prüfen | fehlt |
 | G3 | bisher Teil von Realism, serverseitig selbst baubar | offen |
 | F1 | Hideout Control: Zero to hero, 10 Zeilen | vorhanden |
-| F2 | Heute nur vier Stufen (10, 20, 30, 40 Zeilen), das Versteck kennt nicht mehr | **Ausbau nötig** |
+| F2 | Heute nur vier Stufen (10, 20, 30, 40 Zeilen), das Versteck kennt nicht mehr. SPT 5 kann aber zusätzliche Zeilen je Spieler vergeben (`AddStashRowsBonusToProfile`) | **Ausbau nötig** |
 | B1 | Quest Tracker und Item Valuation bereit, UI Fixes, MoreCheckmarks, Item Info und Suche fehlen | teilweise |
 | L1 | Bot-Obergrenze und KI-Reichweite je Karte, Messung mit allen | offen |
 | L2 | Hideout Control: Abgleich vor jedem Start | vorhanden |
@@ -114,8 +116,8 @@ Das aktive SVM-Preset „Hideout“ auf 5.0 bildet das alte noch nicht ab. Geld-
 
 Reihenfolge nach Nutzen und danach, was ohne fremde Mods geht. Noch nicht beschlossen.
 
-1. **Raid-Würfel (V1, V2, V3):** Vor jedem Raid zieht der Server eine Stimmung, etwa „ruhig“, „normal“, „überlaufen“ oder „Boss-Nacht“, und setzt Dichte, Bosse und Ereignisse. Abschaltbar, falls ABPS oder SWAG erscheinen, denn zwei Spawnsysteme dürfen nie gleichzeitig laufen.
-2. **Feiner Stash (F2):** viele kleine Ausbauschritte statt vier, gekoppelt an erarbeiteten Fortschritt.
+1. **Raid-Würfel (V1, V2, V3):** Vor jedem Raid zieht der Server eine Stimmung, etwa „ruhig“, „normal“, „überlaufen“ oder „Boss-Nacht“, und setzt Dichte, Bosse und Ereignisse. Niemand erfährt das Ergebnis. Startwert: ruhig 25 %, normal 40 %, voll 25 %, Eskalation 10 %. Abschaltbar, falls ABPS oder SWAG erscheinen, denn zwei Spawnsysteme dürfen nie gleichzeitig laufen.
+2. **Feiner Stash (F2):** Empfehlung: Die vier Ausbaustufen bleiben bei 10, 20, 30 und 40 Zeilen und kosten Material. Dazu gibt jedes Level von 2 bis 45 zwei Zeilen, zusammen 128. Das Level wächst mit allem, was man tut, und gilt in jedem Spielmodus gleich.
 3. **Zufällige Quests (Q1)** mit den alten Wahrscheinlichkeiten als Startwert.
 4. **SVM-Werte** übernehmen, soweit sie nicht F1 und F2 widersprechen.
 5. **Händler (G3)**, falls Realism länger braucht.
@@ -133,11 +135,9 @@ Messbar über Satellite (Raid-Aufzeichnung) und die Rangliste von Hideout Contro
 
 ## Offene Fragen
 
-1. Wie viele Spieler sind höchstens gleichzeitig dabei? Davon hängen Bot-Grenzen und Spawns ab.
-2. Wodurch wächst der Stash: Ausbau im Versteck mit Material, Level, Quests, Geld oder Rangpunkte? Und wie groß soll er am Ende sein (früher 68 Zeilen)?
-3. Wie oft soll ein Raid eskalieren, und sollen die Spieler vorher einen Hinweis bekommen?
-4. Bekommen Neulinge Hilfen, etwa geteilten Quest-Fortschritt, Wiederbeleben über Fika oder eine Karte im Raid?
-5. Behält man bei Team-Raids und „alle gegen alle“ Beute und Verluste, oder zählen dort nur Punkte?
-6. Soll der Zusatzboss Legion wiederkommen?
-7. Welcher Rechner ist der schwächste, und welche Bildrate ist das Ziel?
-8. Bleibt der Flohmarkt ab Level 15, oder passt später oder gar nicht besser zum kargen Start?
+1. Was man bei Team-Raids und „alle gegen alle“ verliert: Ist beim Tod gegen einen Freund die Ausrüstung weg wie sonst auch, oder bekommt man sie nach dem Raid zurück?
+2. Stash-Empfehlung oben (Versteck plus Level) bestätigen.
+3. Soll der Zusatzboss Legion wiederkommen?
+4. Welcher Rechner ist der schwächste, und welche Bildrate ist das Ziel?
+5. Bleibt der Flohmarkt ab Level 15, oder passt später oder gar nicht besser zum kargen Start?
+6. Bot-Gruppen sind heute auf eigene Teams bis 5 Spieler ausgelegt. Reicht das auch für die seltenen Koop-Raids mit 6 bis 8?
