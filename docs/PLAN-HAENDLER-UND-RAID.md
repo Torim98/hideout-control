@@ -17,7 +17,7 @@ Jeder Schritt enthält Einstellungen unter „Regeln“, Zeilen in „Was gilt?�
 | 1 | Händler: Bestände, Preise, Wechselzeit (`TraderDice`, `TraderDiceService`) | **gebaut**, am Server geprüft, im Spiel noch nicht |
 | 2 | Fence abgeschwächt (`WeakFence`, `FenceTweaks`) | **gebaut**, am Server geprüft, im Spiel noch nicht |
 | 3 | Airdrops (`RaidConditions`, `RaidConditionsService`) | **gebaut**, am Server geprüft, im Spiel noch nicht |
-| 4 | Wetter | offen |
+| 4 | Wetter (`RaidConditions`, `RaidWeatherPatch`) | **gebaut**, am Server geprüft, im Spiel noch nicht |
 | 5 | Uhrzeit | offen |
 | 6 | Gesperrte Ausgänge, geplünderte Karte | offen |
 | 7 | Stromausfall, Artillerie (Client-Mod) | offen |
@@ -76,6 +76,11 @@ Jeder Schritt enthält Einstellungen unter „Regeln“, Zeilen in „Was gilt?�
 ### Wetter
 - Wolken, Regen, Nebel und Wind werden unabhängig gewürfelt. Regen und Nebel kommen je in der Hälfte der Raids vor, in beliebiger Stärke. In jedem dritten Raid schlägt das Wetter um.
 - Eingriff: Postfix auf `WeatherController.GenerateLocal`. Den Abruf macht nur Fikas Host (`HostGameController.GenerateWeathers`), er verteilt das Ergebnis an alle.
+- Grenzen aus `weather.json`: Wolken -0,9 bis 0,9 (bei Regen ab 0,1), Regenstufe 1 bis 3, Regenstärke 0,05 bis 1, Wind 1 bis 3. Regenstufe und Wind bleiben ganze Zahlen wie in den Originaldaten.
+- Nebel: Tarkov würfelt bis 0,017, ein Event nutzt 0,05. Vorgabe ist höchstens 0,035. Das sind rechnerisch 50 bis 90 m Sicht, je nachdem, wie der Client den Wert verrechnet **(V)**. Einstellbar von 0,005 bis 0,1.
+- Der Umschwung beginnt nach 5 bis 25 Minuten und dauert 5 Minuten. Dass der Client zwischen den Einträgen gleitet, ist **(V)**.
+- Gemerkt wird je Host-Sitzung. Jede neue Kartenkopie dieses Hosts (`GenerateLocationAndLoot`) beginnt neues Wetter, also auch der zweite Raid im selben Match und ein Transit.
+- Festes Wetter (`FixedWeatherLocationConfig`) hat nur Icebreaker, dort gilt der Würfel nicht.
 - Einmal pro Raid würfeln und merken, mehrfache Abrufe liefern dasselbe. `client/weather` (Menü) bleibt unverändert und verrät nichts.
 - Labs fragt kein Wetter ab. Jahreszeiten bleiben außen vor: Der Client von SPT 5 ist auf Herbst festgelegt.
 

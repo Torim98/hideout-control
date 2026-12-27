@@ -28,6 +28,12 @@
           <ItemsControl ItemsSource="{Binding Drops}" ItemTemplate="{StaticResource DiceRow}"/>
           <TextBlock Classes="muted" Text="So oft kommen in einem Raid keiner, einer oder mehrere, zu zufälliger Zeit. Factory und Labs haben nie Airdrops."/>
         </StackPanel>
+        <CheckBox IsChecked="{Binding Weather}" Content="Wetter auswürfeln"/>
+        <TextBlock Foreground="{StaticResource Accent}" Text="{Binding WeatherEffect}" IsVisible="{Binding WeatherEffect, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+        <StackPanel Spacing="6" IsEnabled="{Binding Weather}">
+          <TextBlock Classes="muted" Text="Regen und Nebel kommen je in der Hälfte der Raids vor, in beliebiger Stärke. In jedem dritten Raid schlägt das Wetter um. Das Menü verrät nichts davon. Tarkov selbst würfelt Nebel bis 17. Seht ihr im dichtesten Nebel keine 50 m weit, stell den Höchstwert niedriger."/>
+          <StackPanel><TextBlock Classes="muted small" Text="Dichtester Nebel"/><NumericUpDown Width="180" HorizontalAlignment="Left" Minimum="5" Maximum="100" Increment="1" FormatString="0" Value="{Binding Fog}"/></StackPanel>
+        </StackPanel>
         <Button Command="{Binding ResetConditionsCommand}" Content="Vorgabe wiederherstellen"/></StackPanel></Border>
       <Border Classes="card"><StackPanel Spacing="10"><local:Caps Classes="h2" Text="KI-PMC-Gruppen"/><CheckBox IsChecked="{Binding ScaleBots}" Content="Gruppen an die Teamgröße anpassen"/>
         <StackPanel Spacing="6" IsEnabled="{Binding ScaleBots}">

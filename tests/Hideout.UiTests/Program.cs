@@ -58,6 +58,7 @@ await session.Dispatch<int>(async () =>
             var rows = page switch { ConfigViewModel config => config.Rows, GameSettingsViewModel game => game.Rows, _ => null };
             if (rows?.FirstOrDefault(row => row.IsChanged) is { } touched) throw new InvalidOperationException($"{touched.Title} änderte sich beim Anzeigen von {touched.Entry.Value} auf {touched.Value}");
             Shot(window, $"{role}-{page.Title.TrimEnd('?')}");
+            if (page is RulesViewModel && role == "host") { window.Height = 3600; Shot(window, $"{role}-{page.Title}-ganz"); window.Height = 900; }
             if (page is EffectsViewModel effects && role == "host" && (effects.Groups.Count < 2 || effects.Groups.Sum(group => group.Rows.Count) < 9)) throw new InvalidOperationException("„Was gilt?“ ist leer");
             if (page is ModsViewModel mods && mods.Installed.FirstOrDefault(row => row.HasMore) is { } many) { many.ToggleAddonsCommand.Execute(null); Shot(window, $"{role}-{page.Title}-addons"); }
             if (page is RulesViewModel rules && role == "host")
@@ -65,19 +66,21 @@ await session.Dispatch<int>(async () =>
                 rules.Shares[1].Cells[9].Text = "30";
                 rules.Counts[0].Cells[4].Text = "50";
                 rules.Drops[0].Cells[3].Text = "40";
+                (rules.Weather, rules.Fog) = (false, 50);
                 (rules.TraderSoldOut, rules.TraderStockMin, rules.TraderStockMax, rules.WeakFence) = (55, 80, 40, false);
                 await rules.SaveCommand.ExecuteAsync(null);
                 await rules.Load();
                 if (rules.Shares[1].Cells[9].Value != 30 || rules.Shares[1].Sum != "130 %") throw new InvalidOperationException("Gruppentabelle wurde nicht gespeichert");
                 if (rules.Counts[0].Cells[4].Value != 50 || rules.Counts[1].Cells.Count != DiceSettings.GroupColumns) throw new InvalidOperationException("Raid-Würfel wurde nicht gespeichert");
-                if (rules.Drops[0].Cells[3].Value != 40) throw new InvalidOperationException("Airdrops wurden nicht gespeichert");
+                if (rules.Drops[0].Cells[3].Value != 40 || (rules.Weather, rules.Fog) != (false, 50)) throw new InvalidOperationException("Airdrops oder Wetter wurden nicht gespeichert");
                 if ((rules.TraderSoldOut, rules.TraderStockMin, rules.TraderStockMax, rules.WeakFence) != (55, 80, 80, false)) throw new InvalidOperationException("Händler wurden nicht gespeichert");
                 rules.ResetTradersCommand.Execute(null);
                 rules.WeakFence = true;
                 if (rules.TraderSoldOut != 35) throw new InvalidOperationException("Vorgabe der Händler fehlt");
                 rules.ResetDiceCommand.Execute(null);
                 rules.ResetConditionsCommand.Execute(null);
-                if (rules.Drops[0].Cells[3].Value != 1) throw new InvalidOperationException("Vorgabe der Raid-Bedingungen fehlt");
+                rules.Weather = true;
+                if (rules.Drops[0].Cells[3].Value != 1 || rules.Fog != 35) throw new InvalidOperationException("Vorgabe der Raid-Bedingungen fehlt");
                 rules.ResetSharesCommand.Execute(null);
                 await rules.SaveCommand.ExecuteAsync(null);
             }

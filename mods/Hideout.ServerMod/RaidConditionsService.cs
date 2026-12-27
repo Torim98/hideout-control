@@ -1,7 +1,18 @@
+using System.Reflection;
 using Hideout.Shared;
 using SPTarkov.Common.Models.Logging;
 using SPTarkov.DI.Annotations;
+using SPTarkov.Reflection.Patching;
+using SPTarkov.Server.Core.Controllers;
+using SPTarkov.Server.Core.Extensions;
+using SPTarkov.Server.Core.Helpers.InRaid;
+using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Eft.Common;
+using SPTarkov.Server.Core.Models.Eft.Weather;
+using SPTarkov.Server.Core.Models.Enums;
+using SPTarkov.Server.Core.Models.Spt.Config;
+using SPTarkov.Server.Core.Models.Spt.Weather;
+using SPTarkov.Server.Core.Utils;
 
 namespace Hideout.ServerMod;
 
@@ -10,14 +21,57 @@ namespace Hideout.ServerMod;
 /// Jeder Teil ist einzeln abgesichert: Schlägt einer fehl, gilt dort das Original.
 /// </summary>
 [Injectable(InjectionType.Singleton)]
-public sealed class RaidConditionsService(RoundService rounds, Storage storage, ISptLogger<RaidConditionsService> logger)
+public sealed class RaidConditionsService(RoundService rounds, WeatherHelper clock, WeatherConfig weather, TimeUtil time, Storage storage, ISptLogger<RaidConditionsService> logger)
 {
-    public void Apply(string name, LocationBase location)
+    private readonly Lock _gate = new();
+    /// <summary>Letzter Raid je Host mit seinem Wetter. Mehrere Gruppen spielen gleichzeitig, und ein Host kann mehrere Raids nacheinander im selben Match spielen.</summary>
+    private readonly Dictionary<MongoId, (string Map, List<Weather>? Weather)> _raids = [];
+
+    public void Apply(MongoId host, string name, LocationBase location)
     {
         var map = name.ToLowerInvariant();
+        lock (_gate) _raids[host] = (map, null);
         if (!RaidDice.Maps.Contains(map)) return;
         var settings = ConditionSettings.Clean(rounds.State.Settings.Conditions);
         Try("Airdrops", () => Airdrops(settings, map, location));
+    }
+
+    /// <summary>Den Abruf macht nur der Host, er verteilt das Ergebnis an seine Mitspieler. Jeder weitere Abruf im selben Raid liefert dasselbe.</summary>
+    public void Weather(MongoId host, GetLocalWeatherResponseData response)
+    {
+        var settings = ConditionSettings.Clean(rounds.State.Settings.Conditions);
+        lock (_gate)
+        {
+            // Karten außerhalb der Liste behalten ihr eigenes Wetter
+            if (!settings.Weather || !_raids.TryGetValue(host, out var raid) || !RaidDice.Maps.Contains(raid.Map)) return;
+            if (raid.Weather is null)
+            {
+                var plan = RaidConditions.Weather(settings, Random.Shared);
+                _raids[host] = raid = raid with { Weather = Forecast(plan, response.Weather?.FirstOrDefault() ?? new Weather()) };
+                storage.Roll(new { dice = "weather", time = DateTimeOffset.UtcNow, map = raid.Map, plan.Start, plan.Later, plan.ChangeAfter });
+            }
+            response.Weather = [.. raid.Weather!];
+        }
+    }
+
+    /// <summary>Der Client gleitet zwischen den Einträgen. Zwei gleiche hintereinander halten das Wetter also fest.</summary>
+    private List<Weather> Forecast(WeatherPlan plan, Weather template)
+    {
+        var now = time.GetTimeStamp();
+        List<(long At, WeatherRoll Sky)> steps = [(now - 60, plan.Start)];
+        if (plan.Later is { } later) steps.AddRange([(now + plan.ChangeAfter, plan.Start), (now + plan.ChangeAfter + RaidConditions.WeatherTurn, later)]);
+        steps.Add((now + 86400, plan.Later ?? plan.Start));
+        return steps.Select(step =>
+        {
+            var (at, sky) = step;
+            var inRaid = clock.GetInRaidTime(at);
+            return template with
+            {
+                Timestamp = at, SptInRaidTimestamp = at, Date = time.GetDateTimeFromTimeStamp(at).FormatToBsgDate(), Time = $"{inRaid.FormatToBsgDate()} {inRaid.GetBsgFormattedWeatherTime()}",
+                Cloud = sky.Cloud, SptTargetCloud = sky.Cloud, Rain = sky.Rain, RainIntensity = sky.RainIntensity, Fog = sky.Fog, WindSpeed = sky.Wind, WindDirection = (WindDirection)sky.WindDirection,
+                WindGustiness = sky.Gusts, Pressure = sky.Pressure, Temperature = weather.Weather.Temperature.ByInRaidHour[inRaid.Hour] + sky.Warmth,
+            };
+        }).ToList();
     }
 
     private void Try(string part, Action roll)
@@ -39,5 +93,24 @@ public sealed class RaidConditionsService(RoundService rounds, Storage storage, 
             PlaneAirdropCooldownMin = roll.Gap, PlaneAirdropCooldownMax = roll.Gap, PlaneAirdropEnd = raid, MinimumPlayersCountToSpawnAirdrop = 1,
         }];
         storage.Roll(new { dice = "airdrops", time = DateTimeOffset.UtcNow, map, roll.Count, roll.Start, roll.Gap });
+    }
+}
+
+/// <summary>Nur das Wetter für den Raid. Was das Menü zeigt (client/weather), bleibt original und verrät nichts.</summary>
+[Injectable(InjectionType.Singleton)]
+public sealed class RaidWeatherPatch : AbstractPatch
+{
+    private static RaidConditionsService _conditions = null!;
+    private static ISptLogger<RaidWeatherPatch> _logger = null!;
+
+    public RaidWeatherPatch(RaidConditionsService conditions, ISptLogger<RaidWeatherPatch> logger) => (_conditions, _logger) = (conditions, logger);
+
+    protected override MethodBase GetTargetMethod() => typeof(WeatherController).GetMethod(nameof(WeatherController.GenerateLocal))!;
+
+    [PatchPostfix]
+    public static void Postfix(MongoId sessionId, GetLocalWeatherResponseData __result)
+    {
+        try { _conditions.Weather(sessionId, __result); }
+        catch (Exception ex) { _logger.Error($"[Hideout] Wetter nicht gewürfelt, es gilt das Original: {ex.Message}", ex); }
     }
 }

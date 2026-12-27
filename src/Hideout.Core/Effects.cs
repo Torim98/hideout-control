@@ -134,6 +134,15 @@ public static class Effects
                 Note = svmDrops ? "Den Inhalt der Kisten bestimmt weiter SVM." : null,
             }
             : new("airdrops", Conditions, "Airdrops", svmDrops ? svmName : Original, "Der Würfel für Airdrops ist aus."));
+        var forecaster = Has(3241) || Folder("Forecaster");
+        var season = Flag("Raids", "EnableRaids") && Flag("Raids", "ForceSeason");
+        effects.Add(conditions.Weather
+            ? new("weather", Conditions, "Wetter", Dice, $"Wolken, Regen, Nebel und Wind sind in jedem Raid anders. Nebel höchstens {conditions.Fog} (Tarkov selbst: 17). Im Labs gibt es kein Wetter.")
+            {
+                State = forecaster ? EffectState.Conflict : season ? EffectState.Together : EffectState.Fine,
+                Note = forecaster ? "Forecaster bestimmt das Wetter ebenfalls. Lass nur eins von beiden an, sonst überschreiben sie sich gegenseitig." : season ? "Die Jahreszeit kommt aus SVM." : null,
+            }
+            : new("weather", Conditions, "Wetter", forecaster ? "Forecaster" : Original, "Der Würfel für das Wetter ist aus."));
 
         // Wie die Bots sind
         var svmPmc = Flag("PMC", "EnablePMC");

@@ -11,12 +11,13 @@ using SPTarkov.Server.Core.Services.InRaid;
 namespace Hideout.ServerMod;
 
 [Injectable(TypePriority = OnLoadOrder.PostLoad + 100)]
-public sealed class Startup(RoundService rounds, Storage storage, RaidEndPatch patch, RaidDicePatch dice, StashPatch stashPatch, StashService stash, QuestDiceService quests, ISptLogger<Startup> logger) : IOnLoad
+public sealed class Startup(RoundService rounds, Storage storage, RaidEndPatch patch, RaidDicePatch dice, RaidWeatherPatch weather, StashPatch stashPatch, StashService stash, QuestDiceService quests, ISptLogger<Startup> logger) : IOnLoad
 {
     public Task OnLoadAsync(CancellationToken cancellationToken)
     {
         patch.Enable();
         dice.Enable();
+        weather.Enable();
         stashPatch.Enable();
         rounds.ApplyWorld();
         stash.ApplyAll();

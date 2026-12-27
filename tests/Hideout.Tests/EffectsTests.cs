@@ -29,7 +29,7 @@ public class EffectsTests
     [Fact]
     public void Ohne_Eingriff_von_Hideout_Control_gilt_SVM()
     {
-        var report = Build(new RoundSettings { Dice = new DiceSettings { Enabled = false }, Conditions = new ConditionSettings { Airdrops = false }, Traders = new TraderDiceSettings { Enabled = false }, WeakFence = false, CustomStash = false }, Svm, apbs: false);
+        var report = Build(new RoundSettings { Dice = new DiceSettings { Enabled = false }, Conditions = new ConditionSettings { Airdrops = false, Weather = false }, Traders = new TraderDiceSettings { Enabled = false }, WeakFence = false, CustomStash = false }, Svm, apbs: false);
         Assert.All(new[] { "bosses", "stash", "levels", "groups" }, key => Assert.StartsWith("SVM", report[key]!.Winner));
         Assert.Empty(report.SvmRows);
         Assert.All(report.Effects, effect => Assert.Empty(effect.Overruled));
@@ -91,6 +91,14 @@ public class EffectsTests
         var off = Build(settings with { Conditions = new ConditionSettings { Airdrops = false } }, svm);
         Assert.StartsWith("SVM", off["airdrops"]!.Winner);
         Assert.DoesNotContain("Loot/Airdrops/Woods_air", off.SvmRows.Keys);
+    }
+
+    [Fact]
+    public void Forecaster_ist_beim_Wetter_ein_Konflikt()
+    {
+        Assert.Equal(EffectState.Conflict, Build(new RoundSettings(), null, true, 3241)["weather"]!.State);
+        Assert.Equal(EffectState.Fine, Build(new RoundSettings { Conditions = new ConditionSettings { Weather = false } }, null, true, 3241)["weather"]!.State);
+        Assert.Equal(EffectState.Together, Build(new RoundSettings(), JsonNode.Parse("""{ "Raids": { "EnableRaids": true, "ForceSeason": true } }"""))["weather"]!.State);
     }
 
     [Fact]

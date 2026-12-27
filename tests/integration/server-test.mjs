@@ -185,6 +185,29 @@ try {
     assert.equal(rolled("enemies").length, 0); assert.deepEqual(logged(/irdrop/), [], "steht im Log");
     await api("POST", "round", before);
   });
+  await check("Wetter: je Raid und Host einmal gewürfelt, das Menü verrät nichts", async () => {
+    const local = async id => (await load("/client/localGame/weather", {}, id)).data.weather, menu = async () => (await load("/client/weather", {}, ids[0])).data.weather;
+    const values = w => [w.cloud, w.rain, w.rain_intensity, w.fog, w.wind_speed, w.wind_direction, w.wind_gustiness, w.pressure], logged1 = s => [s.cloud, s.rain, s.rainIntensity, s.fog, s.wind, s.windDirection, s.gusts, s.pressure];
+    await conditions({ weather: false }); await raid("woods");
+    const [original, shown] = [await local(ids[0]), await menu()]; assert.ok(original.length > 50);
+    rmSync(rollFile, { force: true });
+    await conditions({ weather: true });
+    await raid("woods"); const first = await local(ids[0]), roll = rolled("weather")[0];
+    assert.deepEqual(await local(ids[0]), first, "zweiter Abruf im selben Raid"); assert.equal(rolled("weather").length, 1);
+    assert.deepEqual(values(first[0]), logged1(roll.start)); assert.deepEqual(values(first.at(-1)), logged1(roll.later ?? roll.start));
+    await raid("shoreline", ids[1]); const other = await local(ids[1]);
+    assert.notDeepEqual(values(other[0]), values(first[0]), "zweite Gruppe"); assert.deepEqual(await local(ids[0]), first, "die zweite Gruppe ändert das Wetter der ersten");
+    for (let i = 0; i < 25; i++) {
+      await raid("factory4_day"); const w = await local(ids[0]), now = Date.now() / 1000;
+      assert.notDeepEqual(values(w[0]), values(first[0]));
+      assert.ok(w[0].timestamp <= now && w.at(-1).timestamp > now + 80000 && w.every((e, k) => k === 0 || e.timestamp > w[k - 1].timestamp));
+      for (const e of w) assert.ok((e.rain === 1 || e.cloud >= 0.1) && e.fog <= 0.035 && e.temp > 0 && e.temp < 30 && /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(e.time) && Object.keys(e).sort().join() === Object.keys(original[0]).sort().join(), JSON.stringify(e));
+    }
+    const all = rolled("weather"); assert.ok(all.some(r => r.later) && all.some(r => !r.later) && all.some(r => r.start.rain > 1) && all.some(r => r.start.rain === 1));
+    assert.deepEqual(await menu(), shown, "client/weather verändert"); assert.deepEqual(logged(/etter/), [], "steht im Log");
+    await conditions({ weather: false }); assert.deepEqual(await local(ids[0]), original, "Abschalten stellt das Original her");
+    await conditions({ weather: true });
+  });
   const grants = () => existsSync(join(mod, "data/stash.json")) ? JSON.parse(readFileSync(join(mod, "data/stash.json"))) : {};
   await check("Stash wächst mit dem Level, SVM kommt nicht dazwischen", async () => {
     const round = (await api("GET", "round")).body.settings, list = () => game("/client/game/profile/list", {}, ids[3]);

@@ -3,6 +3,7 @@ using Hideout.Shared;
 using SPTarkov.Common.Models.Logging;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Reflection.Patching;
+using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Eft.Common;
 using SPTarkov.Server.Core.Models.Enums;
 using SPTarkov.Server.Core.Models.Spt.Tables;
@@ -134,10 +135,10 @@ public sealed class RaidDicePatch : AbstractPatch
         typeof(LocationLifecycleService).GetMethod(nameof(LocationLifecycleService.GenerateLocationAndLoot))!;
 
     [PatchPostfix]
-    public static void Postfix(string name, LocationBase __result)
+    public static void Postfix(MongoId sessionId, string name, LocationBase __result)
     {
         try { _dice.Apply(name, __result); }
         catch (Exception ex) { _logger.Error($"[Hideout] Gegner nicht gewürfelt, der Raid läuft normal weiter: {ex.Message}", ex); }
-        _conditions.Apply(name, __result);
+        _conditions.Apply(sessionId, name, __result);
     }
 }

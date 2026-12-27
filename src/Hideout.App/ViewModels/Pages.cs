@@ -591,16 +591,19 @@ public sealed partial class RulesViewModel(ShellViewModel shell) : PageViewModel
     [RelayCommand] private void ResetDice() => ShowDice(new DiceSettings { Enabled = Dice });
     [ObservableProperty] public partial bool Airdrops { get; set; }
     [ObservableProperty] public partial string? AirdropEffect { get; set; }
+    [ObservableProperty] public partial bool Weather { get; set; }
+    [ObservableProperty] public partial decimal Fog { get; set; }
+    [ObservableProperty] public partial string? WeatherEffect { get; set; }
     public ObservableCollection<ShareRow> Drops { get; } = [];
     public static IReadOnlyList<int> AirdropNames { get; } = Enumerable.Range(0, ConditionSettings.AirdropColumns).ToList();
     private void ShowConditions(ConditionSettings conditions)
     {
         conditions = ConditionSettings.Clean(conditions);
-        Airdrops = conditions.Airdrops;
+        (Airdrops, Weather, Fog) = (conditions.Airdrops, conditions.Weather, conditions.Fog);
         Drops.Clear();
         Drops.Add(new ShareRow("Airdrops", conditions.AirdropShares));
     }
-    [RelayCommand] private void ResetConditions() => ShowConditions(new ConditionSettings { Airdrops = Airdrops });
+    [RelayCommand] private void ResetConditions() => ShowConditions(new ConditionSettings { Airdrops = Airdrops, Weather = Weather });
     private static int[] Values(ShareRow row) => row.Cells.Select(cell => cell.Value!.Value).ToArray();
     [RelayCommand] private void ResetShares() => ShowShares(BotGroups.DefaultShares());
     [ObservableProperty] public partial bool TeamPlates { get; set; }
@@ -692,7 +695,7 @@ public sealed partial class RulesViewModel(ShellViewModel shell) : PageViewModel
         (Stash1, Stash2, Stash3, Stash4) = (rows[0], rows[1], rows[2], rows[3]);
         (StashPerLevel, StashLevel) = (settings.StashRowsPerLevel, settings.StashMaxLevel);
         var effects = await EffectsViewModel.Read(Shell);
-        AirdropEffect = Clash(effects["airdrops"]);
+        (AirdropEffect, WeatherEffect) = (Clash(effects["airdrops"]), Clash(effects["weather"]));
         (DiceEffect, StashEffect, TraderEffect, FenceEffect) = (Clash(effects["bosses"]), Clash(effects["stash"]), Clash(effects["stock"]), Clash(effects["fence"]));
         var fika = FikaConfigFile.Load(Shell.HostInstall!.FikaConfig);
         (FriendlyFire, Transits, SharedQuests, ItemSending, FreeCam, AnyoneStarts, Revive) = (fika.FriendlyFire, fika.Transits, fika.SharedQuests, fika.ItemSending, fika.FreeCam, fika.AnyoneCanStart, fika.Revive);
@@ -717,7 +720,7 @@ public sealed partial class RulesViewModel(ShellViewModel shell) : PageViewModel
                 MinutesMin = (int)TraderMinutesMin, MinutesMax = (int)TraderMinutesMax, Protect = TraderProtect, Draw = _delivery,
             },
             Dice = new DiceSettings { Enabled = Dice, Pmcs = Values(Moods[0]), Scavs = Values(Moods[1]), Bosses = Values(Counts[0]), Groups = Values(Counts[1]), HomeBoss = (int)HomeBoss, MaxBots = (int)MaxBots },
-            Conditions = new ConditionSettings { Airdrops = Airdrops, AirdropShares = Values(Drops[0]) },
+            Conditions = new ConditionSettings { Airdrops = Airdrops, AirdropShares = Values(Drops[0]), Weather = Weather, Fog = (int)Fog },
             StashRows = [(int)Stash1, (int)Stash2, (int)Stash3, (int)Stash4], StashRowsPerLevel = (int)StashPerLevel, StashMaxLevel = (int)StashLevel,
         });
         FikaConfigFile.Save(install.FikaConfig, FikaConfigFile.Load(install.FikaConfig) with { FriendlyFire = FriendlyFire, Transits = Transits, SharedQuests = SharedQuests, ItemSending = ItemSending, FreeCam = FreeCam, AnyoneCanStart = AnyoneStarts, Revive = Revive });
