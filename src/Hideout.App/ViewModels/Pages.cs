@@ -286,14 +286,16 @@ public sealed partial class ModsViewModel(ShellViewModel shell) : PageViewModel(
         Checked = true;
     }
 
+    internal static string UpdateText(string version, bool hotfix) => hotfix ? "Hotfix laden" : $"Auf {version}";
+
     private void Refresh(List<ForgeUpdate> updates, List<AddonState> addons)
     {
         Installed.Clear();
         var mods = Manager.List();
         foreach (var mod in mods.Where(mod => mod.ParentId is null))
         {
-            Installed.Add(new ModRow(mod, updates.Find(update => update.Current.ModId == mod.ForgeId)?.Recommended.Version, addons.Where(state => state.CanInstall && mod.Enabled && state.Parent.Key == mod.Key).Select(state => new AddonOffer(state)).ToList()));
-            if (mod.ForgeId is { } id) foreach (var addon in mods.Where(other => other.ParentId == id)) Installed.Add(new ModRow(addon, addons.Find(state => state.Addon.Id == addon.AddonId && state.HasUpdate)?.Fit!.Version, []));
+            Installed.Add(new ModRow(mod, updates.Find(update => update.Current.ModId == mod.ForgeId) is { } next ? UpdateText(next.Recommended.Version, next.Hotfix) : null, addons.Where(state => state.CanInstall && mod.Enabled && state.Parent.Key == mod.Key).Select(state => new AddonOffer(state)).ToList()));
+            if (mod.ForgeId is { } id) foreach (var addon in mods.Where(other => other.ParentId == id)) Installed.Add(new ModRow(addon, addons.Find(state => state.Addon.Id == addon.AddonId && state.HasUpdate) is { } later ? UpdateText(later.Fit!.Version, later.Hotfix) : null, []));
         }
         HasUpdates = Installed.Any(row => row.HasUpdate);
         Unmanaged = Manager.Unmanaged() is { Count: > 0 } names ? "Von Hand kopiert, ohne Updates: " + string.Join(", ", names) : null;
@@ -379,6 +381,9 @@ public sealed record ReadinessRow(ReadinessItem Item, ReadinessViewModel Owner)
     public bool HasOld => Old.Length > 0;
     public bool CanInstall { get; init; }
     public bool Installed { get; init; }
+    public string? Update { get; init; }
+    public bool HasUpdate => Update is not null;
+    public bool UpToDate => Installed && !HasUpdate;
     public bool HasPage => Item.Url?.StartsWith("https://") == true;
     public bool CanEdit => !Item.Mod.Required;
     public string OptionalText => Item.Mod.Optional ? "Zählt wieder mit" : "Zählt nicht mit";
@@ -418,18 +423,33 @@ public sealed partial class ReadinessViewModel(ShellViewModel shell) : PageViewM
         var result = await ReadinessService.Check(spt);
         if (spt != Selected) return;
         var own = Shell.HostInstall is { HasServer: true } install ? install.Version()?.Spt : null;
-        var installed = own == spt ? new ModManager(Shell.HostInstall!).List().Select(mod => mod.ForgeId).ToHashSet() : null;
+        var manager = own == spt ? new ModManager(Shell.HostInstall!) : null;
         InstallHint = own is null ? "Installieren geht, sobald der Server eingerichtet ist." : own != spt ? $"Installieren geht nur für deine Version, also SPT {own}." : null;
         IsCustom = !CatalogChanges.Load().IsEmpty;
-        Rows.Clear();
-        foreach (var item in result.Items.OrderBy(item => item.State)) Rows.Add(new ReadinessRow(item, this) { CanInstall = installed is not null && item.InstallId is { } id && !installed.Contains(id), Installed = installed is not null && item.InstallId is { } has && installed.Contains(has) });
+        Fill(result, manager, []);
         (Verdict, Percent) = (result.Verdict, result.Percent);
         Summary = $"{result.Ready} bereit, {result.Alternative} als Ersatz, {result.Total - result.Ready - result.Alternative} fehlen von {result.Total} Mods";
         CanInstallAll = Rows.Any(row => row.CanInstall);
+        if (manager is null) return;
+        var updates = await manager.Updates(spt);
+        if (spt == Selected && updates.Count > 0) Fill(result, manager, updates);
+    }
+
+    private void Fill(Readiness result, ModManager? manager, List<ForgeUpdate> updates)
+    {
+        var installed = manager?.List().Select(mod => mod.ForgeId).ToHashSet();
+        Rows.Clear();
+        foreach (var item in result.Items.OrderBy(item => item.State))
+        {
+            var has = item.InstallId is { } id && installed?.Contains(id) == true;
+            var update = has ? updates.Find(update => update.Current.ModId == item.InstallId) : null;
+            Rows.Add(new ReadinessRow(item, this) { CanInstall = installed is not null && item.InstallId is not null && !has, Installed = has, Update = update is null ? null : ModsViewModel.UpdateText(update.Recommended.Version, update.Hotfix) });
+        }
     }
 
     [RelayCommand] private void Details(ReadinessRow row) { if (row.HasPage) Shell.Desktop.Open(row.Item.Url!); }
     [RelayCommand] private Task Install(ReadinessRow row) => InstallMods([row.Item.InstallId!.Value], $"{row.Item.InstallName} installieren");
+    [RelayCommand] private Task Upgrade(ReadinessRow row) => InstallMods([row.Item.InstallId!.Value], $"{row.Item.InstallName} aktualisieren");
     [RelayCommand] private Task Search() => Shell.Guard(async () =>
     {
         // Ohne Versionsfilter: Auf der Liste sollen auch Mods stehen, auf die ihr noch wartet

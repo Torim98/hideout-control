@@ -17,6 +17,8 @@ public sealed record InstalledMod
     /// <summary>Nicht vom Nutzer abgeschaltet, sondern mit der Mod oder weil die Version nicht passt.</summary>
     public bool AutoOff { get; init; }
     public DateTimeOffset Installed { get; init; }
+    /// <summary>Größe des Archivs, um stille Hotfixes zu erkennen. Fehlt bei älteren Einträgen.</summary>
+    public long? ArchiveSize { get; init; }
     public List<ModFile> Files { get; init; } = [];
     public bool HasServer => Files.Any(file => file.Area == ModArea.Server);
     public bool HasClient => Files.Any(file => file.Area == ModArea.Client);
@@ -28,7 +30,9 @@ public sealed record ModInstallResult(InstalledMod Mod, List<string> KeptConfigs
 }
 public sealed record AddonState(ForgeAddon Addon, ForgeAddonVersion? Fit, InstalledMod Parent, InstalledMod? Installed)
 {
-    public bool HasUpdate => Installed is not null && Fit is not null && Fit.Version != Installed.Version;
+    /// <summary>Gleiche Version, aber der Autor hat die Datei ausgetauscht.</summary>
+    public bool Hotfix { get; init; }
+    public bool HasUpdate => Installed is not null && Fit is not null && (Fit.Version != Installed.Version || Hotfix);
     public bool CanInstall => Installed is null && Fit is not null;
 }
 
@@ -111,8 +115,11 @@ public sealed class ModManager(SptInstall install)
         var mods = List();
         var parents = mods.Where(mod => mod.ForgeId is not null).ToDictionary(mod => mod.ForgeId!.Value);
         if (parents.Count == 0) return [];
-        return (await Forge.AddonsOf(parents.Keys, token)).Where(addon => addon is { Detached: false, ModId: { } id } && parents.ContainsKey(id))
+        var states = (await Forge.AddonsOf(parents.Keys, token)).Where(addon => addon is { Detached: false, ModId: { } id } && parents.ContainsKey(id))
             .Select(addon => new AddonState(addon, addon.Best(parents[addon.ModId!.Value].Version), parents[addon.ModId.Value], mods.Find(mod => mod.AddonId == addon.Id))).ToList();
+        for (var i = 0; i < states.Count; i++)
+            if (states[i] is { Installed: { } own, Fit: { } fit } && own.Version == fit.Version && await IsReplaced(own, fit.Link, fit.Size, fit.Updated, token)) states[i] = states[i] with { Hotfix = true };
+        return states;
     }
 
     public async Task<ModInstallResult> InstallAddon(int addonId, IProgress<StepProgress>? progress = null, CancellationToken token = default)
@@ -135,10 +142,10 @@ public sealed class ModManager(SptInstall install)
     }
 
     private static string CacheFile(string id, string version) => Path.Combine(AppPaths.Cache, "mods", $"{id}-{string.Concat(version.Select(c => char.IsLetterOrDigit(c) || c == '.' ? c : '_'))}.archive");
-    private static async Task<string> Fetch(string id, string name, string version, string link, long? size, IProgress<StepProgress>? progress, CancellationToken token)
+    private static async Task<string> Fetch(string id, string name, string version, string link, long? size, DateTimeOffset? updated, IProgress<StepProgress>? progress, CancellationToken token)
     {
         var file = CacheFile(id, version);
-        await Fetch(file, link, size, progress, $"{name} {version} laden", token);
+        await Fetch(file, link, size, updated, progress, $"{name} {version} laden", token);
         return file;
     }
 
@@ -146,20 +153,22 @@ public sealed class ModManager(SptInstall install)
 
     /// <summary>Autoren tauschen Dateien ohne neue Versionsnummer aus, die Größe auf der Mod-Seite hinkt dann hinterher.
     /// Sie entscheidet deshalb nur, ob neu geladen wird. Ob der Download taugt, zeigt das Archiv selbst.</summary>
-    internal static async Task Fetch(string file, string link, long? size, IProgress<StepProgress>? progress, string label, CancellationToken token)
+    internal static async Task Fetch(string file, string link, long? size, DateTimeOffset? updated, IProgress<StepProgress>? progress, string label, CancellationToken token)
     {
         if (File.Exists(file))
         {
-            if (size is null || new FileInfo(file).Length == size || (Fetched.TryGetValue(file, out var seen) && seen == size)) return;
+            var current = updated is null || File.GetLastWriteTimeUtc(file) >= updated.Value.UtcDateTime;
+            if (current && (size is null || new FileInfo(file).Length == size || (Fetched.TryGetValue(file, out var seen) && seen == size))) return;
             File.Delete(file);
         }
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         // Ein alter Teildownload könnte noch von der ausgetauschten Datei stammen
         File.Delete(file + ".part");
         await Net.Download([link], file, Archives.IsReadable, progress, label, token);
         Fetched[file] = size;
     }
     private static Task<string> Fetch(ForgeAddon addon, ForgeAddonVersion version, IProgress<StepProgress>? progress, CancellationToken token) =>
-        Fetch($"addon{addon.Id}", addon.Name.Trim(), version.Version, version.Link, version.Size, progress, token);
+        Fetch($"addon{addon.Id}", addon.Name.Trim(), version.Version, version.Link, version.Size, version.Updated, progress, token);
 
     private async Task<ModInstallResult> InstallVersion(int id, string name, ForgeVersion version, string spt, IProgress<StepProgress>? progress, CancellationToken token)
     {
@@ -167,7 +176,7 @@ public sealed class ModManager(SptInstall install)
         var addons = List().Where(mod => mod.ParentId == id).ToList();
         var known = addons.Count == 0 ? [] : await Forge.AddonsOf([id], token);
         var follow = known.Where(addon => addons.Exists(mod => mod.AddonId == addon.Id)).Select(addon => (Addon: addon, Fit: addon.Best(version.Version))).Where(pair => pair.Fit is not null).ToList();
-        var file = await Fetch(id.ToString(), name, version.Version, version.Link, version.Size, progress, token);
+        var file = await Fetch(id.ToString(), name, version.Version, version.Link, version.Size, version.Updated, progress, token);
         foreach (var (addon, fit) in follow) await Fetch(addon, fit!, progress, token);
 
         var result = await InstallArchive(file, new InstalledMod { Key = $"forge:{id}", ForgeId = id, Name = name, Version = version.Version, SptConstraint = version.SptConstraint ?? spt }, token);
@@ -250,7 +259,7 @@ public sealed class ModManager(SptInstall install)
             }
             foreach (var gone in before.Values.Where(file => !staged.ContainsKey((file.Area, file.Path)))) Delete(gone);
 
-            var result = info with { Files = files, Installed = DateTimeOffset.UtcNow };
+            var result = info with { Files = files, Installed = DateTimeOffset.UtcNow, ArchiveSize = new FileInfo(archive).Length };
             mods.RemoveAll(mod => mod.Key == info.Key);
             mods.Add(result);
             Save(mods);
@@ -310,8 +319,31 @@ public sealed class ModManager(SptInstall install)
     public async Task<List<ForgeUpdate>> Updates(string spt, CancellationToken token = default)
     {
         var mods = List().Where(mod => mod.ForgeId is not null).Select(mod => (mod.ForgeId!.Value, mod.Version)).ToList();
-        return mods.Count == 0 ? [] : await Forge.Updates(mods, spt, token);
+        if (mods.Count == 0) return [];
+        var (updates, current) = await Forge.Updates(mods, spt, token);
+        return [.. updates, .. await Hotfixes(current, token)];
     }
+
+    private async Task<List<ForgeUpdate>> Hotfixes(List<ForgeUpdateCurrent> current, CancellationToken token)
+    {
+        if (current.Count == 0) return [];
+        var installed = List().Where(mod => mod.ForgeId is not null).ToDictionary(mod => mod.ForgeId!.Value);
+        var pages = (await Forge.ByIds(current.Select(mod => mod.ModId), null, token)).DistinctBy(mod => mod.Id).ToDictionary(mod => mod.Id);
+        var found = new System.Collections.Concurrent.ConcurrentBag<ForgeUpdate>();
+        await Parallel.ForEachAsync(current, new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = token }, async (mod, stop) =>
+        {
+            if (installed.GetValueOrDefault(mod.ModId) is { } own && pages.GetValueOrDefault(mod.ModId)?.Versions?.Find(version => version.Version == own.Version) is { } version
+                && await IsReplaced(own, version.Link, version.Size, version.Updated, stop)) found.Add(new ForgeUpdate(mod, version) { Hotfix = true });
+        });
+        return [.. found.OrderBy(update => update.Current.Name)];
+    }
+
+    /// <summary>Die Mod-Seite ändert ihren Zeitstempel auch ohne neue Datei. Er ist nur der Anlass, beim Anbieter selbst nachzusehen.</summary>
+    private static async Task<bool> IsReplaced(InstalledMod own, string link, long? size, DateTimeOffset? updated, CancellationToken token) =>
+        updated > own.Installed && IsReplaced(own, size, await Forge.Probe(link, updated, token));
+
+    internal static bool IsReplaced(InstalledMod own, long? listed, RemoteFile? remote) =>
+        remote?.Modified > own.Installed || (own.ArchiveSize is { } have && (remote?.Size ?? listed) is { } now && now != have);
 
     /// <summary>Legt die mitgelieferte Hideout-Mod ab. Ihre Daten (Rangliste, Schlüssel) bleiben unberührt.</summary>
     public void InstallCompanion(Stream serverDll, Stream clientDll)

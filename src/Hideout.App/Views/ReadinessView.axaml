@@ -16,7 +16,8 @@
         <TextBlock Grid.Column="1" FontWeight="SemiBold" Text="{Binding Item.Mod.Name}" VerticalAlignment="Center"/><StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,10,0"><TextBlock Classes="muted" Text="{Binding Item.Detail}"/><TextBlock Classes="muted small" Text="{Binding Old}" IsVisible="{Binding HasOld}"/></StackPanel>
         <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
           <Button Classes="primary" Padding="10,5" IsVisible="{Binding CanInstall}" Command="{Binding $parent[UserControl].((vm:ReadinessViewModel)DataContext).InstallCommand}" CommandParameter="{Binding}" Content="Installieren"/>
-          <TextBlock Classes="small" Foreground="{StaticResource Good}" IsVisible="{Binding Installed}" Text="Installiert" VerticalAlignment="Center" Margin="0,0,6,0"/>
+          <Button Classes="primary" Padding="10,5" IsVisible="{Binding HasUpdate}" Command="{Binding $parent[UserControl].((vm:ReadinessViewModel)DataContext).UpgradeCommand}" CommandParameter="{Binding}" Content="{Binding Update}"/>
+          <TextBlock Classes="small" Foreground="{StaticResource Good}" IsVisible="{Binding UpToDate}" Text="Installiert" VerticalAlignment="Center" Margin="0,0,6,0"/>
           <Button Classes="link" IsVisible="{Binding HasPage}" Command="{Binding $parent[UserControl].((vm:ReadinessViewModel)DataContext).DetailsCommand}" CommandParameter="{Binding}" Content="Details"/>
           <Button Classes="link" IsVisible="{Binding CanEdit}" Content="⋯"><Button.Flyout><MenuFlyout><MenuItem Header="{Binding OptionalText}" Command="{Binding Owner.ToggleOptionalCommand}" CommandParameter="{Binding}"/><MenuItem Header="Aus der Liste entfernen" Command="{Binding Owner.RemoveCommand}" CommandParameter="{Binding}"/></MenuFlyout></Button.Flyout></Button>
         </StackPanel>

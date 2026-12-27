@@ -54,10 +54,10 @@ internal static class Cli
                     break;
                 case "run": return await Serve(install, port, mods, stop.Token);
                 case "mods":
-                    var updates = (await mods.Updates(spt, stop.Token)).ToDictionary(update => update.Current.ModId, update => update.Recommended.Version);
+                    var updates = (await mods.Updates(spt, stop.Token)).ToDictionary(update => update.Current.ModId, update => update.Recommended.Version + (update.Hotfix ? " (Hotfix)" : ""));
                     foreach (var mod in mods.List().Where(mod => mod.AddonId is null)) Console.WriteLine($"{mod.ForgeId,6}  {mod.Name} {mod.Version}{(mod.Enabled ? "" : " (aus)")}{(mod.ForgeId is { } id && updates.TryGetValue(id, out var next) ? $"  -> {next}" : "")}");
                     foreach (var offer in (await mods.Addons(stop.Token)).Where(offer => offer.Installed is not null || offer is { CanInstall: true, Addon.ForFika: true }))
-                        Console.WriteLine($"{offer.Addon.Id,6}  Addon {offer.Addon.Name.Trim()} zu {offer.Parent.Name} {(offer.Installed is { } own ? own.Version + (own.Enabled ? "" : " (aus)") + (offer.HasUpdate ? $"  -> {offer.Fit!.Version}" : "") : "fehlt, für Fika empfohlen")}");
+                        Console.WriteLine($"{offer.Addon.Id,6}  Addon {offer.Addon.Name.Trim()} zu {offer.Parent.Name} {(offer.Installed is { } own ? own.Version + (own.Enabled ? "" : " (aus)") + (offer.HasUpdate ? $"  -> {offer.Fit!.Version}{(offer.Hotfix ? " (Hotfix)" : "")}" : "") : "fehlt, für Fika empfohlen")}");
                     break;
                 case "add":
                     var added = int.TryParse(Arg(2), out var forge) ? await mods.InstallFromForge(forge, spt, new ConsoleProgress(), stop.Token) : await mods.InstallLocal(Path.GetFullPath(Arg(2)), stop.Token);

@@ -320,17 +320,42 @@ public class ModTests
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         File.WriteAllText(file, "alter Stand");
         File.WriteAllText(file + ".part", "Rest der alten Datei");
-        Task Fetch(long? size) => ModManager.Fetch(file, link, size, null, "Mod laden", TestContext.Current.CancellationToken);
+        Task Fetch(long? size, DateTimeOffset? updated = null) => ModManager.Fetch(file, link, size, updated, null, "Mod laden", TestContext.Current.CancellationToken);
+
+        // Beim allerersten Mal fehlt auch der Ordner
+        var fresh = Path.Combine(temp.Path, "neu", "mods", "mod.archive");
+        await ModManager.Fetch(fresh, link, null, null, null, "Mod laden", TestContext.Current.CancellationToken);
+        Assert.True(File.Exists(fresh));
+        requests = 0;
 
         await Fetch(good.Length + 67);
         await Fetch(good.Length + 67);
         Assert.Equal(good, File.ReadAllBytes(file));
         Assert.Equal(1, requests);
+        // Seit dem Laden auf der Mod-Seite geändert: Der Zwischenspeicher zählt nicht mehr, auch bei gleicher Größe
+        await Fetch(good.Length, DateTimeOffset.UtcNow.AddMinutes(-1));
+        Assert.Equal(1, requests);
+        await Fetch(good.Length, DateTimeOffset.UtcNow.AddMinutes(1));
+        Assert.Equal(2, requests);
 
         // Eine Fehlerseite ist kein Archiv, auch wenn sie vollständig ankommt
         body = "<html>Fehler</html>"u8.ToArray();
         Assert.Contains("beschädigt", (await Assert.ThrowsAsync<HideoutException>(() => Fetch(5))).Message);
         Assert.False(File.Exists(file));
+    }
+
+    [Fact]
+    public void Hotfix_ohne_neue_Versionsnummer()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var own = new InstalledMod { Installed = now, ArchiveSize = 100 };
+        Assert.True(ModManager.IsReplaced(own, 100, new RemoteFile(90, null)));
+        Assert.True(ModManager.IsReplaced(own, 100, new RemoteFile(100, now.AddHours(1))));
+        Assert.False(ModManager.IsReplaced(own, 90, new RemoteFile(100, now.AddHours(-1))));
+        // Ohne Auskunft des Anbieters bleibt nur die Angabe der Mod-Seite
+        Assert.True(ModManager.IsReplaced(own, 90, null));
+        Assert.False(ModManager.IsReplaced(own, 100, null));
+        Assert.False(ModManager.IsReplaced(own with { ArchiveSize = null }, 90, null));
     }
 
     [Fact]

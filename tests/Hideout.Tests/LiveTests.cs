@@ -42,6 +42,15 @@ public class LiveTests(ITestOutputHelper output)
         var result = await manager.InstallFromForge(236, "5.0.0");
         output.WriteLine($"{result.Mod.Name} {result.Mod.Version}: {result.Mod.Files.Count} Dateien");
         Assert.True(result.Mod.HasServer);
+        Assert.Empty(await manager.Updates("5.0.0"));
+
+        // Ein Stand von vor dem letzten Austausch wird als Hotfix erkannt und behoben
+        var database = Path.Combine(temp.Path, "spt", "SPT_Runtime", "user", "hideout-control", "mods.json");
+        Assert.True(File.Exists(database));
+        CoreJson.Save(database, manager.List().Select(mod => mod with { Installed = mod.Installed.AddYears(-1), ArchiveSize = 1 }).ToList());
+        Assert.True((await manager.Updates("5.0.0")).Single().Hotfix);
+        await manager.UpdateAll("5.0.0");
+        Assert.Empty(await manager.Updates("5.0.0"));
     }
 
     [Fact]

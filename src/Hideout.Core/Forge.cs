@@ -6,7 +6,7 @@ namespace Hideout.Core;
 public sealed record ForgeOwner(string? Name);
 public sealed record ForgeVersion(int Id, string Version, string Link, [property: JsonPropertyName("spt_version_constraint")] string? SptConstraint,
     [property: JsonPropertyName("content_length")] long? Size, [property: JsonPropertyName("fika_compatibility")] string? Fika,
-    [property: JsonPropertyName("published_at")] DateTimeOffset? Published);
+    [property: JsonPropertyName("published_at")] DateTimeOffset? Published, [property: JsonPropertyName("updated_at")] DateTimeOffset? Updated = null);
 public sealed record ForgeMod(int Id, string Name, string? Guid, string? Teaser, long? Downloads, [property: JsonPropertyName("detail_url")] string? DetailUrl,
     ForgeOwner? Owner, List<ForgeVersion>? Versions)
 {
@@ -15,7 +15,8 @@ public sealed record ForgeMod(int Id, string Name, string? Guid, string? Teaser,
 public sealed record ForgePage<T>(bool Success, List<T> Data);
 public sealed record ForgeDependency(int Id, string Name, [property: JsonPropertyName("latest_compatible_version")] ForgeVersion? Latest, bool Conflict, List<ForgeDependency>? Dependencies);
 internal sealed record ForgeDependencies(JsonElement Data);
-public sealed record ForgeAddonVersion(int Id, string Version, string Link, [property: JsonPropertyName("content_length")] long? Size, [property: JsonPropertyName("mod_version_constraint")] string? ModConstraint);
+public sealed record ForgeAddonVersion(int Id, string Version, string Link, [property: JsonPropertyName("content_length")] long? Size, [property: JsonPropertyName("mod_version_constraint")] string? ModConstraint,
+    [property: JsonPropertyName("updated_at")] DateTimeOffset? Updated = null);
 /// <summary>Zusatz zu einer Mod. Die Mod-Seite führt Addons getrennt und nennt sie nicht als Abhängigkeit.</summary>
 public sealed record ForgeAddon(int Id, string Name, string? Slug, string? Teaser, [property: JsonPropertyName("detail_url")] string? DetailUrl, [property: JsonPropertyName("mod_id")] int? ModId,
     [property: JsonPropertyName("is_detached")] bool Detached, List<ForgeAddonVersion>? Versions)
@@ -24,10 +25,16 @@ public sealed record ForgeAddon(int Id, string Name, string? Slug, string? Tease
     public ForgeAddonVersion? Best(string modVersion) => Versions?.Where(version => VersionRange.Matches(modVersion, version.ModConstraint)).MaxBy(version => VersionRange.Parse(version.Version));
     public bool ForFika => ModId is { } id && !SptVersions.FikaMods.Contains(id) && $"{Name} {Slug} {Teaser}".Contains("fika", StringComparison.OrdinalIgnoreCase);
 }
-public sealed record ForgeUpdate([property: JsonPropertyName("current_version")] ForgeUpdateCurrent Current, [property: JsonPropertyName("recommended_version")] ForgeVersion Recommended);
+public sealed record ForgeUpdate([property: JsonPropertyName("current_version")] ForgeUpdateCurrent Current, [property: JsonPropertyName("recommended_version")] ForgeVersion Recommended)
+{
+    /// <summary>Gleiche Version, aber der Autor hat die Datei ausgetauscht.</summary>
+    public bool Hotfix { get; init; }
+}
 public sealed record ForgeUpdateCurrent([property: JsonPropertyName("mod_id")] int ModId, string Name, string Version);
 internal sealed record ForgeUpdates(ForgeUpdateData Data);
-internal sealed record ForgeUpdateData(List<ForgeUpdate>? Updates);
+internal sealed record ForgeUpdateData(List<ForgeUpdate>? Updates, [property: JsonPropertyName("up_to_date")] List<ForgeUpdateCurrent>? UpToDate);
+/// <summary>Was hinter einem Download-Link gerade wirklich liegt.</summary>
+internal sealed record RemoteFile(long? Size, DateTimeOffset? Modified);
 
 /// <summary>Öffentliche Lese-API der Mod-Seite sp-mod.com.</summary>
 public static class Forge
@@ -117,15 +124,37 @@ public static class Forge
         return result;
     }
 
-    public static async Task<List<ForgeUpdate>> Updates(IEnumerable<(int Id, string Version)> mods, string spt, CancellationToken token = default)
+    /// <summary>Neuere Versionen und die Mods, die laut Mod-Seite aktuell sind.</summary>
+    internal static async Task<(List<ForgeUpdate> Updates, List<ForgeUpdateCurrent> Current)> Updates(IEnumerable<(int Id, string Version)> mods, string spt, CancellationToken token = default)
     {
-        var result = new List<ForgeUpdate>();
+        var (updates, current) = (new List<ForgeUpdate>(), new List<ForgeUpdateCurrent>());
         foreach (var chunk in mods.Chunk(40))
         {
             var list = string.Join(',', chunk.Select(mod => $"{mod.Id}:{Q(mod.Version)}"));
-            result.AddRange((await Get<ForgeUpdates>($"{Base}/mods/updates?mods={list}&spt_version={Q(spt)}", token)).Data.Updates ?? []);
+            var data = (await Get<ForgeUpdates>($"{Base}/mods/updates?mods={list}&spt_version={Q(spt)}", token)).Data;
+            updates.AddRange(data.Updates ?? []);
+            current.AddRange(data.UpToDate ?? []);
         }
-        return result;
+        return (updates, current);
+    }
+
+    /// <summary>Fragt nur die Kopfdaten ab. Null, wenn der Anbieter keine brauchbaren liefert.</summary>
+    internal static async Task<RemoteFile?> Probe(string link, DateTimeOffset? updated, CancellationToken token)
+    {
+        var key = $"{link}|{updated:O}";
+        if (Cache.TryGetValue(key, out var hit) && DateTime.UtcNow - hit.Time < TimeSpan.FromMinutes(30)) return (RemoteFile)hit.Value;
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+            timeout.CancelAfter(TimeSpan.FromSeconds(15));
+            using var request = new HttpRequestMessage(HttpMethod.Head, link);
+            using var response = await Net.Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+            if (!response.IsSuccessStatusCode || response.Content.Headers.ContentType?.MediaType == "text/html") return null;
+            var file = new RemoteFile(response.Content.Headers.ContentLength, response.Content.Headers.LastModified);
+            Cache[key] = (DateTime.UtcNow, file);
+            return file;
+        }
+        catch (Exception ex) when (ex is HttpRequestException || (ex is OperationCanceledException && !token.IsCancellationRequested)) { return null; }
     }
 }
 

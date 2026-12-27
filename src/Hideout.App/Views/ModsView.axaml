@@ -9,7 +9,7 @@
         <StackPanel Margin="{Binding Indent}"><Border Classes="row"><Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto">
           <StackPanel Opacity="{Binding Opacity}"><TextBlock FontWeight="SemiBold" Text="{Binding Mod.Name}"/><TextBlock Classes="muted small" Text="{Binding Info}"/></StackPanel>
           <Button Grid.Column="4" Classes="link" IsVisible="{Binding HasMore}" Command="{Binding ToggleAddonsCommand}" Content="{Binding MoreText}"/>
-          <Button Grid.Column="1" Classes="primary" IsVisible="{Binding HasUpdate}" Command="{Binding $parent[UserControl].((vm:ModsViewModel)DataContext).UpgradeCommand}" CommandParameter="{Binding}"><TextBlock Text="{Binding Update, StringFormat='Auf {0}'}"/></Button>
+          <Button Grid.Column="1" Classes="primary" IsVisible="{Binding HasUpdate}" Command="{Binding $parent[UserControl].((vm:ModsViewModel)DataContext).UpgradeCommand}" CommandParameter="{Binding}"><TextBlock Text="{Binding Update}"/></Button>
           <Button Grid.Column="2" Classes="link" Command="{Binding $parent[UserControl].((vm:ModsViewModel)DataContext).ToggleCommand}" CommandParameter="{Binding}" Content="{Binding ToggleText}"/>
           <Button Grid.Column="3" Classes="link" Command="{Binding $parent[UserControl].((vm:ModsViewModel)DataContext).RemoveCommand}" CommandParameter="{Binding}" Content="Entfernen"/>
         </Grid></Border>
