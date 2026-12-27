@@ -1,6 +1,6 @@
 namespace Hideout.Shared;
 
-/// <summary>Zufällige Quests. Alle Angaben in Prozent, die Vorgaben entsprechen dem alten Quest Randomizer.</summary>
+/// <summary>Zufällige Quests. Alle Angaben in Prozent, die Vorgaben entsprechen dem alten Quest Randomizer, nur die Erfahrung ist nicht mehr halbiert.</summary>
 public sealed record QuestDiceSettings
 {
     public bool Enabled { get; init; } = true;
@@ -12,7 +12,7 @@ public sealed record QuestDiceSettings
     /// <summary>Quest ohne Kampf bekommt ein Kampfziel dazu.</summary>
     public int AddKills { get; init; } = 60;
     public int Items { get; init; } = 85;
-    public int Experience { get; init; } = 50;
+    public int Experience { get; init; } = 100;
     /// <summary>Nummer der Auslosung. Eine höhere Nummer lost neu aus.</summary>
     public int Draw { get; init; } = 1;
 

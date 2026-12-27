@@ -191,7 +191,10 @@ try {
     }
     assert.ok(checked > 0, "keine geänderte Quest sichtbar");
     const xp = q => q.rewards.Success.find(r => r.type === "Experience")?.value, some = Object.keys(served).find(id => plan.quests[id] && xp(original[id]) > 0);
-    assert.equal(xp(served[some]), Math.round(xp(original[some]) / 2));
+    assert.equal(xp(served[some]), xp(original[some]));
+    await api("POST", "round", { ...round, quests: { ...round.quests, experience: 50 } });
+    assert.equal(xp((await list())[some]), Math.round(xp(original[some]) / 2));
+    await api("POST", "round", round);
     await api("POST", "round", { ...round, ranked: !round.ranked });
     assert.deepEqual(file(), plan, "bleibt bei anderen Änderungen gleich");
     await api("POST", "round", { ...round, quests: { ...round.quests, draw: 2 } });
