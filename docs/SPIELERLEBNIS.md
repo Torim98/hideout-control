@@ -109,7 +109,7 @@ Mod-Ampel vom 27.12.2026: 8 von 38 Mods bereit, 4 mit Ersatz. Aktueller Stand je
 | K3 | APBS als Ersatz für Algorithmic Level Progression | installiert, Standardwerte |
 | V1, V2 | Eigener Raid-Würfel (`RaidDice`, `RaidDiceService`), einstellbar unter „Regeln“ | **gebaut**, am Server geprüft, im Spiel noch nicht |
 | V3 | Raid Overhaul endet bei 4.0. Teile selbst baubar | offen |
-| Q1 | Quest Randomizer endet bei 3.11. Kein Ersatz auf der Ampel | **Lücke, selbst baubar** |
+| Q1 | Eigene Auslosung (`QuestDice`, `QuestDiceService`), einstellbar unter „Regeln“ | **gebaut**, am Server geprüft, im Spiel noch nicht |
 | G1, G2 | Realism endet bei 3.11. Einzelteile (Recoil Rework, Stance Overhaul) prüfen | fehlt |
 | G3 | bisher Teil von Realism, serverseitig selbst baubar | offen |
 | F1 | Hideout Control: Zero to hero, 10 Zeilen | vorhanden |
@@ -123,11 +123,11 @@ Das aktive SVM-Preset „Hideout“ auf 5.0 bildet das alte noch nicht ab. Geld-
 
 ## Vorschlag für die Umsetzung
 
-Reihenfolge nach Nutzen und danach, was ohne fremde Mods geht. Punkt 1 und 2 sind beschlossen.
+Reihenfolge nach Nutzen und danach, was ohne fremde Mods geht. Punkt 1 bis 3 sind umgesetzt.
 
 1. **Raid-Würfel (V1, V2, V3):** Keine festen Szenarien: Der Server würfelt vor jedem Raid KI-PMCs, Scavs, Bosse und Sondergruppen unabhängig voneinander, dadurch entstehen beliebige Mischungen. Alles ist in Hideout Control einstellbar. **Stand:** Gegner und Bosse sind fertig, Ereignisse, Wetter und Airdrops (V3) fehlen noch. Jeder Wurf steht zum Nachmessen in `data/rolls.jsonl` der Server-Mod. Niemand erfährt das Ergebnis. Startwert je Gegnerart: ruhig 25 %, normal 40 %, voll 25 %, Eskalation 10 %. Abschaltbar, falls ABPS oder SWAG erscheinen, denn zwei Spawnsysteme dürfen nie gleichzeitig laufen.
 2. **Feiner Stash (F2):** Beschlossen: Die vier Ausbaustufen bleiben bei 10, 20, 30 und 40 Zeilen und kosten Material. Dazu gibt jedes Level von 2 bis 45 zwei Zeilen, zusammen 128. Das Level wächst mit allem, was man tut, und gilt in jedem Spielmodus gleich. **Stand:** fertig.
-3. **Zufällige Quests (Q1)** mit den alten Wahrscheinlichkeiten als Startwert.
+3. **Zufällige Quests (Q1)** mit den alten Wahrscheinlichkeiten als Startwert. **Stand:** fertig. Anders als früher bekommen alle Spieler dieselben Aufgaben, damit man sie zusammen spielen kann. Abgaben sind auf 12 Stück begrenzt, begonnene Quests ändern sich nie. Die 60 frei erfundenen Zusatzquests bei Prapor gibt es noch nicht.
 4. **SVM-Werte** übernehmen, soweit sie nicht F1 und F2 widersprechen.
 5. **Händler (G3)**, falls Realism länger braucht.
 6. **SAIN, Questing Bots, Looting Bots, Realism** einbauen, sobald verfügbar, einzeln und mit Testraid.

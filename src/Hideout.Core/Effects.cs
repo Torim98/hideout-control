@@ -144,6 +144,12 @@ public static class Effects
             { State = settings.CustomStash && svmStash ? EffectState.Overrules : EffectState.Fine, Overruled = settings.CustomStash && svmStash ? [new("SVM", "Lagergröße", sizes)] : [] });
         effects.Add(new("edition", Progress, "Start neuer Profile", settings is { CustomStash: true, ZeroToHeroOnly: true } ? Own : Original, settings is { CustomStash: true, ZeroToHeroOnly: true } ? "Nur „Zero to hero“." : "Alle Editionen wählbar."));
 
+        var quests = QuestDiceSettings.Clean(settings.Quests);
+        var svmQuests = Flag("Quests", "EnableQuests");
+        effects.Add(new("quests", Progress, "Quests", quests.Enabled ? svmQuests ? $"{Own} und SVM" : Own : svmQuests ? svmName : Original,
+            quests.Enabled ? $"Zufällige Aufgaben bei den sieben alten Händlern, für alle gleich. {quests.Experience} % der Quest-Erfahrung. Auslosung Nr. {quests.Draw}.{(svmQuests ? " SVM ändert vorher seine Werte, Hideout Control baut darauf auf." : "")}" : "Aufgaben wie im Original.")
+            { State = quests.Enabled && svmQuests ? EffectState.Together : EffectState.Fine, Note = quests.Enabled ? "Story-Quests, Boss-Jagden und bereits begonnene Quests bleiben unverändert." : null });
+
         // Der Rest von SVM greift ungestört
         if (svm is not null)
         {

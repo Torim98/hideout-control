@@ -594,6 +594,21 @@ public sealed partial class RulesViewModel(ShellViewModel shell) : PageViewModel
     [ObservableProperty] public partial bool TeamPlates { get; set; }
     [ObservableProperty] public partial bool CustomStash { get; set; }
     [ObservableProperty] public partial bool ZeroToHero { get; set; }
+    [ObservableProperty] public partial bool QuestsOn { get; set; }
+    [ObservableProperty] public partial decimal QuestWeapon { get; set; }
+    [ObservableProperty] public partial decimal QuestLocation { get; set; }
+    [ObservableProperty] public partial decimal QuestSpecial { get; set; }
+    [ObservableProperty] public partial decimal QuestKills { get; set; }
+    [ObservableProperty] public partial decimal QuestItems { get; set; }
+    [ObservableProperty] public partial decimal QuestExperience { get; set; }
+    [ObservableProperty] public partial string QuestDraw { get; set; } = "";
+    private int _draw = 1;
+    [RelayCommand] private async Task RedrawQuests()
+    {
+        if (!await Shell.Desktop.Confirm("Quests neu auslosen", "Alle Aufgaben werden neu gewürfelt, für alle Spieler. Begonnene und erledigte Quests bleiben, wie sie sind. Vorher werden deine Regeln gespeichert.", "Neu auslosen")) return;
+        _draw++;
+        await Save();
+    }
     [ObservableProperty] public partial string? DiceEffect { get; set; }
     [ObservableProperty] public partial string? StashEffect { get; set; }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(StashTotal))] public partial decimal StashPerLevel { get; set; }
@@ -629,6 +644,9 @@ public sealed partial class RulesViewModel(ShellViewModel shell) : PageViewModel
         (EnforceMap, ScaleBots, TeamPlates, CustomStash, ZeroToHero) = (settings.EnforceMap, settings.ScaleBotGroups, settings.TeamOnlyNamePlates, settings.CustomStash, settings.ZeroToHeroOnly);
         ShowShares(settings.BotGroupShares);
         ShowDice(settings.Dice);
+        var quests = QuestDiceSettings.Clean(settings.Quests);
+        (QuestsOn, QuestWeapon, QuestLocation, QuestSpecial, QuestKills, QuestItems, QuestExperience) = (quests.Enabled, quests.Weapon, quests.Location, quests.Special, quests.AddKills, quests.Items, quests.Experience);
+        (_draw, QuestDraw) = (quests.Draw, $"Auslosung Nr. {quests.Draw}");
         var rows = settings.StashRows.Concat(new[] { 10, 20, 30, 40 }.Skip(settings.StashRows.Length)).ToArray();
         (Stash1, Stash2, Stash3, Stash4) = (rows[0], rows[1], rows[2], rows[3]);
         (StashPerLevel, StashLevel) = (settings.StashRowsPerLevel, settings.StashMaxLevel);
@@ -649,6 +667,7 @@ public sealed partial class RulesViewModel(ShellViewModel shell) : PageViewModel
         {
             Rules = settings.Rules with { Scav = (int)Scav, Elite = (int)Elite, PmcBot = (int)PmcBot, Human = (int)Human, Boss = (int)Boss, Extract = (int)Extract, RunThrough = (int)RunThrough },
             EnforceMap = EnforceMap, ScaleBotGroups = ScaleBots, BotGroupShares = Shares.Select(row => row.Cells.Select(cell => cell.Value!.Value).ToArray()).ToArray(), TeamOnlyNamePlates = TeamPlates, CustomStash = CustomStash, ZeroToHeroOnly = ZeroToHero,
+            Quests = new QuestDiceSettings { Enabled = QuestsOn, Weapon = (int)QuestWeapon, Location = (int)QuestLocation, Special = (int)QuestSpecial, AddKills = (int)QuestKills, Items = (int)QuestItems, Experience = (int)QuestExperience, Draw = _draw },
             Dice = new DiceSettings { Enabled = Dice, Pmcs = Values(Moods[0]), Scavs = Values(Moods[1]), Bosses = Values(Counts[0]), Groups = Values(Counts[1]), HomeBoss = (int)HomeBoss, MaxBots = (int)MaxBots },
             StashRows = [(int)Stash1, (int)Stash2, (int)Stash3, (int)Stash4], StashRowsPerLevel = (int)StashPerLevel, StashMaxLevel = (int)StashLevel,
         });

@@ -36,6 +36,7 @@ public sealed record RoundSettings
     /// <summary>Anteile der KI-PMC-Gruppengrößen je eigener Teamgröße, siehe <see cref="BotGroups"/>.</summary>
     public int[][] BotGroupShares { get; init; } = BotGroups.DefaultShares();
     public DiceSettings Dice { get; init; } = new();
+    public QuestDiceSettings Quests { get; init; } = new();
     public bool TeamOnlyNamePlates { get; init; } = true;
     public ScoringRules Rules { get; init; } = new();
     /// <summary>Zeilen des Stashs je Ausbaustufe (10 Felder breit).</summary>

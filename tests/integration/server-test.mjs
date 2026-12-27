@@ -38,6 +38,14 @@ const game = async (path, body, session) => {
   if (!plain) return r.status;
   const j = JSON.parse((raw[0] === 0x78 ? inflateSync(raw) : raw).toString()); return { response: j.response ?? j.Response, profiles: j.profiles ?? j.Profiles };
 };
+function unpack(raw) {
+  if (raw[0] === 0x78) return JSON.parse(inflateSync(raw));
+  if (raw[0] === 0x7b) return JSON.parse(raw);
+  const frame = Buffer.from(raw), start = frame.length % 0xAAB;
+  for (let o = 1; o < frame.length; o++) { const s = entry(o + start) % o; [frame[o], frame[s]] = [frame[s], frame[o]]; }
+  return JSON.parse(inflateSync(frame.subarray(4, 4 + frame.readInt32LE(0))));
+}
+const load = async (path, body, session) => { const r = await fetch(base + path, { method: "POST", headers: { Cookie: `PHPSESSID=${session}` }, body: pack(body) }); return unpack(Buffer.from(await r.arrayBuffer())); };
 let keys;
 const api = async (method, path, body, key = keys.admin) => {
   const r = await fetch(`${base}/hideout/api/${path}`, { method, headers: { "X-Hideout-Key": key }, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -161,6 +169,37 @@ try {
     assert.equal(grants()[ids[3]].rows, rows / 2);
     await api("POST", "round", round);
     assert.equal(grants()[ids[3]].rows, rows);
+  });
+  await check("Zufällige Quests kommen beim Client an, Text und Bedingung passen zusammen", async () => {
+    const round = (await api("GET", "round")).body.settings, original = JSON.parse(readFileSync(join(runtime, "SPT_Data/database/templates/quests.json")));
+    const file = () => JSON.parse(readFileSync(join(mod, "data/quests.json")));
+    const list = async () => Object.fromEntries((await load("/client/quest/list", { completed: true }, ids[0])).data.map(q => [q._id, q]));
+    const plan = file(), served = await list();
+    const changed = Object.entries(plan.quests).filter(([, c]) => c.length), all = changed.flatMap(([, c]) => c), kinds = k => all.filter(c => c.kind === k).length;
+    console.log(`      ${changed.length} von ${Object.keys(plan.quests).length} Quests: ${kinds("Kill")} Kampfziele, ${kinds("AddedKill")} zusätzliche, ${kinds("Handover")} Abgaben. Anna sieht ${Object.keys(served).length} Quests`);
+    assert.ok(changed.length > 250 && kinds("Kill") > 50 && kinds("Handover") > 80 && kinds("AddedKill") > 80);
+    for (const c of all) assert.ok(c.count >= 1 && (c.kind !== "Handover" || c.count <= 12) && !/[0-9a-f]{24}/.test(c.de), JSON.stringify(c));
+    let checked = 0;
+    for (const [id, changes] of changed) for (const c of changes) {
+      const q = served[id]; if (!q) continue;
+      const goal = q.conditions.AvailableForFinish.find(g => c.kind === "AddedKill" ? !original[id].conditions.AvailableForFinish.some(o => o.id === g.id) : g.id === c.id);
+      assert.ok(goal, id); assert.equal(goal.value, c.count);
+      assert.equal(q.localization.ge[goal.id], c.de); assert.equal(q.localization.en[goal.id], c.en);
+      if (c.kind === "Handover") { assert.deepEqual(goal.target, [c.item]); if (c.partner) assert.deepEqual(q.conditions.AvailableForFinish.find(g => g.id === c.partner).target, [c.item]); }
+      else { const k = goal.counter.conditions.find(s => s.conditionType === "Kills"); assert.deepEqual([...k.weapon].sort(), [...c.weapons].sort()); assert.deepEqual(goal.counter.conditions.find(s => s.conditionType === "Location")?.target ?? [], c.maps); }
+      if (checked++ < 8) console.log(`      ${q.localization.ge[id + " name"]}: ${c.de} (${c.count})`);
+    }
+    assert.ok(checked > 0, "keine geänderte Quest sichtbar");
+    const xp = q => q.rewards.Success.find(r => r.type === "Experience")?.value, some = Object.keys(served).find(id => plan.quests[id] && xp(original[id]) > 0);
+    assert.equal(xp(served[some]), Math.round(xp(original[some]) / 2));
+    await api("POST", "round", { ...round, ranked: !round.ranked });
+    assert.deepEqual(file(), plan, "bleibt bei anderen Änderungen gleich");
+    await api("POST", "round", { ...round, quests: { ...round.quests, draw: 2 } });
+    assert.notDeepEqual(file().quests, plan.quests);
+    await api("POST", "round", { ...round, quests: { ...round.quests, enabled: false } });
+    const back = (await list())[some];
+    assert.deepEqual(back.conditions.AvailableForFinish.map(c => [c.id, c.value]), original[some].conditions.AvailableForFinish.map(c => [c.id, c.value])); assert.equal(xp(back), xp(original[some]));
+    await api("POST", "round", round);
   });
   await check("Server fährt sauber über die API herunter", async () => {
     assert.equal((await api("POST", "shutdown")).status, 200);
