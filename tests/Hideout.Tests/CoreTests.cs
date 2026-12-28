@@ -292,6 +292,38 @@ public class ModTests
     }
 
     [Fact]
+    public async Task Selbst_angelegte_Dateien_lassen_keinen_Ordner_ohne_DLL_zurueck()
+    {
+        using var temp = new TempFolder();
+        var install = new SptInstall(Path.Combine(temp.Path, "spt"));
+        var manager = new ModManager(install);
+        var folder = Path.Combine(install.ServerMods, "M");
+        var archive = temp.Zip("M.zip", ("SPT_Runtime/user/mods/M/m.dll", "1"), ("SPT_Runtime/user/mods/M/namen/a.json", "1"));
+        await manager.InstallLocal(archive);
+        var key = manager.List().Single().Key;
+        void Started() { File.WriteAllText(Path.Combine(folder, "config.json"), "eigene"); File.WriteAllText(Path.Combine(folder, "namen", "alle.json"), "erzeugt"); }
+        string Read(string file) => File.ReadAllText(Path.Combine(folder, file));
+
+        Started();
+        manager.SetEnabled(key, false);
+        Assert.False(Directory.Exists(folder));
+        manager.SetEnabled(key, true);
+        Assert.Equal(("1", "eigene", "erzeugt"), (Read("m.dll"), Read("config.json"), Read("namen/alle.json")));
+
+        manager.Remove(key);
+        Assert.False(Directory.Exists(folder));
+        await manager.InstallLocal(archive);
+        Assert.Equal(("1", "eigene", "erzeugt"), (Read("m.dll"), Read("config.json"), Read("namen/alle.json")));
+
+        // Teilen sich zwei Mods den Ordner, bleibt alles, bis auch die zweite geht
+        await manager.InstallLocal(temp.Zip("N.zip", ("SPT_Runtime/user/mods/M/daten.json", "n")));
+        manager.Remove(key);
+        Assert.Equal(("n", "eigene"), (Read("daten.json"), Read("config.json")));
+        manager.Remove(manager.List().Single().Key);
+        Assert.False(Directory.Exists(folder));
+    }
+
+    [Fact]
     public async Task Ausgetauschte_Datei_trotz_veralteter_Groesse()
     {
         using var temp = new TempFolder();

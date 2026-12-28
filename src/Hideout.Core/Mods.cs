@@ -264,6 +264,7 @@ public sealed class ModManager(SptInstall install)
             mods.RemoveAll(mod => mod.Key == info.Key);
             mods.Add(result);
             Save(mods);
+            BringBack(result);
             return new ModInstallResult(result, kept);
         }
         finally { if (Directory.Exists(staging)) Directory.Delete(staging, true); }
@@ -303,6 +304,7 @@ public sealed class ModManager(SptInstall install)
         }
         mods[index] = mods[index] with { Enabled = enabled, AutoOff = !enabled && auto };
         Save(mods);
+        if (enabled) BringBack(mods[index]); else PutAway(mods[index]);
     }
 
     /// <summary>Entfernt eine Mod samt ihren Addons.</summary>
@@ -314,6 +316,7 @@ public sealed class ModManager(SptInstall install)
         else if (Path.Combine(DisabledRoot, SafeKey(key)) is var parked && Directory.Exists(parked)) Directory.Delete(parked, true);
         mods.Remove(mod);
         Save(mods);
+        PutAway(mod);
         if (mod.ForgeId is { } id) foreach (var addon in mods.Where(other => other.ParentId == id).ToList()) Remove(addon.Key);
     }
 
@@ -357,6 +360,44 @@ public sealed class ModManager(SptInstall install)
             using var file = File.Create(target);
             source.CopyTo(file);
         }
+    }
+
+    private string LeftoverRoot => Path.Combine(install.State, "reste");
+    private static IEnumerable<string> ServerFolders(InstalledMod mod) => mod.Files.Where(file => file.Area == ModArea.Server && file.Path.Contains('/')).Select(file => file.Path.Split('/')[0]).Distinct(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Mods legen im eigenen Ordner Einstellungen und Daten an. Bleibt der ohne DLL liegen, meldet SPT bei jedem Start einen Fehler.
+    /// Die Reste wandern deshalb zur Seite und kommen mit der Mod zurück.
+    /// </summary>
+    private void PutAway(InstalledMod mod)
+    {
+        foreach (var name in ServerFolders(mod))
+        {
+            var live = Locate(ModArea.Server, name);
+            if (!Directory.Exists(live) || Directory.EnumerateFiles(live, "*.dll").Any()) continue;
+            if (List().Any(other => other.Key != mod.Key && other.Enabled && ServerFolders(other).Contains(name, StringComparer.OrdinalIgnoreCase))) continue;
+            MoveFiles(live, SafePath.Combine(LeftoverRoot, name), true);
+        }
+    }
+
+    private void BringBack(InstalledMod mod)
+    {
+        foreach (var name in ServerFolders(mod))
+            if (SafePath.Combine(LeftoverRoot, name) is var parked && Directory.Exists(parked)) MoveFiles(parked, Locate(ModArea.Server, name), false);
+    }
+
+    private static void MoveFiles(string from, string to, bool overwrite)
+    {
+        foreach (var file in Directory.GetFiles(from, "*", SearchOption.AllDirectories))
+        {
+            var target = Path.Combine(to, Path.GetRelativePath(from, file));
+            if (!overwrite && File.Exists(target)) continue;
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.Move(file, target, overwrite);
+        }
+        // Von innen nach außen, übrig bleibt nur, was nicht umziehen durfte
+        foreach (var folder in Directory.GetDirectories(from, "*", SearchOption.AllDirectories).OrderByDescending(folder => folder.Length).Append(from))
+            if (!Directory.EnumerateFileSystemEntries(folder).Any()) Directory.Delete(folder);
     }
 
     private static bool IsPaper(string path) => Path.GetExtension(path).Equals(".md", StringComparison.OrdinalIgnoreCase)
