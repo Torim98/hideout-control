@@ -88,15 +88,15 @@ public class LiveTests(ITestOutputHelper output)
         using var temp = new TempFolder();
         var progress = new Progress<StepProgress>();
         var clock = Stopwatch.StartNew();
-        var release = (await ReleaseService.Releases()).First(r => r.FullVersion == "5.0.0");
+        var release = (await ReleaseService.Releases()).First(r => r.FullVersion.StartsWith("5.0."));
         var host = new SptInstall(Path.Combine(temp.Path, "host"));
         await SptInstaller.Install(new InstallRequest(host.Root, release, null), progress);
         output.WriteLine($"Server installiert nach {clock.Elapsed.TotalSeconds:0} s: {host.Version()}");
-        Assert.Equal("5.0.0", host.Version()!.Value.Spt);
+        Assert.Equal(release.FullVersion, host.Version()!.Value.Spt);
 
         var manager = new ModManager(host);
         using (var server = File.OpenRead(Path.Combine(mods!, "HideoutControl.Server.dll"))) using (var client = File.OpenRead(Path.Combine(mods!, "HideoutControl.Client.dll"))) manager.InstallCompanion(server, client);
-        foreach (var id in new[] { 2357, 2326, 1539 }) output.WriteLine((await manager.InstallFromForge(id, "5.0.0")).Mod.Name);
+        foreach (var id in new[] { 2357, 2326, 1539 }) output.WriteLine((await manager.InstallFromForge(id, release.FullVersion)).Mod.Name);
         Assert.True(manager.List().Single(m => m.ForgeId == 2326).HasClient);
         FikaConfigFile.Save(host.FikaConfig, new FikaOptions { ServerIp = "127.0.0.1", Port = 6971 });
 
