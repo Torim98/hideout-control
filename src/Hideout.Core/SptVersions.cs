@@ -50,7 +50,7 @@ public static class SptVersions
     {
         static Version? Number(string? text) => Version.TryParse(text, out var number) ? number : null;
         var own = Number(installed);
-        return (own is null ? offered : offered.Append(installed)).Distinct().OrderByDescending(Number)
+        return (own is null ? offered : offered.Append(installed!)).Distinct().OrderByDescending(Number)
             .Select(version => new VersionOption(version, version == installed ? "installiert" : own is not null && Number(version) > own ? "neu" : null)).ToList();
     }
 
