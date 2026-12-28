@@ -611,6 +611,7 @@ public sealed partial class RulesViewModel(ShellViewModel shell) : PageViewModel
     }
     [ObservableProperty] public partial bool Dice { get; set; }
     [ObservableProperty] public partial decimal HomeBoss { get; set; }
+    [ObservableProperty] public partial bool FreePmcs { get; set; }
     [ObservableProperty] public partial decimal MaxBots { get; set; }
     public ObservableCollection<ShareRow> Moods { get; } = [];
     public ObservableCollection<ShareRow> Counts { get; } = [];
@@ -619,7 +620,7 @@ public sealed partial class RulesViewModel(ShellViewModel shell) : PageViewModel
     private void ShowDice(DiceSettings dice)
     {
         dice = DiceSettings.Clean(dice);
-        (Dice, HomeBoss, MaxBots) = (dice.Enabled, dice.HomeBoss, dice.MaxBots);
+        (Dice, HomeBoss, MaxBots, FreePmcs) = (dice.Enabled, dice.HomeBoss, dice.MaxBots, dice.FreePmcs);
         Moods.Clear();
         Counts.Clear();
         Moods.Add(new ShareRow("KI-PMCs", dice.Pmcs));
@@ -775,7 +776,7 @@ public sealed partial class RulesViewModel(ShellViewModel shell) : PageViewModel
                 Enabled = TradersOn, SoldOut = (int)TraderSoldOut, StockMin = (int)TraderStockMin, StockMax = (int)TraderStockMax, Price = (int)TraderPrice, PriceRare = (int)TraderPriceRare,
                 MinutesMin = (int)TraderMinutesMin, MinutesMax = (int)TraderMinutesMax, Protect = TraderProtect, Draw = _delivery,
             },
-            Dice = new DiceSettings { Enabled = Dice, Pmcs = Values(Moods[0]), Scavs = Values(Moods[1]), Bosses = Values(Counts[0]), Groups = Values(Counts[1]), HomeBoss = (int)HomeBoss, MaxBots = (int)MaxBots },
+            Dice = new DiceSettings { Enabled = Dice, Pmcs = Values(Moods[0]), Scavs = Values(Moods[1]), Bosses = Values(Counts[0]), Groups = Values(Counts[1]), HomeBoss = (int)HomeBoss, MaxBots = (int)MaxBots, FreePmcs = FreePmcs },
             Conditions = new ConditionSettings { Airdrops = Airdrops, AirdropShares = Values(Drops[0]), Weather = Weather, Fog = (int)Fog, Time = Clock, ClosedExits = (int)ClosedExits, Looted = (int)Looted, Blackout = (int)Blackout, Artillery = (int)Artillery, Zombies = (int)Zombies, ZombieShares = Values(ZombieStages[0]), ZombieSpread = ZombieSpread },
             StashRows = [(int)Stash1, (int)Stash2, (int)Stash3, (int)Stash4], StashRowsPerLevel = (int)StashPerLevel, StashMaxLevel = (int)StashLevel,
         });

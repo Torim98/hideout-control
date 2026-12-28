@@ -25,6 +25,7 @@
           <ItemsControl ItemsSource="{Binding Counts}" ItemTemplate="{StaticResource DiceRow}"/>
           <TextBlock Classes="muted" Text="Sondergruppen sind Raider, Rogues und Kultisten, zusätzlich zu denen, die ohnehin auf der Karte leben. Zryachiy und Partisan behalten ihre eigenen Regeln."/>
           <WrapPanel><StackPanel Margin="0,0,14,10"><TextBlock Classes="muted small" Text="Heimatboss so viel häufiger"/><NumericUpDown Width="180" Minimum="1" Maximum="20" Increment="1" FormatString="0" Value="{Binding HomeBoss}"/></StackPanel><StackPanel Margin="0,0,14,10"><TextBlock Classes="muted small" Text="Höchstens so viele Bots"/><NumericUpDown Width="180" Minimum="15" Maximum="80" Increment="1" FormatString="0" Value="{Binding MaxBots}"/></StackPanel></WrapPanel>
+          <CheckBox IsChecked="{Binding FreePmcs}" Content="KI-PMCs starten an zufälligen Orten"/>
           <Button Command="{Binding ResetDiceCommand}" Content="Vorgabe wiederherstellen"/>
         </StackPanel>
         <CheckBox IsChecked="{Binding Airdrops}" Content="Airdrops auswürfeln"/>

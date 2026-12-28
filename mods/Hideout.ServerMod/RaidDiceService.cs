@@ -28,6 +28,7 @@ public sealed class RaidDiceService(RoundService rounds, LocationTable locations
         var raidSeconds = location.EscapeTimeLimit * 60;
         var zones = BossZones(location);
         var spawns = new List<BossLocationSpawn>();
+        var places = new ZoneBag(SquadZones(location), random);
 
         foreach (var spawn in location.BossLocationSpawn)
         {
@@ -39,6 +40,7 @@ public sealed class RaidDiceService(RoundService rounds, LocationTable locations
                     spawns.Add(spawn with
                     {
                         BossChance = 100, BossEscortAmount = RaidDice.PickEscort(spawn.BossEscortAmount, random),
+                        BossZone = settings.FreePmcs && places.Useful ? places.Next() : spawn.BossZone,
                         // Zusätzliche Trupps kommen später dazu, damit es auch in der Raidmitte noch Begegnungen gibt
                         Time = i == 0 ? spawn.Time : Math.Round(raidSeconds * (0.05 + 0.5 * random.NextDouble())),
                     });
@@ -99,6 +101,13 @@ public sealed class RaidDiceService(RoundService rounds, LocationTable locations
         .Where(zone => !zone.Key.Contains("Snip", StringComparison.OrdinalIgnoreCase) && zone.Key != "Zone_Island")
         .Select(zone => zone.Key).ToList();
 
+    /// <summary>Ohne Boss-Spawnpunkte erscheint in einem Gebiet niemand. Ausnahme sind die Gebiete, in die Tarkov selbst PMCs schickt.</summary>
+    internal static List<string> SquadZones(LocationBase location)
+    {
+        var known = location.SpawnPointParams.Select(point => point.BotZoneName).OfType<string>().ToHashSet();
+        return BossZones(location).Concat(location.BossLocationSpawn.Where(IsPmcSquad).SelectMany(spawn => (spawn.BossZone ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)).Where(known.Contains)).Distinct().ToList();
+    }
+
     private BossLocationSpawn? Template(string role, string map)
     {
         var template = locations.GetLocation(map)?.Base?.BossLocationSpawn?.Find(spawn => spawn.BossName == role && !IsTriggered(spawn));
@@ -118,6 +127,7 @@ public sealed class RaidDiceService(RoundService rounds, LocationTable locations
     {
         dice = "enemies", time = DateTimeOffset.UtcNow, map, pmcFactor = Math.Round(roll.Pmcs, 2), scavFactor = Math.Round(roll.Scavs, 2), roll.Bosses, roll.Groups,
         pmcs = spawns.Where(IsPmcSquad).Sum(Size), special = Math.Round(others, 1), botLimit = limit,
+        pmcZones = spawns.Where(IsPmcSquad).Select(spawn => spawn.BossZone ?? ""),
         zones = spawns.Where(spawn => roll.Bosses.Contains(spawn.BossName ?? "") && !IsTriggered(spawn)).Select(spawn => $"{spawn.BossName}:{spawn.BossZone}"),
     });
 }

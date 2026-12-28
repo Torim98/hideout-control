@@ -11,7 +11,8 @@ process.removeAllListeners("warning"); process.on("warning", () => {});
 
 const runtime = process.argv[2];
 const mod = join(runtime, "user/mods/HideoutControl");
-const base = "https://127.0.0.1:6969";
+const port = process.env.HIDEOUT_PORT ?? "6969", base = `https://127.0.0.1:${port}`; // anderer Port, wenn nebenan ein echter Server läuft
+{ const file = join(runtime, "SPT_Data/configs/http.json"), http = JSON.parse(readFileSync(file)); if (http.port !== +port) { http.port = http.backendPort = +port; writeFileSync(file, JSON.stringify(http, null, 2)); } }
 for (const dir of ["user/profiles"]) rmSync(join(runtime, dir), { recursive: true, force: true });
 rmSync(join(mod, "data"), { recursive: true, force: true });
 mkdirSync(join(mod, "sync/BepInEx/plugins/Demo"), { recursive: true });
@@ -191,6 +192,13 @@ try {
     await api("POST", "round", current);
     const normal = await rolls(15), row = m => { const x = normal.filter(r => r.map === m), s = k => x.map(r => r[k]).sort((a, b) => a - b); return `${m.padEnd(15)} PMCs ${s("pmcs")[0]}-${s("pmcs").at(-1)}, Median ${s("pmcs")[7]} | Bots max. ${s("botLimit")[0]}-${s("botLimit").at(-1)} | Bosse ${x.map(r => r.bosses.length).join("")}`; };
     console.log(maps.map(m => "      " + row(m)).join("\n"));
+    for (const map of ["bigmap", "rezervbase", "shoreline", "interchange", "lighthouse", "woods", "tarkovstreets", "laboratory"]) {
+      const own = normal.filter(r => r.map === map), all = new Set(own.flatMap(r => r.pmcZones)); console.log(`      ${map.padEnd(15)} PMC-Gebiete ${all.size}`);
+      assert.ok(!all.has("") && ![...all].some(z => /snip|,|Zone_Island/i.test(z)), [...all].join()); assert.ok(all.size >= 6, `${map}: ${[...all]}`);
+      for (const r of own) { const counts = [...all].map(z => r.pmcZones.filter(x => x === z).length); if (r.pmcZones.length <= 6) assert.ok(Math.max(...counts) <= 1 || r.special > 30, `${map}: ${r.pmcZones}`); }
+    }
+    await api("POST", "round", { ...current, dice: { ...current.dice, freePmcs: false } });
+    const fixed = await rolls(2); assert.ok(fixed.some(r => r.map === "bigmap" && r.pmcZones.some(z => z === "" || z.includes(","))), "Startgebiete von Tarkov fehlen");
     await api("POST", "round", { ...current, dice: { ...current.dice, enabled: false } });
     assert.equal((await rolls(1)).length, 0);
     await api("POST", "round", current);

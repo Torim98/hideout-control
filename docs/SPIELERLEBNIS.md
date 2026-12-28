@@ -132,7 +132,7 @@ Das aktive SVM-Preset „Hideout“ auf 5.0 bildet das alte noch nicht ab. Gelds
 - **Karte für den zweiten Bildschirm:** eigene Seite `/hideout/map` (`MapService`) mit den Kartenbildern von Satellite, Ausgängen und eigenen Markierungen, bewusst ohne Daten aus dem Raid.
 - **Vorerst nicht:** Foldables.
 - **Offen:** Bekämpfen sich KI-PMCs unter SPT 5 wirklich? Laut Server-Einstellung ja (100 % gegen die andere Fraktion, 85 % gegen die eigene), die Mod No Pmc Truce behauptet das Gegenteil. Im Testraid prüfen.
-- **Offen:** Spawnorte der KI-PMCs. Menge und Zeit würfelt der Raid-Würfel, die Gebiete der Trupps stammen aber noch aus Tarkov und sind auf Customs, Reserve, Shoreline, Interchange und Lighthouse teilweise fest.
+- **Spawnorte der KI-PMCs:** Der Raid-Würfel gibt jedem Trupp ein zufälliges Gebiet (`ZoneBag`), möglichst jedem ein eigenes. Tarkov schickt sie auf Customs, Reserve, Shoreline, Interchange, Lighthouse und Labs sonst teilweise immer an dieselben Orte. Am Server geprüft, im Spiel noch nicht.
 
 ## Vorschlag für die Umsetzung
 

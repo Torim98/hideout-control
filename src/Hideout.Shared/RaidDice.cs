@@ -17,6 +17,8 @@ public sealed record DiceSettings
     public int HomeBoss { get; init; } = 3;
     /// <summary>Obergrenze aus PMCs, Bossen, Wachen und Scavs zusammen, damit volle Raids flüssig bleiben.</summary>
     public int MaxBots { get; init; } = 45;
+    /// <summary>Trupps der KI-PMCs starten irgendwo. Tarkov schickt viele davon auf einigen Karten immer in dieselben Gebiete.</summary>
+    public bool FreePmcs { get; init; } = true;
 
     public static DiceSettings Clean(DiceSettings? own)
     {
@@ -33,6 +35,25 @@ public sealed record DiceSettings
     {
         var row = Enumerable.Range(0, standard.Length).Select(i => own is not null && i < own.Length ? Math.Clamp(own[i], 0, 100) : 0).ToArray();
         return row.Sum() > 0 ? row : standard;
+    }
+}
+
+/// <summary>Verteilt Trupps über die Karte: Erst wenn jedes Gebiet dran war, kommt eines doppelt vor.</summary>
+public sealed class ZoneBag(IEnumerable<string> zones, Random random)
+{
+    private readonly string[] _all = zones.Distinct(StringComparer.Ordinal).ToArray();
+    private readonly List<string> _left = [];
+
+    /// <summary>Mit nur einem Gebiet gibt es nichts zu verteilen.</summary>
+    public bool Useful => _all.Length > 1;
+
+    public string Next()
+    {
+        if (_left.Count == 0) _left.AddRange(_all);
+        var index = random.Next(_left.Count);
+        var zone = _left[index];
+        _left.RemoveAt(index);
+        return zone;
     }
 }
 

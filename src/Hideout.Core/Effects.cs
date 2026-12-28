@@ -114,7 +114,7 @@ public static class Effects
 
         // Menge
         effects.Add(dice.Enabled
-            ? new("pmcs", Enemies, "Anzahl KI-PMCs", Dice, $"Je Raid: {Shares(dice.Pmcs, ["ruhig", "normal", "voll", "eskaliert"])}") { State = spawner is null ? EffectState.Fine : EffectState.Conflict }
+            ? new("pmcs", Enemies, "Anzahl KI-PMCs", Dice, $"Je Raid: {Shares(dice.Pmcs, ["ruhig", "normal", "voll", "eskaliert"])}. {(dice.FreePmcs ? "Jeder Trupp startet an einem zufälligen Ort." : "Die Startgebiete kommen von Tarkov.")}") { State = spawner is null ? EffectState.Fine : EffectState.Conflict }
             : new("pmcs", Enemies, "Anzahl KI-PMCs", spawner ?? Original, "Jeder Raid einer Karte ist ähnlich voll."));
         effects.Add(dice.Enabled
             ? new("scavs", Enemies, "Anzahl Scavs", Dice, $"Je Raid: {Shares(dice.Scavs, ["ruhig", "normal", "voll", "eskaliert"])}. Zusammen höchstens etwa {dice.MaxBots} Bots gleichzeitig.") { State = spawner is null ? EffectState.Fine : EffectState.Conflict }

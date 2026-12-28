@@ -23,6 +23,17 @@ public class RaidDiceTests
         Assert.All(rolls, roll => Assert.Equal(roll.Bosses.Count, roll.Bosses.Distinct().Count()));
     }
 
+    [Fact]
+    public void Trupps_verteilen_sich_erst_ueber_alle_Gebiete()
+    {
+        var bag = new ZoneBag(["A", "B", "C", "A"], new Random(3));
+        Assert.True(bag.Useful);
+        var draws = Enumerable.Range(0, 300).Select(_ => bag.Next()).Chunk(3).ToList();
+        Assert.All(draws, round => Assert.Equal(["A", "B", "C"], round.Order()));
+        Assert.True(draws.Select(round => string.Concat(round)).Distinct().Count() > 4);
+        Assert.False(new ZoneBag(["A"], new Random(3)).Useful); Assert.False(new ZoneBag([], new Random(3)).Useful);
+    }
+
     [Theory, MemberData(nameof(AllMaps))]
     public void Jeder_Boss_kommt_auf_jeder_Karte_vor(string map) =>
         Assert.Equal(RaidDice.Bosses.Keys.Order(), Rolls(new DiceSettings(), map, 3000).SelectMany(roll => roll.Bosses).Distinct().Order());
