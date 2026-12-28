@@ -1,8 +1,13 @@
 using System;
+using System.Diagnostics;
 using System.Reflection;
+using System.Threading.Tasks;
+using Dissonance;
 using Diz.Binding;
 using EFT;
 using Fika.Core.Main.Players;
+using Fika.Core.Main.Utils;
+using Fika.Core.Networking;
 using HarmonyLib;
 using Hideout.Shared;
 using SPTushonka.Reflection.Patching;
@@ -54,4 +59,47 @@ internal class OpenMicPatch : ModulePatch
         AccessTools.Field(checker.GetType(), "_timeStates").SetValue(checker, null);
         AccessTools.Field(checker.GetType(), "_activationsLimit").SetValue(checker, (byte)0);
     }
+}
+
+/// <summary>
+/// Fika wartet beim Laden ohne Zeitlimit auf den Sprachchat. Startet der nicht, hängt der Raid für immer bei „Coop game created“.
+/// Nach Ablauf der Frist geht es deshalb ohne Sprachchat weiter.
+/// </summary>
+internal static class VoiceStart
+{
+    private static readonly TimeSpan Limit = TimeSpan.FromSeconds(20);
+
+    public static async Task Guard(Task start)
+    {
+        var clock = Stopwatch.StartNew();
+        while (!start.IsCompleted)
+        {
+            if (clock.Elapsed > Limit)
+            {
+                Plugin.LogSource.LogError($"Sprachchat startet nicht, der Raid läuft ohne ihn weiter. Mikrofon erkannt: {FikaGlobals.VOIPHandler.MicrophoneChecked}, Sprachmodul geladen: {DissonanceComms.Instance != null}");
+                // Sonst greift Fika später auf den fehlenden Sprachchat zu
+                FikaGlobals.NetworkManager.AllowVOIP = false;
+                return;
+            }
+            // Wie Fika selbst, damit es danach im Hauptthread weitergeht
+            await Task.Yield();
+        }
+        await start;
+    }
+}
+
+internal class HostVoiceStartPatch : ModulePatch
+{
+    protected override MethodBase GetTargetMethod() => AccessTools.Method(typeof(FikaServer), nameof(FikaServer.InitializeVOIP));
+
+    [PatchPostfix]
+    public static void Postfix(ref Task __result) => __result = VoiceStart.Guard(__result);
+}
+
+internal class ClientVoiceStartPatch : ModulePatch
+{
+    protected override MethodBase GetTargetMethod() => AccessTools.Method(typeof(FikaClient), nameof(FikaClient.InitializeVOIP));
+
+    [PatchPostfix]
+    public static void Postfix(ref Task __result) => __result = VoiceStart.Guard(__result);
 }

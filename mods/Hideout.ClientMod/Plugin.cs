@@ -44,6 +44,8 @@ public class Plugin : BasePlugin
         Enable(() => new RaidEventPatch());
         Enable(() => new OutbreakPatch());
         Enable(() => new OpenMicPatch());
+        Enable(() => new HostVoiceStartPatch());
+        Enable(() => new ClientVoiceStartPatch());
         ModulePatch.Summarise("Hideout Control");
 
         FikaEventDispatcher.SubscribeEvent<FikaRaidStartedEvent>(_ => TeamTracker.Begin());
