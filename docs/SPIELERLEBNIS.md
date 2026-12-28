@@ -2,7 +2,7 @@
 
 Was wir spielen wollen und woran wir messen, ob das Setup passt. Grundlage für jede Mod-Auswahl und jeden Einstellwert.
 
-Stand: 27.12.2026. Quellen: Antworten des Gastgebers (**A**), Einstellungen des alten 3.9.8-Setups (**E**), Auswertung der alten Spielstände und Raid-Aufzeichnungen (**D**). Bei Widersprüchen gilt A vor E vor D.
+Stand: 28.12.2026. Quellen: Antworten des Gastgebers (**A**), Einstellungen des alten 3.9.8-Setups (**E**), Auswertung der alten Spielstände und Raid-Aufzeichnungen (**D**). Bei Widersprüchen gilt A vor E vor D.
 
 ## Leitbild
 
@@ -99,14 +99,14 @@ Das Muster dahinter: viele Informationen im Menü, wenige Hilfen im Gefecht.
 
 ## Lücken auf SPT 5.0
 
-Mod-Ampel vom 27.12.2026: 8 von 38 Mods bereit, 4 mit Ersatz. Aktueller Stand jederzeit mit `HideoutControl ready 5.0.0`.
+Mod-Ampel vom 28.12.2026 für SPT 5.0.1: 9 von 38 Mods bereit, 4 mit Ersatz. Dazu kommen 13 Wunsch-Mods als „optional“. Aktueller Stand jederzeit mit `HideoutControl ready 5.0.1`.
 
 | Anforderung | Weg | Stand |
 |---|---|---|
 | R1 | Hideout Control: Runde, Teams, Wertung | vorhanden |
 | K1 | SAIN, altes Preset übertragen | fehlt, zuletzt SPT 4.1.3 |
 | K2 | Questing Bots, Looting Bots, Waypoints. ORBIT steht zusätzlich auf der Ampel | fehlt, BigBrain ist da |
-| K3 | APBS als Ersatz für Algorithmic Level Progression | installiert, Standardwerte |
+| K3 | APBS als Ersatz für Algorithmic Level Progression | installiert, PMC-Waffen 75 bis 100 % und PMC-Rüstung 80 bis 100 % Zustand, sonst Standardwerte |
 | V1, V2 | Eigener Raid-Würfel (`RaidDice`, `RaidDiceService`), einstellbar unter „Regeln“ | **gebaut**, am Server geprüft, im Spiel noch nicht |
 | V3 | Eigene Würfel für die Bedingungen im Raid (`RaidConditions`, `RaidConditionsService`), einstellbar unter „Regeln“, siehe [Plan](PLAN-HAENDLER-UND-RAID.md) | **gebaut**: Airdrops, Wetter, Uhrzeit, gesperrte Ausgänge, geplünderte Karte, Stromausfall, Artillerie und Zombies, am Server geprüft, im Spiel noch nicht ([Testraid](PLAN-HAENDLER-UND-RAID.md#testraid)) |
 | Q1 | Eigene Auslosung (`QuestDice`, `QuestDiceService`), einstellbar unter „Regeln“ | **gebaut**, am Server geprüft, im Spiel noch nicht |
@@ -119,7 +119,17 @@ Mod-Ampel vom 27.12.2026: 8 von 38 Mods bereit, 4 mit Ersatz. Aktueller Stand je
 | – | Seite „Was gilt?“ in Hideout Control: zeigt, welche Einstellung greift und welche überstimmt ist (`Effects`) | vorhanden, bei neuen Mods ergänzen |
 | L2 | Hideout Control: Abgleich vor jedem Start | vorhanden |
 
-Das aktive SVM-Preset „Hideout“ auf 5.0 bildet das alte noch nicht ab. Geld- und Munitionsstapel, Händler, Versteck, freie Koop-Ausgänge und Labs-Versicherung sind dort aus.
+Das aktive SVM-Preset „Hideout“ auf 5.0 bildet das alte noch nicht ab. Geldstapel (1 Mio. ₽) sind übernommen. Munitionsstapel, Händler, Versteck, freie Koop-Ausgänge und Labs-Versicherung sind dort aus.
+
+## Entscheidungen vom 28.12.2026 (A)
+
+- **Bewusst so, nicht „korrigieren“:** Sicherer Behälter ohne Filter, Kletterausgänge ohne Ausrüstung und mit Rüstung, Ausgänge mit Rucksack, Scav-Wartezeit 60 s, Flohmarkt, Item Valuation und That's Lit mit ihren jetzigen Werten.
+- **Satellite** dient nur der Aufzeichnung, die Live-Karte wird nicht benutzt.
+- **Fika:** Namensschilder klein und nur mit Namen, kein Kill-Feed, wie im alten Setup. Als Vorgabe für alle hinterlegt.
+- **Sprache im Spiel statt Discord:** Fikas eigener Voice-Chat ist beim Raid-Host an (`Allow VOIP`). Er ist räumlich, im Raid aber noch nicht getestet.
+- **Neu installiert:** Seasons Restored (nach Datum, Wetter bleibt beim eigenen Würfel), Door Randomizer mit Fika-Addon, Bring Back Concussion, Smooth Talker, Dynamic Item Weights, Chamber Ammo Info, Bot Callsigns, HandsAreNotBusy, BALL, Trader Search, Dynamic Backpacks, Realistic Insurance. Der Server startet damit, der Testraid steht aus.
+- **Vorerst nicht:** Foldables.
+- **Offen:** Bekämpfen sich KI-PMCs unter SPT 5 wirklich? Laut Server-Einstellung ja (100 % gegen die andere Fraktion, 85 % gegen die eigene), die Mod No Pmc Truce behauptet das Gegenteil. Im Testraid prüfen.
 
 ## Vorschlag für die Umsetzung
 

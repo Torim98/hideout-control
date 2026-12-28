@@ -458,6 +458,134 @@
   ]
  },
  {
+  "name": "COMET",
+  "forgeId": 3443,
+  "old": null,
+  "required": false,
+  "optional": true,
+  "obsolete": null,
+  "alternatives": [],
+  "hint": "PMCs kämpfen menschlicher, braucht SAIN"
+ },
+ {
+  "name": "Real Sound Simulation",
+  "forgeId": 3367,
+  "old": null,
+  "required": false,
+  "optional": true,
+  "obsolete": null,
+  "alternatives": [],
+  "hint": "Schall durch Räume, Wände und Türen, noch Beta"
+ },
+ {
+  "name": "Late to the Party",
+  "forgeId": 814,
+  "old": null,
+  "required": false,
+  "optional": true,
+  "obsolete": null,
+  "alternatives": [],
+  "hint": "Beute verschwindet und Türen öffnen sich im Lauf des Raids"
+ },
+ {
+  "name": "HollywoodFX",
+  "forgeId": 2003,
+  "old": null,
+  "required": false,
+  "optional": true,
+  "obsolete": null,
+  "alternatives": [],
+  "hint": "Eigener Grafikteil verträgt sich nicht mit Amands's Graphics und schaltet sich dann ab"
+ },
+ {
+  "name": "MoreBotsAPI",
+  "forgeId": 2426,
+  "old": null,
+  "required": false,
+  "optional": true,
+  "obsolete": null,
+  "alternatives": [],
+  "hint": "Grundlage für RUAF, UNTAR und Black Division"
+ },
+ {
+  "name": "RUAF Come Home!",
+  "forgeId": 2427,
+  "old": null,
+  "required": false,
+  "optional": true,
+  "obsolete": null,
+  "alternatives": [],
+  "hint": "Neutral zu BEAR, feindlich zu USEC und Scavs"
+ },
+ {
+  "name": "UNTAR Go Home!",
+  "forgeId": 2342,
+  "old": null,
+  "required": false,
+  "optional": true,
+  "obsolete": null,
+  "alternatives": [],
+  "hint": "Blauhelme, die erst warnen und dann schießen"
+ },
+ {
+  "name": "Black Division",
+  "forgeId": 2511,
+  "old": null,
+  "required": false,
+  "optional": true,
+  "obsolete": null,
+  "alternatives": [],
+  "hint": "Spawnt über das Boss-System, Zusammenspiel mit dem Raid-Würfel prüfen"
+ },
+ {
+  "name": "Continuous Load Ammo",
+  "forgeId": 2112,
+  "old": null,
+  "required": false,
+  "optional": true,
+  "obsolete": null,
+  "alternatives": [],
+  "hint": "Magazine außerhalb des Inventars laden"
+ },
+ {
+  "name": "Ammo Loading Animations",
+  "forgeId": 2681,
+  "old": null,
+  "required": false,
+  "optional": true,
+  "obsolete": null,
+  "alternatives": [],
+  "hint": "Sichtbare Animation beim Laden der Magazine"
+ },
+ {
+  "name": "Climbable Ladders",
+  "forgeId": 2649,
+  "old": null,
+  "required": false,
+  "optional": true,
+  "obsolete": null,
+  "alternatives": []
+ },
+ {
+  "name": "Battle Ambience",
+  "forgeId": 2264,
+  "old": null,
+  "required": false,
+  "optional": true,
+  "obsolete": null,
+  "alternatives": [],
+  "hint": "Ferne Gefechtsgeräusche"
+ },
+ {
+  "name": "Borkel's Realistic Night Vision",
+  "forgeId": 954,
+  "old": null,
+  "required": false,
+  "optional": true,
+  "obsolete": null,
+  "alternatives": []
+ },
+ {
   "name": "Kiki-BiggerStash",
   "forgeId": 32,
   "old": "2.5.0",
