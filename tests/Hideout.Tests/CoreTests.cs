@@ -501,6 +501,16 @@ public class VersionTests
     }
 
     [Fact]
+    public void Auswahl_enthaelt_die_installierte_Version_auch_wenn_SPT_sie_nicht_mehr_anbietet()
+    {
+        Assert.Equal(["5.0.1 · neu", "5.0.0 · installiert", "4.1.7"], SptVersions.Options(["5.0.1", "4.1.7"], "5.0.0").Select(option => option.ToString()));
+        Assert.Equal(["5.0.1 · installiert", "4.1.7"], SptVersions.Options(["5.0.1", "4.1.7"], "5.0.1").Select(option => option.ToString()));
+        Assert.Equal(["5.0.1", "4.1.7"], SptVersions.Options(["5.0.1", "4.1.7"], null).Select(option => option.ToString()));
+        // „?“ steht für eine unvollständige Installation
+        Assert.Equal(["5.0.1"], SptVersions.Options(["5.0.1"], "?").Select(option => option.ToString()));
+    }
+
+    [Fact]
     public void Ohne_Fika_keine_Empfehlung_unbekannt_blockiert_nicht()
     {
         var missing = SptVersions.Build([R("5.0.1"), R("5.0.0")], new Dictionary<string, bool?> { ["5.0.1"] = false, ["5.0.0"] = true });

@@ -11,6 +11,12 @@ public sealed record SptChoice(SptRelease Release, bool Supported, bool? Fika, b
     public override string ToString() => $"SPT {Version}" + (!Supported ? " · noch nicht unterstützt" : Fika == false ? " · Fika fehlt noch" : Recommended ? " · empfohlen" : "");
 }
 
+/// <summary>Ein Eintrag der Versionsauswahl in der Mod-Ampel.</summary>
+public sealed record VersionOption(string Version, string? Note = null)
+{
+    public override string ToString() => Note is null ? Version : $"{Version} · {Note}";
+}
+
 public static class SptVersions
 {
     public static readonly int[] FikaMods = [2357, 2326];
@@ -37,6 +43,15 @@ public static class SptVersions
         var best = list.FindIndex(choice => choice.Playable);
         if (best >= 0) list[best] = list[best] with { Recommended = true };
         return list;
+    }
+
+    /// <summary>Angebotene Versionen samt der installierten, neueste zuerst. SPT bietet je Linie nur die neueste an, die installierte fehlt dort also oft.</summary>
+    public static List<VersionOption> Options(IEnumerable<string> offered, string? installed)
+    {
+        static Version? Number(string? text) => Version.TryParse(text, out var number) ? number : null;
+        var own = Number(installed);
+        return (own is null ? offered : offered.Append(installed)).Distinct().OrderByDescending(Number)
+            .Select(version => new VersionOption(version, version == installed ? "installiert" : own is not null && Number(version) > own ? "neu" : null)).ToList();
     }
 
     /// <summary>Die gewünschte Version, sonst die neueste derselben Linie, ohne Wunsch die empfohlene.</summary>

@@ -392,8 +392,10 @@ public sealed record ReadinessRow(ReadinessItem Item, ReadinessViewModel Owner)
 public sealed partial class ReadinessViewModel(ShellViewModel shell) : PageViewModel(shell, "Mod-Ampel", Icons.Check)
 {
     public ObservableCollection<ReadinessRow> Rows { get; } = [];
-    public ObservableCollection<string> Versions { get; } = [];
-    [ObservableProperty] public partial string? Selected { get; set; }
+    public ObservableCollection<VersionOption> Versions { get; } = [];
+    private string? _listedFor;
+    [ObservableProperty] public partial VersionOption? Selected { get; set; }
+    private string? Own => Shell.HostInstall is { HasServer: true } install ? install.Version()?.Spt : null;
     [ObservableProperty] public partial string Verdict { get; set; } = "Wird geprüft …";
     [ObservableProperty] public partial string Summary { get; set; } = "";
     [ObservableProperty] public partial double Percent { get; set; }
@@ -405,24 +407,30 @@ public sealed partial class ReadinessViewModel(ShellViewModel shell) : PageViewM
 
     public override async Task Load()
     {
-        if (Versions.Count == 0)
+        var own = Own;
+        // Nach Einrichtung oder Update stimmen Auswahl und Beschriftung nicht mehr
+        if (Versions.Count == 0 || _listedFor != own)
         {
-            foreach (var release in await ReleaseService.Releases()) if (!Versions.Contains(release.FullVersion)) Versions.Add(release.FullVersion);
+            var options = SptVersions.Options((await ReleaseService.Releases()).Select(release => release.FullVersion), own);
+            Selected = null;
+            Versions.Clear();
+            foreach (var option in options) Versions.Add(option);
+            _listedFor = own;
             // Löst über OnSelectedChanged die Prüfung aus
-            Selected = Versions.Contains(Shell.Settings.TargetSpt) ? Shell.Settings.TargetSpt : Versions.FirstOrDefault();
+            Selected = options.Find(option => option.Version == (own ?? Shell.Settings.TargetSpt)) ?? options.FirstOrDefault();
         }
         else await Check();
     }
 
-    partial void OnSelectedChanged(string? value) => _ = Shell.Guard(Check);
+    partial void OnSelectedChanged(VersionOption? value) => _ = Shell.Guard(Check);
     [RelayCommand] private Task Refresh() => Shell.Guard(Check);
 
     private async Task Check()
     {
-        if (Selected is not { } spt) return;
+        if (Selected?.Version is not { } spt) return;
         var result = await ReadinessService.Check(spt);
-        if (spt != Selected) return;
-        var own = Shell.HostInstall is { HasServer: true } install ? install.Version()?.Spt : null;
+        if (spt != Selected?.Version) return;
+        var own = Own;
         var manager = own == spt ? new ModManager(Shell.HostInstall!) : null;
         InstallHint = own is null ? "Installieren geht, sobald der Server eingerichtet ist." : own != spt ? $"Installieren geht nur für deine Version, also SPT {own}." : null;
         IsCustom = !CatalogChanges.Load().IsEmpty;
@@ -432,7 +440,7 @@ public sealed partial class ReadinessViewModel(ShellViewModel shell) : PageViewM
         CanInstallAll = Rows.Any(row => row.CanInstall);
         if (manager is null) return;
         var updates = await manager.Updates(spt);
-        if (spt == Selected && updates.Count > 0) Fill(result, manager, updates);
+        if (spt == Selected?.Version && updates.Count > 0) Fill(result, manager, updates);
     }
 
     private void Fill(Readiness result, ModManager? manager, List<ForgeUpdate> updates)
@@ -469,8 +477,9 @@ public sealed partial class ReadinessViewModel(ShellViewModel shell) : PageViewM
 
     private async Task InstallMods(List<int> ids, string label)
     {
+        if (Selected?.Version is not { } spt) return;
         if (Shell.Server is { IsRunning: true }) { Shell.Show("Bitte erst den Server beenden", true); return; }
-        await Shell.Run(label, async (progress, token) => { foreach (var id in ids) await new ModManager(Shell.HostInstall!).InstallFromForge(id, Selected!, progress, token); });
+        await Shell.Run(label, async (progress, token) => { foreach (var id in ids) await new ModManager(Shell.HostInstall!).InstallFromForge(id, spt, progress, token); });
         await Shell.Guard(Check);
     }
 }
