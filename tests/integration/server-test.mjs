@@ -126,6 +126,10 @@ try {
       const tile = await get(`/${id}/${map.version}/${map.tiles[0]}_s.jpg`); assert.equal(tile.status, 200, id); const head = Buffer.from(await tile.arrayBuffer()).subarray(0, 12).toString("latin1"); assert.ok(tile.headers.get("content-type") === "image/webp" ? /^RIFF.{4}WEBP$/s.test(head) : head.startsWith("\xff\xd8"), id);
     }
     assert.ok((await json("/bigmap")).exits.some(e => e.text === "Crossroads" && !e.scav));
+    for (const id of ["bigmap", "factory4_day", "factory4_night", "interchange", "laboratory", "laboratory_dark", "lighthouse", "rezervbase", "sandbox", "sandbox_high", "shoreline", "tarkovstreets", "woods"]) {
+      const { labels, buildings, exits, min, tile, cols, rows } = await json("/" + id); assert.ok(labels.length > 10 && buildings.length > 0 && exits.every(e => Number.isFinite(e.height)), id);
+      assert.ok(labels.every(l => l.text && l.at[0] > min[0] && l.at[0] < min[0] + cols * tile && l.at[1] > min[1] && l.at[1] < min[1] + rows * tile), `${id}: Ortsname außerhalb der Karte`);
+    }
     for (const bad of ["/..%2f..", "/nix", "/bigmap/1/0_0.jpg", "/bigmap/..%2f..%2fx/0_0.jpg", "/bigmap/x/meta.json"]) assert.equal((await get(bad)).status, 404, bad);
   });
 

@@ -9,14 +9,20 @@ namespace Hideout.ServerMod;
 
 public sealed record MapEntry(string Id, string Name);
 public sealed record MapList(string? Next, List<MapEntry> Maps);
-public sealed record MapExit(string Text, bool Scav, double[] At);
+/// <param name="Height">Höhe in Metern, sagt der Seite, auf welcher Etage der Ausgang liegt.</param>
+public sealed record MapExit(string Text, bool Scav, double[] At, double Height);
 public sealed record MapZone(string Kind, double[][] Points);
-/// <param name="Group">Tag, Nacht und Level-Varianten teilen sich die Markierungen.</param>
-public sealed record MapInfo(string Id, string Name, string Group, long Version, double[] Min, double Tile, int Cols, int Rows, int Floors, List<MapExit> Exits, List<MapZone> Zones, List<string> Tiles);
+/// <summary>Ortsname. <paramref name="Bottom"/> und <paramref name="Top"/> grenzen ihn auf Etagen in dieser Höhe ein.</summary>
+public sealed record MapLabel(string Text, double[] At, int Size = 100, double? Bottom = null, double? Top = null);
+/// <param name="Group">Tag, Nacht und Level-Varianten teilen sich Markierungen und Ortsnamen.</param>
+/// <param name="Ground">Mittlere Höhe der Startpunkte.</param>
+/// <param name="Buildings">Umrisse und Etagen der Gebäude, unverändert von Satellite.</param>
+public sealed record MapInfo(string Id, string Name, string Group, long Version, double[] Min, double Tile, int Cols, int Rows, double Ground, JsonElement? Buildings, List<MapExit> Exits, List<MapZone> Zones, List<MapLabel> Labels, List<string> Tiles);
 
 /// <summary>
 /// Karte zum Planen auf dem zweiten Bildschirm, bewusst ohne jede Angabe aus dem laufenden Raid. Die Bilder stammen aus der
-/// installierten Mod Satellite (Fums, CC BY-NC 4.0) und werden nur dort gelesen.
+/// installierten Mod Satellite (Fums, CC BY-NC 4.0) und werden nur dort gelesen. Die Ortsnamen in labels.json kommen aus
+/// tarkov.dev (MIT, Copyright (c) 2019 Oskar Risberg).
 /// </summary>
 [Injectable(InjectionType.Singleton)]
 public sealed class MapService(Storage storage, RoundService rounds)
@@ -27,9 +33,13 @@ public sealed class MapService(Storage storage, RoundService rounds)
 
     private string Folder => Path.Combine(Path.GetDirectoryName(storage.Root)!, "Satellite", "maps");
 
-    public static byte[] Page()
+    private static readonly Dictionary<string, List<MapLabel>> Labels = JsonSerializer.Deserialize<Dictionary<string, List<MapLabel>>>(Resource("labels.json"), JsonSerializerOptions.Web)!;
+
+    public static byte[] Page() => Resource("map.html");
+
+    private static byte[] Resource(string name)
     {
-        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("map.html")!;
+        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(name)!;
         using var buffer = new MemoryStream();
         stream.CopyTo(buffer);
         return buffer.ToArray();
@@ -53,12 +63,18 @@ public sealed class MapService(Storage storage, RoundService rounds)
         using var places = Load(folder, "places.json");
         var root = meta.RootElement;
         var version = root.GetProperty("v").GetInt64();
-        return new MapInfo(id, NameOf(id, folder), id.StartsWith("factory4") ? "factory4" : id is "sandbox" or "sandbox_high" ? "sandbox" : id, version, Numbers(root.GetProperty("min")), root.GetProperty("tile").GetDouble(),
-            root.GetProperty("cols").GetInt32(), root.GetProperty("rows").GetInt32(), root.TryGetProperty("floors", out var floors) && floors.ValueKind == JsonValueKind.Object ? floors.GetProperty("n").GetInt32() : 0,
-            Items(places.RootElement, "exits").Select(exit => new MapExit(exit.GetProperty("text").GetString() ?? "", exit.GetProperty("scav").GetBoolean(), Numbers(exit.GetProperty("p"))[..2])).ToList(),
+        var group = GroupOf(id);
+        var heights = Items(places.RootElement, "spawns").Select(spawn => Numbers(spawn.GetProperty("p"))[2]).Order().ToList();
+        return new MapInfo(id, NameOf(id, folder), group, version, Numbers(root.GetProperty("min")), root.GetProperty("tile").GetDouble(),
+            root.GetProperty("cols").GetInt32(), root.GetProperty("rows").GetInt32(), heights.Count > 0 ? heights[heights.Count / 2] : 0,
+            root.TryGetProperty("floors", out var floors) && floors.ValueKind == JsonValueKind.Object && floors.TryGetProperty("buildings", out var buildings) ? buildings.Clone() : null,
+            Items(places.RootElement, "exits").Select(exit => new MapExit(exit.GetProperty("text").GetString() ?? "", exit.GetProperty("scav").GetBoolean(), Numbers(exit.GetProperty("p"))[..2], Numbers(exit.GetProperty("p"))[2])).ToList(),
             Items(root, "zones").Select(zone => new MapZone(zone.GetProperty("k").GetString() ?? "", zone.GetProperty("p").EnumerateArray().Select(Numbers).ToArray())).ToList(),
+            Labels.GetValueOrDefault(group.StartsWith("laboratory") ? "laboratory" : group) ?? [],
             Open(folder, version).Tiles.Keys.Where(name => !name.EndsWith("_s", StringComparison.Ordinal)).ToList());
     }
+
+    private static string GroupOf(string id) => id.StartsWith("factory4") ? "factory4" : id is "sandbox" or "sandbox_high" ? "sandbox" : id;
 
     public byte[]? Tile(string id, string version, string name)
     {

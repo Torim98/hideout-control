@@ -11,6 +11,7 @@
     <!-- Mitkompiliert statt referenziert: Der Modlader soll genau eine DLL finden -->
     <Compile Include="..\..\src\Hideout.Shared\*.cs" LinkBase="Shared" />
     <EmbeddedResource Include="map.html" LogicalName="map.html" />
+    <EmbeddedResource Include="labels.json" LogicalName="labels.json" />
     <PackageReference Include="SPTushonka.Common" Version="5.0.0" ExcludeAssets="runtime" />
     <PackageReference Include="SPTushonka.DI" Version="5.0.0" ExcludeAssets="runtime" />
     <PackageReference Include="SPTushonka.Reflection" Version="5.0.0" ExcludeAssets="runtime" />

@@ -13,7 +13,7 @@ select,button,input[type=text]{width:100%;background:var(--card);color:var(--fg)
 button{cursor:pointer}button:hover,select:hover{border-color:var(--accent)}
 label{display:flex;gap:8px;align-items:center;padding:3px 0;cursor:pointer}input{accent-color:var(--accent)}
 .colors,.floors{display:flex;gap:6px;flex-wrap:wrap}.colors button{width:30px;height:30px;padding:0;border-radius:50%;border:2px solid transparent}.colors button.on{border-color:#fff}
-.floors button{width:auto;padding:5px 9px}.floors button.on{background:var(--accent);color:#14140f}
+.floors{flex-direction:column;gap:3px}.floors button{padding:5px 9px;text-align:left}.floors button.on{background:var(--accent);color:#14140f}
 small,.muted{color:var(--muted)}main{position:relative;overflow:hidden}canvas{position:absolute;inset:0;width:100%;height:100%;cursor:grab;touch-action:none}canvas.moving{cursor:grabbing}
 #edit{position:absolute;display:none;width:230px;background:var(--card);border:1px solid var(--accent);padding:10px;gap:8px;flex-direction:column}
 #edit.open{display:flex}#edit div{display:flex;gap:8px}#error{position:absolute;inset:0;margin:auto;width:min(480px,90%);height:max-content;text-align:center;font-size:16px}
@@ -26,14 +26,15 @@ footer{margin-top:auto;font-size:12px;color:var(--muted)}a{color:var(--accent)}
   <h1>Karte</h1>
   <div><h2>Karte wählen</h2><select id="maps"></select></div>
   <div><h2>Anzeigen</h2>
+    <label><input type="checkbox" id="names" checked>Ortsnamen</label>
     <label><input type="checkbox" id="pmc" checked>Ausgänge für PMCs</label>
     <label><input type="checkbox" id="scav">Ausgänge für Scavs</label>
     <label><input type="checkbox" id="danger">Minen und Scharfschützen</label>
     <label><input type="checkbox" id="marks" checked>Eigene Markierungen</label></div>
-  <div id="floorbox"><h2>Stockwerk</h2><div class="floors" id="floors"></div></div>
+  <div id="floorbox"><h2>Etage</h2><div class="floors" id="floors"></div><p class="muted">Gilt für alle Gebäude zugleich. Bild auf und Bild ab wechseln die Etage.</p></div>
   <div><h2>Markierung</h2><div class="colors" id="colors"></div><p class="muted">Doppelklick auf die Karte setzt eine Markierung, Klick darauf ändert sie, Ziehen verschiebt sie.</p>
     <button id="clear">Alle dieser Karte löschen</button></div>
-  <footer>Zeigt keine Daten aus dem Raid. Welche Ausgänge offen sind, steht im Spiel. Markierungen bleiben in diesem Browser.<br><br>Map scans by Fums (Satellite), <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener">CC BY-NC 4.0</a></footer>
+  <footer>Zeigt keine Daten aus dem Raid. Welche Ausgänge offen sind, steht im Spiel. Markierungen bleiben in diesem Browser.<br><br>Map scans by Fums (Satellite), <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener">CC BY-NC 4.0</a>. Ortsnamen von <a href="https://tarkov.dev" target="_blank" rel="noopener">tarkov.dev</a> (MIT)</footer>
 </aside>
 <main><canvas id="view"></canvas><div id="edit"><input type="text" id="text" maxlength="60" placeholder="Beschriftung"><div><button id="ok">Fertig</button><button id="remove">Löschen</button></div></div><div id="error"></div></main>
 <script>
@@ -41,13 +42,95 @@ footer{margin-top:auto;font-size:12px;color:var(--muted)}a{color:var(--accent)}
 const $ = id => document.getElementById(id), canvas = $("view"), ctx = canvas.getContext("2d");
 const COLORS = ["#e5484d", "#f2a33a", "#f5e04e", "#58b368", "#4aa3df", "#b07be0"];
 const store = { get(key, standard) { try { return JSON.parse(localStorage.getItem("hideout-" + key)) ?? standard; } catch { return standard; } }, set(key, value) { try { localStorage.setItem("hideout-" + key, JSON.stringify(value)); } catch { } } };
-let map = null, marks = [], images = new Map(), view = { x: 0, y: 0, z: 1 }, floor = 0, color = COLORS[0], selected = null, drag = null, planned = false;
-const pointers = new Map();
+let map = null, marks = [], images = new Map(), view = { x: 0, y: 0, z: 1 }, level = 0, color = COLORS[0], selected = null, drag = null, planned = false;
+const pointers = new Map(), SKY = "sky";
+// Karten, die im Grunde ein einziges Gebäude sind: feste Höhen je Etage, die übrigen rechnen je Gebäude ab seinem Eingang
+const HEIGHTS = {
+  factory4: [[-1, -2.6, "Tunnel"], [0, 0.2], [1, 3.6], [2, 7.4]], factory_event: [[-1, -2.6, "Tunnel"], [0, 0.2], [1, 4.1], [2, 7.6]],
+  laboratory: [[-1, -4], [0, 0.1], [1, 4.2]], labyrinth: [[0, 0.1], [1, 4.2]],
+  interchange: [[-1, 16], [0, 21.4, "Parkhaus"], [1, 27.1, "Erste Ladenebene"], [2, 36.6, "Zweite Ladenebene"]],
+  icebreaker: [10.3, 13, 15.7, 18.4, 21.1, 23.8, 26.5, 29.2, 31.9, 34.6, 40].map((height, i) => [i - 3, height, i === 3 ? "Hauptdeck" : `Deck ${i > 3 ? "+" : "−"}${Math.abs(i - 3)}`])
+};
+const CELLAR = { rezervbase: "Bunker", woods: "Bunker" };
 
 const toScreen = ([x, y]) => [(x - view.x) * view.z + canvas.clientWidth / 2, (view.y - y) * view.z + canvas.clientHeight / 2];
 const toWorld = (sx, sy) => [(sx - canvas.clientWidth / 2) / view.z + view.x, view.y - (sy - canvas.clientHeight / 2) / view.z];
 const draw = () => { if (!planned) { planned = true; requestAnimationFrame(() => { planned = false; paint(); }); } };
 const save = () => store.set("marks-" + map.group, marks);
+
+/** Etage je Stockwerksnummer eines Gebäudes, 0 ist die mit dem Eingang. Alles darunter ist eine Etage, auch wenn es in Stufen abfällt. */
+function storeys(building, fixed) {
+  const main = new Map();
+  for (const part of building.parts) if (!(main.get(part.n)?.a > part.a)) main.set(part.n, part);
+  const floors = [...main].map(([n, part]) => ({ n, h: part.h })).sort((a, b) => a.h - b.h), result = new Map();
+  if (fixed) {
+    for (const { n, h } of floors) result.set(n, fixed.reduce((best, entry) => Math.abs(entry[1] - h) < Math.abs(best[1] - h) ? entry : best)[0]);
+    return result;
+  }
+  const outside = building.g ?? map.ground, up = floors.filter(entry => entry.h >= outside - 2.5);
+  const ground = main.get(building.gn)?.h ?? (up.length ? up.reduce((best, entry) => Math.abs(entry.h - outside) < Math.abs(best.h - outside) ? entry : best).h : building.g === undefined ? floors[0].h : Infinity);
+  let storey = 0, below = ground;
+  for (const { n, h } of floors) {
+    if (h < ground - 1.8) { result.set(n, -1); continue; }
+    // Bis 2,2 m ist es dieselbe Etage mit Stufe, sehr hohe Schritte überspringen welche
+    if (h - below >= 2.2) { storey += Math.max(1, Math.round((h - below) / 5)); below = h; }
+    result.set(n, storey);
+  }
+  return result;
+}
+
+const inside = (loops, [x, y]) => {
+  let result = false;
+  for (const l of loops) for (let i = 0, j = l.length - 2; i < l.length; j = i, i += 2) if ((l[i + 1] > y) !== (l[j + 1] > y) && x < l[i] + (l[j] - l[i]) * (y - l[i + 1]) / (l[j + 1] - l[i + 1])) result = !result;
+  return result;
+};
+
+/** Ordnet Gebäudeteile, Ausgänge und Ortsnamen den Etagen zu. */
+function prepare() {
+  const fixed = HEIGHTS[map.group] ?? (map.group.startsWith("laboratory") ? HEIGHTS.laboratory : null);
+  map.levels = new Map(); const area = new Map(), size = building => building.parts.reduce((sum, part) => sum + part.a, 0);
+  // Auf Interchange gelten die festen Höhen nur für das Einkaufszentrum
+  const mall = map.group === "interchange" ? map.buildings?.reduce((best, building) => size(building) > size(best) ? building : best) : null;
+  for (const building of map.buildings ?? []) {
+    building.storeys = storeys(building, !mall || building === mall ? fixed : null);
+    for (const part of building.parts) {
+      const at = building.storeys.get(part.n); area.set(at, (area.get(at) ?? 0) + part.a);
+      if (!map.levels.has(at)) map.levels.set(at, new Map());
+      const layers = map.levels.get(at);
+      if (!layers.has(part.n)) layers.set(part.n, { path: new Path2D(), walls: new Path2D(), tiles: new Set() });
+      const layer = layers.get(part.n); let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+      const sizes = part.l.map(l => { let sum = 0; for (let i = 0, j = l.length - 2; i < l.length; j = i, i += 2) sum += l[j] * l[i + 1] - l[i] * l[j + 1]; return sum / 2; });
+      const outer = Math.sign(sizes.reduce((best, value) => Math.abs(value) > Math.abs(best) ? value : best, 0));
+      part.l.forEach((l, index) => {
+        // Löcher laufen andersherum. Die kleinen um Container und Säulen zeigen im Bild die Sache selbst und bleiben deshalb drin,
+        // im Erdgeschoss auch größere wie die Silos, weiter oben blickt man durch sie in die Halle darunter
+        const hole = Math.sign(sizes[index]) !== outer, large = Math.abs(sizes[index]) > (hole && at === 0 ? 400 : 60);
+        for (let i = 0; i < l.length; i += 2) { x0 = Math.min(x0, l[i]); x1 = Math.max(x1, l[i]); y0 = Math.min(y0, l[i + 1]); y1 = Math.max(y1, l[i + 1]); }
+        for (const path of [large || !hole ? layer.path : null, large ? layer.walls : null]) if (path) {
+          for (let i = 0; i < l.length; i += 2) i ? path.lineTo(l[i], l[i + 1]) : path.moveTo(l[i], l[i + 1]);
+          path.closePath();
+        }
+      });
+      const cell = (value, axis) => Math.floor((value - map.min[axis]) / map.tile);
+      for (let col = cell(x0, 0); col <= cell(x1, 0); col++) for (let row = cell(y0, 1); row <= cell(y1, 1); row++) if (map.tiles.has(`${col}_${row}_f${part.n}`)) layer.tiles.add(`${col}_${row}`);
+    }
+  }
+  for (const [at, layers] of map.levels) map.levels.set(at, new Map([...layers].sort((a, b) => a[0] - b[0])));
+  map.steps = [...map.levels.keys()].filter(at => at === 0 || area.get(at) >= 40).sort((a, b) => b - a);
+  map.nameOf = at => at === SKY ? "Luftbild mit Dächern" : fixed?.find(entry => entry[0] === at)?.[2] ?? (at < 0 ? CELLAR[map.group] ?? "Untergeschoss" : at ? `${at}. Obergeschoss` : "Erdgeschoss");
+  const around = at => (map.buildings ?? []).filter(building => inside(building.l, at));
+  for (const exit of map.exits) {
+    const under = around(exit.at).flatMap(building => building.parts.filter(part => part.h <= exit.height + 1 && exit.height < part.t && inside(part.l, exit.at)).map(part => ({ h: part.h, at: building.storeys.get(part.n) })));
+    exit.level = under.length ? under.reduce((best, part) => part.h > best.h ? part : best).at : null;
+  }
+  for (const name of map.labels) {
+    if (name.bottom == null && name.top == null) continue;
+    const levels = new Set(fixed ? fixed.filter(([, height]) => height >= (name.bottom ?? -1e9) - 1 && height <= (name.top ?? 1e9) + 1).map(([at]) => at) : around(name.at).flatMap(building => building.parts.filter(part => part.h >= (name.bottom ?? -1e9) - 1 && part.h <= (name.top ?? 1e9) + 1).map(part => building.storeys.get(part.n))));
+    if (levels.size) name.levels = levels;
+  }
+  map.indoor = !!fixed && map.group !== "interchange";
+  map.labels.sort((a, b) => b.size - a.size);
+}
 
 function image(name) {
   let entry = images.get(name);
@@ -67,9 +150,24 @@ function tile(name, x, y, size) {
   if (picture) ctx.drawImage(picture, x, y, size + 0.6, size + 0.6);
 }
 
-function label(text, x, y, tint) {
-  ctx.font = "600 13px system-ui,sans-serif"; ctx.lineWidth = 4; ctx.lineJoin = "round"; ctx.strokeStyle = "#0c0d0ce0"; ctx.fillStyle = tint;
+function label(text, x, y, tint, size = 13) {
+  ctx.font = `600 ${size}px system-ui,sans-serif`; ctx.lineWidth = 4; ctx.lineJoin = "round"; ctx.strokeStyle = "#0c0d0ce0"; ctx.fillStyle = tint;
   ctx.strokeText(text, x, y); ctx.fillText(text, x, y);
+}
+
+/** Legt eine Etage über das Bild, zugeschnitten auf ihre Mauern. Außerhalb davon sind die Bilder von Satellite nur graue Fläche. */
+function paintLevel(at, outline) {
+  const ratio = devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight, size = map.tile * view.z, [ox, oy] = toScreen([0, 0]);
+  for (const [n, layer] of map.levels.get(at) ?? []) {
+    const world = () => ctx.setTransform(ratio * view.z, 0, 0, -ratio * view.z, ratio * ox, ratio * oy), screen = () => ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    ctx.save(); world(); ctx.clip(layer.path); screen();
+    for (const place of layer.tiles) {
+      const [col, row] = place.split("_"), [x, y] = toScreen([map.min[0] + col * map.tile, map.min[1] + (+row + 1) * map.tile]);
+      if (x < w && y < h && x + size > 0 && y + size > 0) tile(`${place}_f${n}`, x, y, size);
+    }
+    ctx.restore();
+    if (outline) { world(); ctx.lineWidth = 1.5 / view.z; ctx.strokeStyle = "#e8dfc0b0"; ctx.stroke(layer.walls); screen(); }
+  }
 }
 
 function paint() {
@@ -83,8 +181,12 @@ function paint() {
     const [x, y] = toScreen([map.min[0] + col * map.tile, map.min[1] + (row + 1) * map.tile]);
     if (x > w || y > h || x + size < 0 || y + size < 0) continue;
     tile(`${col}_${row}`, x, y, size);
-    if (floor) tile(`${col}_${row}_f${floor}`, x, y, size);
   }
+  if (level === 0 && map.indoor) { ctx.fillStyle = "#0c0d0c90"; ctx.fillRect(0, 0, w, h); }
+  if (level !== SKY) paintLevel(0, level === 0);
+  if (level !== SKY && level !== 0) { ctx.fillStyle = "#0c0d0ca8"; ctx.fillRect(0, 0, w, h); paintLevel(level, true); }
+  // Beschriftungen, die sich überdecken würden, erscheinen erst beim Hineinzoomen
+  const taken = [], free = (x, y, width, height) => !taken.some(box => x < box[0] + box[2] && box[0] < x + width && y < box[1] + box[3] && box[1] < y + height);
   if ($("danger").checked) for (const zone of map.zones) {
     ctx.beginPath(); zone.points.forEach((p, i) => { const [x, y] = toScreen(p); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.closePath();
     ctx.fillStyle = zone.kind === "mine" ? "#e5484d40" : "#f2a33a33"; ctx.strokeStyle = zone.kind === "mine" ? "#e5484d" : "#f2a33a"; ctx.lineWidth = 1.5; ctx.fill(); ctx.stroke();
@@ -96,12 +198,23 @@ function paint() {
     if (named.some(other => other.text === exit.text && Math.hypot(other.at[0] - exit.at[0], other.at[1] - exit.at[1]) < 15)) continue;
     named.push(exit);
     ctx.beginPath(); ctx.arc(x, y, 7, 0, 7); ctx.fillStyle = exit.scav ? "#f2a33a" : "#58d06f"; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = "#0c0d0c"; ctx.stroke();
-    label(exit.text, x + 11, y + 4, exit.scav ? "#ffd08a" : "#b5f5c0");
+    const away = level === SKY || exit.level === null || exit.level === level ? "" : exit.level > level ? " ▲" : " ▼";
+    label(exit.text + away, x + 11, y + 4, exit.scav ? "#ffd08a" : "#b5f5c0");
+    taken.push([x - 9, y - 10, ctx.measureText(exit.text + away).width + 22, 20]);
   }
   if ($("marks").checked) for (const mark of marks) {
     const [x, y] = toScreen(mark.at);
     ctx.beginPath(); ctx.arc(x, y - 16, 8, Math.PI * 0.85, Math.PI * 0.15); ctx.lineTo(x, y); ctx.closePath(); ctx.fillStyle = mark.color; ctx.fill(); ctx.lineWidth = mark === selected ? 3 : 1.5; ctx.strokeStyle = mark === selected ? "#fff" : "#0c0d0c"; ctx.stroke();
     if (mark.text) label(mark.text, x + 12, y - 12, "#fff");
+    taken.push([x - 9, y - 26, 21 + (mark.text ? ctx.measureText(mark.text).width : 0), 28]);
+  }
+  if ($("names").checked) for (const name of map.labels) {
+    if (name.levels && !name.levels.has(level === SKY ? 0 : level)) continue;
+    const [x, y] = toScreen(name.at), size = name.size < 80 ? 11 : name.size < 100 ? 12 : 14;
+    if (x < -100 || y < -20 || x > w + 100 || y > h + 20) continue;
+    ctx.font = `600 ${size}px system-ui,sans-serif`; const width = ctx.measureText(name.text).width, box = [x - width / 2 - 4, y - size / 2 - 3, width + 8, size + 6];
+    if (!free(...box)) continue;
+    taken.push(box); label(name.text, x - width / 2, y + size * 0.35, "#fff", size);
   }
   if (selected) { const [x, y] = toScreen(selected.at); $("edit").style.left = Math.max(8, Math.min(x + 14, w - 240)) + "px"; $("edit").style.top = Math.max(8, Math.min(y + 10, h - 100)) + "px"; }
 }
@@ -161,7 +274,7 @@ $("text").addEventListener("keydown", event => { if (event.key === "Enter" || ev
 $("ok").onclick = () => select(null);
 $("remove").onclick = () => { marks = marks.filter(mark => mark !== selected); save(); select(null); };
 $("clear").onclick = () => { if (map && marks.length && confirm(`Alle ${marks.length} Markierungen auf ${map.name} löschen?`)) { marks = []; save(); select(null); } };
-for (const id of ["pmc", "scav", "danger", "marks"]) {
+for (const id of ["names", "pmc", "scav", "danger", "marks"]) {
   $(id).checked = store.get("show-" + id, $(id).checked);
   $(id).addEventListener("change", () => { store.set("show-" + id, $(id).checked); if (id === "marks") select(null); draw(); });
 }
@@ -171,22 +284,36 @@ for (const tint of COLORS) {
   $("colors").append(button);
 }
 function showFloors() {
-  $("floorbox").hidden = !map.floors; $("floors").replaceChildren();
-  for (let level = 0; level <= map.floors; level++) {
-    const button = document.createElement("button"); button.textContent = level ? level : "Dach"; button.classList.toggle("on", level === floor);
-    button.onclick = () => { floor = level; showFloors(); draw(); }; $("floors").append(button);
+  $("floorbox").hidden = !map.steps.length; $("floors").replaceChildren();
+  for (const at of [SKY, ...map.steps]) {
+    const button = document.createElement("button"); button.textContent = map.nameOf(at); button.classList.toggle("on", at === level);
+    button.onclick = () => { level = at; showFloors(); draw(); }; $("floors").append(button);
   }
+  $("names").disabled = !map.labels.length; $("names").parentElement.title = map.labels.length ? "" : "Für diese Karte gibt es keine Ortsnamen";
 }
+addEventListener("keydown", event => {
+  const step = { PageUp: -1, PageDown: 1 }[event.key];
+  if (!step || !map?.steps.length) return;
+  event.preventDefault();
+  const all = [SKY, ...map.steps], next = all[all.indexOf(level) + step];
+  if (next !== undefined) { level = next; showFloors(); draw(); }
+});
 const load = async path => { const answer = await fetch(path); if (!answer.ok) throw new Error((await answer.json().catch(() => ({}))).error ?? `Fehler ${answer.status}`); return answer.json(); };
-const fail = error => { $("error").textContent = error.message; };
+const fail = error => { $("error").textContent = error instanceof TypeError ? "Der Server antwortet nicht. Läuft er wieder, die Seite neu laden." : error.message; };
 
 async function open(id) {
   const next = await load(`map/${encodeURIComponent(id)}`);
   next.tiles = new Set(next.tiles); images = new Map(); select(null);
-  const width = next.cols * next.tile, height = next.rows * next.tile;
-  next.fit = Math.min(canvas.clientWidth / width, canvas.clientHeight / height);
-  map = next; floor = 0; marks = store.get("marks-" + map.group, []);
-  view = { x: map.min[0] + width / 2, y: map.min[1] + height / 2, z: map.fit };
+  // Der Ausschnitt richtet sich nach dem bespielten Teil, die Bilder reichen meist weit darüber hinaus
+  const spots = [...next.exits.map(exit => exit.at), ...next.labels.map(name => name.at), ...(next.buildings ?? []).flatMap(building => building.l.flatMap(l => l.flatMap((x, i) => i % 2 ? [] : [[x, l[i + 1]]])))];
+  const edge = (axis, count) => {
+    const low = next.min[axis], high = low + count * next.tile, all = spots.map(at => at[axis]);
+    return all.length ? [Math.max(low, all.reduce((a, b) => Math.min(a, b)) - 15), Math.min(high, all.reduce((a, b) => Math.max(a, b)) + 15)] : [low, high];
+  };
+  const [x0, x1] = edge(0, next.cols), [y0, y1] = edge(1, next.rows);
+  next.fit = Math.min(canvas.clientWidth / (x1 - x0), canvas.clientHeight / (y1 - y0));
+  map = next; prepare(); level = map.steps.length ? 0 : SKY; marks = store.get("marks-" + map.group, []);
+  view = { x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: map.fit };
   $("maps").value = id; document.title = `${map.name} · Hideout Control`; history.replaceState(null, "", "#" + id); $("error").textContent = "";
   showFloors(); draw();
 }
