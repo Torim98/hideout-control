@@ -61,6 +61,11 @@
             <TextBlock Grid.Column="2" Classes="muted" Margin="10,0,0,0" Text="{Binding Sum}" VerticalAlignment="Center"/></Grid></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
           <Button Command="{Binding ResetSharesCommand}" Content="Vorgabe wiederherstellen"/>
         </StackPanel></StackPanel></Border>
+      <Border Classes="card"><StackPanel Spacing="10"><local:Caps Classes="h2" Text="Namen der KI-PMCs"/>
+        <TextBlock Classes="muted" Text="Ein Name je Zeile, bis 40 Zeichen. Gilt nach einem Neustart des Servers. Die Namenslisten von SVM und Bot Callsigns wirken unter SPT 5 nicht."/>
+        <TextBox Height="220" AcceptsReturn="True" TextWrapping="NoWrap" Text="{Binding BotNames}"/>
+        <TextBlock Classes="muted" Text="{Binding NamesInfo}"/>
+        <CheckBox IsChecked="{Binding OnlyOwnNames}" Content="Nur eigene Namen, die von SPT weglassen"/></StackPanel></Border>
       <Border Classes="card"><StackPanel Spacing="10"><local:Caps Classes="h2" Text="Zufällige Quests"/><CheckBox IsChecked="{Binding QuestsOn}" Content="Aufgaben der Händler auslosen"/>
         <StackPanel Spacing="6" IsEnabled="{Binding QuestsOn}">
           <TextBlock Classes="muted" Text="Alle Spieler bekommen dieselben Aufgaben und können sie zusammen spielen. Angaben in Prozent. Geänderte Werte gelten ab der nächsten Auslosung, nur die Erfahrung sofort. Story-Quests und Boss-Jagden bleiben original, Anfängerquests verlangen nichts Seltenes."/>

@@ -22,6 +22,9 @@ public sealed record OldValue(string Id, JsonNode? Value, JsonNode? Current);
 /// </summary>
 public sealed class GameSettings(SptInstall install)
 {
+    /// <summary>Einstellungen der eigenen Client-Mod. BepInEx ergänzt fehlende Werte selbst, die Datei darf also schon vor dem ersten Start entstehen.</summary>
+    public const string OwnMod = "io.github.torim98.hideoutcontrol.cfg";
+
     public static readonly GameField[] Fields =
     [
         new("Control.ini", "MouseSensitivity", "Maus", "Empfindlichkeit", ConfigKind.Number, "0.5", 0.01, 5, 0.01),
@@ -50,6 +53,9 @@ public sealed class GameSettings(SptInstall install)
         new("Sound.ini", "MusicVolume", "Ton", "Musik", ConfigKind.Number, "0", 0, 100),
         new("Sound.ini", "HideoutVolume", "Ton", "Hideout", ConfigKind.Number, "50", 0, 100),
         new("Sound.ini", "BinauralSound", "Ton", "Räumlicher Klang", ConfigKind.Flag, "false"),
+        new("Sound.ini", "VoipEnabled", "Sprachchat", "Sprachchat im Raid", ConfigKind.Flag, "true", Note: "Mitspieler hören dich aus deiner Richtung, je nach Entfernung und Wänden. Der Host des Raids muss dafür in Fika „Allow VOIP“ einschalten."),
+        new(OwnMod, "Voice/OpenMic", "Sprachchat", "Ohne Sprechtaste sprechen", ConfigKind.Flag, "false", Note: "Dein Mikrofon ist im Raid offen und sendet, sobald du sprichst. Die Sprechtaste (Vorgabe K) schaltet stumm, noch einmal kurz tippen schaltet wieder frei."),
+        new("Sound.ini", "VoiceChatVolume", "Sprachchat", "Lautstärke", ConfigKind.Number, "100", 0, 100),
         new("PostFx.ini", "EnablePostFx", "PostFX", "PostFX an", ConfigKind.Flag, "false"),
         new("PostFx.ini", "Brightness", "PostFX", "Helligkeit", ConfigKind.Number, "0", -100, 100),
         new("PostFx.ini", "Saturation", "PostFX", "Sättigung", ConfigKind.Number, "0", -100, 100),
@@ -60,6 +66,7 @@ public sealed class GameSettings(SptInstall install)
     private sealed record Waiting(Dictionary<string, string> Values, JsonObject? Bindings, Dictionary<string, JsonNode?>? Extras = null);
 
     public string Folder => Path.Combine(install.User, "sptSettings");
+    private string PathOf(string file) => file == OwnMod ? Path.Combine(install.Root, "BepInEx", "config", file) : Path.Combine(Folder, file);
     private string WaitingPath => Path.Combine(install.State, "spieleinstellungen.json");
     public bool HasWaiting => File.Exists(WaitingPath);
 
@@ -67,7 +74,7 @@ public sealed class GameSettings(SptInstall install)
     public List<ConfigEntry> Load()
     {
         var waiting = CoreJson.Load<Waiting>(WaitingPath)?.Values ?? [];
-        var files = Fields.Select(field => field.File).Distinct().ToDictionary(file => file, file => Path.Combine(Folder, file) is var path && File.Exists(path) ? Values(path) : null);
+        var files = Fields.Select(field => field.File).Distinct().ToDictionary(file => file, file => PathOf(file) is var path && File.Exists(path) ? Values(path) : null);
         var result = new List<ConfigEntry>();
         foreach (var field in Fields)
         {
@@ -101,7 +108,8 @@ public sealed class GameSettings(SptInstall install)
         var (values, extras, bindings) = (new Dictionary<string, string>(waiting.Values), new Dictionary<string, JsonNode?>(waiting.Extras ?? []), waiting.Bindings);
         foreach (var file in values.Keys.Concat(extras.Keys).Select(id => id.Split('/')[0]).Append("Control.ini").Distinct().ToList())
         {
-            var path = Path.Combine(Folder, file);
+            var path = PathOf(file);
+            if (file == OwnMod && !File.Exists(path)) { Directory.CreateDirectory(Path.GetDirectoryName(path)!); File.WriteAllText(path, OwnDefaults()); }
             if (!File.Exists(path)) continue;
             var before = File.ReadAllText(path);
             var own = values.Where(pair => pair.Key.StartsWith(file + "/", StringComparison.Ordinal)).ToDictionary(pair => pair.Key[(file.Length + 1)..], pair => pair.Value);
@@ -225,7 +233,11 @@ public sealed class GameSettings(SptInstall install)
         return result.Count > 0 ? result : throw new HideoutException("In diesem Ordner liegen keine Tarkov-Einstellungen (Control.ini, Game.ini, …)");
     }
 
-    private static Dictionary<string, string> Values(string path) => ConfigDocument.Load(path).Entries.Where(entry => entry.Section.Length == 0).DistinctBy(entry => entry.Key).ToDictionary(entry => entry.Key, entry => entry.Value);
+    private static string OwnDefaults() => string.Join("\n", Fields.Where(field => field.File == OwnMod).Select(field => (Path: field.Key.Split('/'), field.Fallback)).GroupBy(field => field.Path[0])
+        .Select(section => $"[{section.Key}]\n\n{string.Concat(section.Select(field => $"{field.Path[1]} = {field.Fallback}\n"))}"));
+
+    private static Dictionary<string, string> Values(string path) => ConfigDocument.Load(path).Entries.Where(entry => entry.Section.Length == 0 || path.EndsWith(".cfg", StringComparison.Ordinal))
+        .Select(entry => (Key: entry.Section.Length == 0 ? entry.Key : entry.Id, entry.Value)).DistinctBy(entry => entry.Key).ToDictionary(entry => entry.Key, entry => entry.Value);
 
     private static JsonObject? ReadBindings(string folder)
     {

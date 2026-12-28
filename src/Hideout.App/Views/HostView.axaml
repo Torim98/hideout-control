@@ -50,6 +50,11 @@
           <TextBlock Classes="muted" Text="Der Code enthält Adresse, Schlüssel und Zertifikat. Deine Freunde fügen ihn in Hideout Control ein."/>
           <StackPanel Orientation="Horizontal" Spacing="10"><TextBox Width="220" Text="{Binding Address}" PlaceholderText="Deine ZeroTier-IP"/><Button Classes="primary" Command="{Binding CopyInviteCommand}" Content="Einladungscode kopieren"/></StackPanel>
         </StackPanel></Border>
+        <Border Classes="card"><StackPanel Spacing="10">
+          <local:Caps Classes="h2" Text="Kennwort der SPT-Weboberfläche"/>
+          <TextBlock Classes="muted" Text="Ändert das Kennwort des Benutzers „spt“, mindestens 8 Zeichen. Dafür muss der Server laufen. Mitspieler brauchen es nicht."/>
+          <StackPanel Orientation="Horizontal" Spacing="10" IsEnabled="{Binding Ready}"><TextBox Width="220" PasswordChar="●" Text="{Binding NewPassword}" PlaceholderText="Neues Kennwort"/><TextBox Width="220" PasswordChar="●" Text="{Binding RepeatedPassword}" PlaceholderText="Wiederholen"/><Button Command="{Binding ChangePasswordCommand}" Content="Kennwort ändern"/></StackPanel>
+        </StackPanel></Border>
         <StackPanel Orientation="Horizontal" Spacing="10"><ToggleButton IsChecked="{Binding ShowLog}" Content="Server-Log"/><Button Command="{Binding OpenWebCommand}" IsEnabled="{Binding Ready}" Content="SPT-Weboberfläche"/><Button Command="{Binding OpenFolderCommand}" Content="Ordner öffnen"/></StackPanel>
         <Border Classes="card" Padding="6" Height="360" IsVisible="{Binding ShowLog}"><ListBox x:Name="LogList" ItemsSource="{Binding Log}" Background="Transparent">
           <ListBox.Styles><Style Selector="ListBoxItem"><Setter Property="Padding" Value="8,1"/><Setter Property="MinHeight" Value="0"/></Style></ListBox.Styles>

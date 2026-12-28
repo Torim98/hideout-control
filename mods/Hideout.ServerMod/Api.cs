@@ -6,6 +6,8 @@ using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Servers;
 using SPTarkov.Server.Core.Servers.Http;
 using SPTarkov.Server.Core.Utils;
+using SPTarkov.Server.Core.Models.Spt.Config;
+using SPTarkov.Server.Web.Services;
 
 namespace Hideout.ServerMod;
 
@@ -14,7 +16,7 @@ namespace Hideout.ServerMod;
 /// /hideout/client/* für die Client-Mod, ausgewiesen über die Spielsitzung
 /// </summary>
 [Injectable(TypePriority = 0)]
-public sealed class Api(Storage storage, SyncService sync, RoundService rounds, WorldTweaks world, StashService stash, QuestDiceService quests, TraderDiceService traders, FenceTweaks fence, RaidConditionsService conditions, OutbreakService outbreaks, SaveServer saveServer, IHostApplicationLifetime lifetime,
+public sealed class Api(Storage storage, SyncService sync, RoundService rounds, WorldTweaks world, StashService stash, QuestDiceService quests, TraderDiceService traders, FenceTweaks fence, RaidConditionsService conditions, OutbreakService outbreaks, SaveServer saveServer, AuthService accounts, HttpConfig http, IHostApplicationLifetime lifetime,
     ISptLogger<Api> logger) : IHttpListener
 {
     private static readonly DateTimeOffset Started = DateTimeOffset.UtcNow;
@@ -75,6 +77,14 @@ public sealed class Api(Storage storage, SyncService sync, RoundService rounds, 
                 break;
             case "POST /api/draw": await Send(context, rounds.DrawTeams(await Read<List<string>>(context, token))); break;
             case "POST /api/map": await Send(context, rounds.DrawMap()); break;
+            case "POST /api/password":
+                var wanted = (await Read<PasswordChange>(context, token)).Password;
+                var user = http.WebAuthenticationConfig.DefaultUser.Username;
+                var result = string.IsNullOrWhiteSpace(wanted) || wanted.Length < PasswordChange.Shortest ? PasswordResult.Invalid
+                    : await accounts.TryUpdateUserPassword(user, wanted) ? PasswordResult.Changed : PasswordResult.Starting;
+                if (result == PasswordResult.Changed) logger.Success($"[Hideout] Kennwort des Benutzers {user} für die Weboberfläche geändert");
+                await Send(context, result);
+                break;
             case "POST /api/shutdown":
                 // SPT speichert nur in Abständen, beim Beenden ginge sonst das Letzte verloren
                 await saveServer.SaveAsync(CancellationToken.None);

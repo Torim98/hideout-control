@@ -72,7 +72,7 @@ try {
     assert.equal((await api("GET", "status", undefined, "falsch")).status, 401);
     assert.equal((await api("GET", "status", undefined, keys.join)).body.isAdmin, false);
     assert.equal((await api("POST", "map", undefined, keys.join)).status, 401);
-    assert.equal((await api("GET", "status")).body.sptVersion, "5.0.0");
+    assert.equal((await api("GET", "status")).body.sptVersion, process.env.HIDEOUT_SPT ?? "5.0.0");
   });
   await check("Sync liefert nur Dateien aus dem Sync-Ordner", async () => {
     const m = (await api("GET", "manifest")).body;
@@ -91,6 +91,28 @@ try {
       assert.equal(await game("/client/game/profile/create", { side: "Bear", nickname: name, headId: "6644d2da35d958070c02642c", voiceId: "5fc614da00efd824885865c2" }, id), 200);
     }
     assert.deepEqual((await api("GET", "players")).body.map(p => p.name), names);
+  });
+
+  await check("Kennwort der Weboberfläche lässt sich nur mit Admin-Schlüssel ändern", async () => {
+    const file = join(runtime, "user/credentials/credentials.json"), read = () => JSON.parse(readFileSync(file)).find(u => u.username === "spt"), before = read();
+    const start = JSON.parse(readFileSync(join(runtime, "SPT_Data/configs/http.json"))).webAuthenticationConfig?.defaultUser?.password;
+    assert.equal((await api("POST", "password", { password: "geheim-genug" }, keys.join)).status, 401);
+    assert.equal((await api("POST", "password", { password: "kurz" })).body, "Invalid");
+    if (start.length >= 8) assert.equal((await api("POST", "password", { password: start })).body, "Starting");
+    assert.deepEqual(read(), before);
+    assert.equal((await api("POST", "password", { password: "geheim-genug" })).body, "Changed");
+    assert.notEqual(read().password, before.password); assert.match(read().password, /^\$argon2id/); assert.equal(read().mustChangePassword, false);
+    assert.ok(!log.includes("geheim-genug"), "Kennwort steht im Log");
+  });
+  await check("Eigene Namen für KI-PMCs kommen im Raid an", async () => {
+    const { settings: s } = (await api("GET", "round")).body, long = "Ein ziemlich langer eigener Name", own = ["Thekenmäusschen", "<3Die<3", long, ...Array.from({ length: 600 }, (_, i) => `Eigen${i}`)];
+    const seen = async () => { await stop(); launch(); await online(); return (await Promise.all(["pmcBEAR", "pmcUSEC"].map(Role => load("/client/game/bot/generate", { conditions: [{ Role, Limit: 30, Difficulty: "normal" }] }, ids[0])))).flatMap(r => r.data).map(b => b.Info.Nickname); };
+    await api("POST", "round", { ...s, botNames: { names: [...own, " ", own[0]], onlyOwn: true } });
+    assert.deepEqual((await api("GET", "round")).body.settings.botNames.names, own);
+    const only = await seen(); assert.ok(only.length >= 40, `${only.length} Bots`); assert.deepEqual(only.filter(n => !own.some(o => n.includes(o))), []);
+    await api("POST", "round", { ...s, botNames: { names: own, onlyOwn: false } });
+    const mixed = await seen(); assert.ok(mixed.some(n => !own.some(o => n.includes(o))), "SPT-Namen fehlen");
+    await api("POST", "round", s);
   });
 
   const settings = (await api("GET", "round")).body.settings;

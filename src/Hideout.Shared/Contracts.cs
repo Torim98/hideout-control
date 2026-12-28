@@ -42,6 +42,8 @@ public sealed record RoundSettings
     public TraderDiceSettings Traders { get; init; } = new();
     /// <summary>Fence verkauft weniger, schlechter und teurer, siehe <see cref="WeakFence"/>.</summary>
     public bool WeakFence { get; init; } = true;
+    /// <summary>Gilt ab dem nächsten Serverstart, SPT merkt sich die Namen.</summary>
+    public BotNameSettings BotNames { get; init; } = new();
     public bool TeamOnlyNamePlates { get; init; } = true;
     public ScoringRules Rules { get; init; } = new();
     /// <summary>Gilt für alle Spieler und wirkt nur auf die Anzeige, siehe <see cref="Ratings"/>.</summary>
@@ -55,6 +57,14 @@ public sealed record RoundSettings
     /// <summary>Nur „Zero to hero“ anbieten: Andere Editionen starten mit mehr Items, als in einen kleinen Stash passen.</summary>
     public bool ZeroToHeroOnly { get; init; } = true;
 }
+
+/// <summary>Neues Kennwort für die Weboberfläche von SPT.</summary>
+public sealed record PasswordChange(string Password)
+{
+    public const int Shortest = 8;
+}
+
+public enum PasswordResult { Changed, Starting, Invalid }
 
 public sealed record TeamInfo(int Index, string Name, List<string> Members);
 

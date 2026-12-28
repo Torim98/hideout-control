@@ -14,6 +14,20 @@ public sealed class RoundControl(SptInstall install, int port)
     /// <summary>Messwerte des laufenden Servers, null wenn er aus ist.</summary>
     public Task<WorldReport?> World() => Online(client => client.World());
 
+    /// <summary>Kennwort des SPT-Benutzers der Weboberfläche. Das ändert nur der laufende Server, er hält die Zugangsdaten im Speicher.</summary>
+    public async Task ChangePassword(string password, string repeated)
+    {
+        if (string.IsNullOrWhiteSpace(password) || password.Length < PasswordChange.Shortest) throw new HideoutException($"Das Kennwort braucht mindestens {PasswordChange.Shortest} Zeichen");
+        if (password != repeated) throw new HideoutException("Die beiden Kennwörter sind verschieden");
+        if (!ServerController.PortInUse(port)) throw new HideoutException("Bitte zuerst den Server starten");
+        using var client = HideoutClient.Local(install, port) ?? throw new HideoutException("Bitte den Server einmal starten");
+        switch (await client.ChangePassword(password))
+        {
+            case PasswordResult.Starting: throw new HideoutException("Der Server hat abgelehnt. Das Startkennwort von SPT ist nicht erlaubt.");
+            case PasswordResult.Invalid: throw new HideoutException("Der Server hat das Kennwort abgelehnt");
+        }
+    }
+
     public async Task<List<PlayerInfo>> Players() => await Online(client => client.Players()) ?? OfflinePlayers();
 
     public Task<RoundState> Configure(RoundSettings settings) => Change(client => client.Configure(settings), state => RoundLogic.Configure(state, settings));

@@ -231,6 +231,15 @@ public sealed partial class HostViewModel : PageViewModel
             : "Einladungscode kopiert, dein ZeroTier-Netzwerk steckt mit drin. Schick ihn nur deinen Mitspielern und gib neue Geräte unter „Netzwerk“ frei.");
     });
 
+    [ObservableProperty] public partial string NewPassword { get; set; } = "";
+    [ObservableProperty] public partial string RepeatedPassword { get; set; } = "";
+    [RelayCommand] private Task ChangePassword() => Shell.Guard(async () =>
+    {
+        await Round().ChangePassword(NewPassword, RepeatedPassword);
+        (NewPassword, RepeatedPassword) = ("", "");
+        Shell.Show("Kennwort geändert. Es gilt ab sofort für die Anmeldung als „spt“.");
+    });
+
     [RelayCommand] private void OpenWeb() => Shell.Desktop.Open($"https://127.0.0.1:{Shell.Settings.Port}");
     [RelayCommand] private void OpenFolder() => Shell.Desktop.Open(Shell.HostInstall!.Root);
 

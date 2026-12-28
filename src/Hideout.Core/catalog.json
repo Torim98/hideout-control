@@ -586,6 +586,16 @@
   "alternatives": []
  },
  {
+  "name": "S&M PRT - Funkgeräte",
+  "forgeId": 2825,
+  "old": null,
+  "required": false,
+  "optional": true,
+  "obsolete": null,
+  "alternatives": [],
+  "hint": "Funkgeräte mit eigener Reichweite und Klangqualität, ergänzt Fikas Sprachchat"
+ },
+ {
   "name": "Kiki-BiggerStash",
   "forgeId": 32,
   "old": "2.5.0",

@@ -123,6 +123,26 @@ public class SettingsTests
     }
 
     [Fact]
+    public void Sprachchat_schreibt_ins_Spiel_und_in_die_eigene_Mod()
+    {
+        using var temp = new TempFolder();
+        var game = new GameSettings(new SptInstall(temp.Path));
+        temp.File("SPT_Runtime/user/sptSettings/Sound.ini", """{"VoipEnabled":false,"VoiceChatVolume":100}""");
+        const string mic = GameSettings.OwnMod + "/Voice/OpenMic";
+        Assert.Equal("false", game.Load().Single(entry => entry.Id == mic).Value);
+        Assert.True(game.Save(new Dictionary<string, string> { [mic] = "true", ["Sound.ini/VoipEnabled"] = "true" }));
+        Assert.Equal("""{"VoipEnabled":true,"VoiceChatVolume":100}""", File.ReadAllText(Path.Combine(game.Folder, "Sound.ini")));
+        var path = Path.Combine(temp.Path, "BepInEx", "config", GameSettings.OwnMod);
+        Assert.Equal("[Voice]\n\nOpenMic = true\n", File.ReadAllText(path));
+        Assert.Equal("true", game.Load().Single(entry => entry.Id == mic).Value);
+
+        // So schreibt BepInEx die Datei nach dem Spielstart
+        File.WriteAllText(path, "[Voice]\n\n## Ohne Taste\n# Setting type: Boolean\n# Default value: false\nOpenMic = true\n\n");
+        Assert.True(game.Save(new Dictionary<string, string> { [mic] = "false" }));
+        Assert.Contains("# Default value: false\nOpenMic = false\n", File.ReadAllText(path));
+    }
+
+    [Fact]
     public void Alte_Einstellungen_kommen_vollstaendig_mit()
     {
         using var temp = new TempFolder();

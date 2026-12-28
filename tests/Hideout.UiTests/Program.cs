@@ -10,6 +10,8 @@ using Hideout.Core;
 using Hideout.Shared;
 
 var (root, target) = (args[0], Directory.CreateDirectory(args[1]).FullName);
+// Die Seiten speichern Einstellungen. Ohne eigenen Ordner träfe das die echten dieses Rechners
+Environment.SetEnvironmentVariable("HIDEOUT_HOME", Directory.CreateTempSubdirectory("hideout-ui-").FullName);
 var sink = new BindingErrors();
 var session = HeadlessUnitTestSession.StartNew(typeof(Entry));
 await session.Dispatch<int>(async () =>

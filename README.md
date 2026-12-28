@@ -21,16 +21,16 @@ Der SPT-Launcher prüft vor jedem Spielstart nur die Existenz eines lokalen EFT-
 
 | Seite | Wofür |
 |---|---|
-| Server | Start, Stopp, Log-Auswertung, Wertung, Teams, Karte, Einladung |
+| Server | Start, Stopp, Log-Auswertung, Wertung, Teams, Karte, Einladung, Kennwort der SPT-Weboberfläche |
 | Mods | Installieren samt Abhängigkeiten und Addons (etwa für Fika), aktualisieren (auch Hotfixes ohne neue Versionsnummer), deaktivieren, aus Datei hinzufügen |
 | Mod-Ampel | Welche Mods eurer Liste gibt es für eine SPT-Version schon? Liste anpassbar, Mods einzeln installierbar und aktualisierbar |
 | Mod-Einstellungen | Werte von Server- und Client-Mods nach Bereichen geordnet ändern, für SVM, Fika und weitere mit deutschen Beschriftungen. SVM-Presets anlegen, eigene Oberflächen der Mods öffnen, alte Dateien übernehmen, als Vorgabe verteilen |
 | Was gilt? | Welche Einstellung greift, wenn mehrere Mods dasselbe ändern, und welche dadurch wirkungslos ist |
-| Spieleinstellungen | Maus, FOV, Leistung, Grafik und Ton von Tarkov, samt Übernahme alter Einstellungen und Tasten |
+| Spieleinstellungen | Maus, FOV, Leistung, Grafik, Ton und Sprachchat (auch ohne Sprechtaste) von Tarkov, samt Übernahme alter Einstellungen und Tasten |
 | Profile | Spielerprofile ansehen, zurücksetzen (Wipe) und löschen, immer mit Backup |
 | Netzwerk | ZeroTier installieren, starten, beenden, beitreten, Geräte freigeben, Verbindung testen |
 | Rangliste | Leistungswert oder Elo, Punkte, Kampf- und Teamstatistiken, beste Duos, letzte Raids |
-| Regeln | Punktetabelle, Art der Rangliste, Raid-Würfel (Gegnerdichte, Bosse, Airdrops, Wetter, Uhrzeit, seltene Ereignisse), zufällige Quests, wechselnde Händlerbestände und Preise, schwächerer Fence, Bot-Gruppen, Stash-Größe, Fika-Optionen |
+| Regeln | Punktetabelle, Art der Rangliste, Raid-Würfel (Gegnerdichte, Bosse, Airdrops, Wetter, Uhrzeit, seltene Ereignisse), zufällige Quests, wechselnde Händlerbestände und Preise, schwächerer Fence, Bot-Gruppen, eigene Namen für KI-PMCs, Stash-Größe, Fika-Optionen |
 | Updates | Prüft einen Versionswechsel vorab und führt ihn mit Backup durch |
 
 ### Punkte

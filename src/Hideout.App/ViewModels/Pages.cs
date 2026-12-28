@@ -595,6 +595,9 @@ public sealed partial class RulesViewModel(ShellViewModel shell) : PageViewModel
     [ObservableProperty] public partial bool RankElo { get; set; }
     [ObservableProperty] public partial bool EnforceMap { get; set; }
     [ObservableProperty] public partial bool ScaleBots { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(NamesInfo))] public partial string BotNames { get; set; } = "";
+    [ObservableProperty] public partial bool OnlyOwnNames { get; set; }
+    public string NamesInfo => BotNameSettings.Parse(BotNames).Count switch { 0 => "Keine eigenen Namen", 1 => "1 eigener Name", var count => $"{count} eigene Namen" };
     public ObservableCollection<ShareRow> Shares { get; } = [];
     public static IReadOnlyList<int> GroupSizes { get; } = Enumerable.Range(1, BotGroups.LargestGroup).ToList();
     private void ShowShares(int[][] shares)
@@ -728,6 +731,8 @@ public sealed partial class RulesViewModel(ShellViewModel shell) : PageViewModel
         (Scav, Elite, PmcBot, Human, Boss, Extract, RunThrough) = (rules.Scav, rules.Elite, rules.PmcBot, rules.Human, rules.Boss, rules.Extract, rules.RunThrough);
         (EnforceMap, ScaleBots, TeamPlates, CustomStash, ZeroToHero) = (settings.EnforceMap, settings.ScaleBotGroups, settings.TeamOnlyNamePlates, settings.CustomStash, settings.ZeroToHeroOnly);
         (RankPerformance, RankElo) = (settings.Ranking != RankingMode.Elo, settings.Ranking == RankingMode.Elo);
+        var names = BotNameSettings.Clean(settings.BotNames);
+        (BotNames, OnlyOwnNames) = (string.Join("\n", names.Names), names.OnlyOwn);
         ShowShares(settings.BotGroupShares);
         ShowDice(settings.Dice);
         ShowConditions(settings.Conditions);
@@ -759,6 +764,7 @@ public sealed partial class RulesViewModel(ShellViewModel shell) : PageViewModel
             Rules = settings.Rules with { Scav = (int)Scav, Elite = (int)Elite, PmcBot = (int)PmcBot, Human = (int)Human, Boss = (int)Boss, Extract = (int)Extract, RunThrough = (int)RunThrough },
             EnforceMap = EnforceMap, ScaleBotGroups = ScaleBots, BotGroupShares = Shares.Select(row => row.Cells.Select(cell => cell.Value!.Value).ToArray()).ToArray(), TeamOnlyNamePlates = TeamPlates, CustomStash = CustomStash, ZeroToHeroOnly = ZeroToHero,
             Quests = new QuestDiceSettings { Enabled = QuestsOn, Weapon = (int)QuestWeapon, Location = (int)QuestLocation, Special = (int)QuestSpecial, AddKills = (int)QuestKills, Items = (int)QuestItems, Experience = (int)QuestExperience, Draw = _draw },
+            BotNames = new BotNameSettings { Names = BotNameSettings.Parse(BotNames), OnlyOwn = OnlyOwnNames },
             WeakFence = WeakFence, Ranking = RankElo ? RankingMode.Elo : RankingMode.Performance,
             Traders = new TraderDiceSettings
             {
@@ -771,7 +777,7 @@ public sealed partial class RulesViewModel(ShellViewModel shell) : PageViewModel
         });
         FikaConfigFile.Save(install.FikaConfig, FikaConfigFile.Load(install.FikaConfig) with { FriendlyFire = FriendlyFire, Transits = Transits, SharedQuests = SharedQuests, ItemSending = ItemSending, FreeCam = FreeCam, AnyoneCanStart = AnyoneStarts, Revive = Revive });
         await Load();
-        Shell.Show(Shell.Server is { IsRunning: true } ? "Gespeichert. Punkte und Raid-Würfel gelten ab dem nächsten Raid, Rangliste und Händler sofort, Fika- und Stash-Einstellungen nach einem Neustart des Servers." : "Gespeichert");
+        Shell.Show(Shell.Server is { IsRunning: true } ? "Gespeichert. Punkte und Raid-Würfel gelten ab dem nächsten Raid, Rangliste und Händler sofort, Fika- und Stash-Einstellungen und Namen nach einem Neustart des Servers." : "Gespeichert");
     });
 
     [RelayCommand] private void OpenMods() => Shell.Desktop.Open(Shell.HostInstall!.ServerMods);

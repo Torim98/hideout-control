@@ -7,6 +7,7 @@ using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 using BepInEx;
+using BepInEx.Configuration;
 using BepInEx.Logging;
 using BepInEx.Unity.IL2CPP;
 using Fika.Core.Main.Utils;
@@ -25,10 +26,12 @@ namespace Hideout.ClientMod;
 public class Plugin : BasePlugin
 {
     internal static ManualLogSource LogSource;
+    internal static ConfigEntry<bool> OpenMicOn;
 
     public override void Load()
     {
         LogSource = Log;
+        OpenMicOn = Config.Bind("Voice", "OpenMic", false, "Im Sprachchat ohne Sprechtaste sprechen. Die Sprechtaste schaltet dann stumm.");
         // Eigene Komponenten kennt das Spiel erst nach der Anmeldung
         try { Il2CppInjection.RegisterAll(typeof(Plugin).Assembly, Log); }
         catch (Exception ex) { Log.LogError($"Komponenten nicht angemeldet: {ex.Message}"); }
@@ -40,6 +43,7 @@ public class Plugin : BasePlugin
         Enable(() => new PingPatch());
         Enable(() => new RaidEventPatch());
         Enable(() => new OutbreakPatch());
+        Enable(() => new OpenMicPatch());
         ModulePatch.Summarise("Hideout Control");
 
         FikaEventDispatcher.SubscribeEvent<FikaRaidStartedEvent>(_ => TeamTracker.Begin());

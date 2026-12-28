@@ -99,7 +99,7 @@ Das Muster dahinter: viele Informationen im Menü, wenige Hilfen im Gefecht.
 
 ## Lücken auf SPT 5.0
 
-Mod-Ampel vom 28.12.2026 für SPT 5.0.1: 9 von 38 Mods bereit, 4 mit Ersatz. Dazu kommen 13 Wunsch-Mods als „optional“. Aktueller Stand jederzeit mit `HideoutControl ready 5.0.1`.
+Mod-Ampel vom 28.12.2026 für SPT 5.0.1: 9 von 38 Mods bereit, 4 mit Ersatz. Dazu kommen 14 Wunsch-Mods als „optional“. Aktueller Stand jederzeit mit `HideoutControl ready 5.0.1`.
 
 | Anforderung | Weg | Stand |
 |---|---|---|
@@ -126,8 +126,9 @@ Das aktive SVM-Preset „Hideout“ auf 5.0 bildet das alte noch nicht ab. Gelds
 - **Bewusst so, nicht „korrigieren“:** Sicherer Behälter ohne Filter, Kletterausgänge ohne Ausrüstung und mit Rüstung, Ausgänge mit Rucksack, Scav-Wartezeit 60 s, Flohmarkt, Item Valuation und That's Lit mit ihren jetzigen Werten.
 - **Satellite** dient nur der Aufzeichnung, die Live-Karte wird nicht benutzt.
 - **Fika:** Namensschilder klein und nur mit Namen, kein Kill-Feed, wie im alten Setup. Als Vorgabe für alle hinterlegt.
-- **Sprache im Spiel statt Discord:** Fikas eigener Voice-Chat ist beim Raid-Host an (`Allow VOIP`). Er ist räumlich, im Raid aber noch nicht getestet.
+- **Sprache im Spiel statt Discord:** Fikas eigener Voice-Chat ist beim Raid-Host an (`Allow VOIP`). Er ist räumlich. Fika kennt nur die Sprechtaste und unterbricht nach 20 Sekunden, deshalb kann die eigene Client-Mod das Mikrofon offen halten (`OpenMicPatch`, einstellbar unter „Spieleinstellungen“). Beides ist im Raid noch nicht getestet.
 - **Neu installiert:** Seasons Restored (nach Datum, Wetter bleibt beim eigenen Würfel), Door Randomizer mit Fika-Addon, Bring Back Concussion, Smooth Talker, Dynamic Item Weights, Chamber Ammo Info, Bot Callsigns, HandsAreNotBusy, BALL, Trader Search, Dynamic Backpacks, Realistic Insurance. Der Server startet damit, der Testraid steht aus.
+- **Namen der KI-PMCs:** SPT 5 zieht sie aus `pmc.json`. Die Listen von SVM und Bot Callsigns landen in den Bot-Vorlagen und wirken nicht, deshalb setzt sie Hideout Control (`BotNameService`, einstellbar unter „Regeln“).
 - **Vorerst nicht:** Foldables.
 - **Offen:** Bekämpfen sich KI-PMCs unter SPT 5 wirklich? Laut Server-Einstellung ja (100 % gegen die andere Fraktion, 85 % gegen die eigene), die Mod No Pmc Truce behauptet das Gegenteil. Im Testraid prüfen.
 

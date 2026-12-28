@@ -14,5 +14,6 @@
     <PackageReference Include="SPTushonka.DI" Version="5.0.0" ExcludeAssets="runtime" />
     <PackageReference Include="SPTushonka.Reflection" Version="5.0.0" ExcludeAssets="runtime" />
     <PackageReference Include="SPTushonka.Server.Core" Version="5.0.0" ExcludeAssets="runtime" />
+    <PackageReference Include="SPTushonka.Server.Web" Version="5.0.0" ExcludeAssets="runtime" />
   </ItemGroup>
 </Project>
