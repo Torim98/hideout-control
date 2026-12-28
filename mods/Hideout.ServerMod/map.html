@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Karte · Hideout Control</title>
+<style>
+:root{color-scheme:dark;--bg:#0c0d0c;--card:#171815;--line:#34352e;--fg:#d8d5c6;--muted:#928f80;--accent:#d0a24c}
+*{box-sizing:border-box}
+body{margin:0;height:100vh;display:grid;grid-template-columns:250px 1fr;background:var(--bg);color:var(--fg);font:14px/1.4 system-ui,sans-serif;overflow:hidden}
+aside{border-right:1px solid var(--line);padding:16px;overflow:auto;display:flex;flex-direction:column;gap:16px}
+h1{font-size:15px;letter-spacing:.12em;text-transform:uppercase;margin:0}h2{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin:0 0 6px}
+select,button,input[type=text]{width:100%;background:var(--card);color:var(--fg);border:1px solid var(--line);padding:8px;font:inherit}
+button{cursor:pointer}button:hover,select:hover{border-color:var(--accent)}
+label{display:flex;gap:8px;align-items:center;padding:3px 0;cursor:pointer}input{accent-color:var(--accent)}
+.colors,.floors{display:flex;gap:6px;flex-wrap:wrap}.colors button{width:30px;height:30px;padding:0;border-radius:50%;border:2px solid transparent}.colors button.on{border-color:#fff}
+.floors button{width:auto;padding:5px 9px}.floors button.on{background:var(--accent);color:#14140f}
+small,.muted{color:var(--muted)}main{position:relative;overflow:hidden}canvas{position:absolute;inset:0;width:100%;height:100%;cursor:grab;touch-action:none}canvas.moving{cursor:grabbing}
+#edit{position:absolute;display:none;width:230px;background:var(--card);border:1px solid var(--accent);padding:10px;gap:8px;flex-direction:column}
+#edit.open{display:flex}#edit div{display:flex;gap:8px}#error{position:absolute;inset:0;margin:auto;width:min(480px,90%);height:max-content;text-align:center;font-size:16px}
+footer{margin-top:auto;font-size:12px;color:var(--muted)}a{color:var(--accent)}
+@media(max-width:700px){body{grid-template-columns:1fr;grid-template-rows:auto 1fr}aside{border:0;border-bottom:1px solid var(--line);max-height:38vh}}
+</style>
+</head>
+<body>
+<aside>
+  <h1>Karte</h1>
+  <div><h2>Karte wählen</h2><select id="maps"></select></div>
+  <div><h2>Anzeigen</h2>
+    <label><input type="checkbox" id="pmc" checked>Ausgänge für PMCs</label>
+    <label><input type="checkbox" id="scav">Ausgänge für Scavs</label>
+    <label><input type="checkbox" id="danger">Minen und Scharfschützen</label>
+    <label><input type="checkbox" id="marks" checked>Eigene Markierungen</label></div>
+  <div id="floorbox"><h2>Stockwerk</h2><div class="floors" id="floors"></div></div>
+  <div><h2>Markierung</h2><div class="colors" id="colors"></div><p class="muted">Doppelklick auf die Karte setzt eine Markierung, Klick darauf ändert sie, Ziehen verschiebt sie.</p>
+    <button id="clear">Alle dieser Karte löschen</button></div>
+  <footer>Zeigt keine Daten aus dem Raid. Welche Ausgänge offen sind, steht im Spiel. Markierungen bleiben in diesem Browser.<br><br>Map scans by Fums (Satellite), <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener">CC BY-NC 4.0</a></footer>
+</aside>
+<main><canvas id="view"></canvas><div id="edit"><input type="text" id="text" maxlength="60" placeholder="Beschriftung"><div><button id="ok">Fertig</button><button id="remove">Löschen</button></div></div><div id="error"></div></main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id), canvas = $("view"), ctx = canvas.getContext("2d");
+const COLORS = ["#e5484d", "#f2a33a", "#f5e04e", "#58b368", "#4aa3df", "#b07be0"];
+const store = { get(key, standard) { try { return JSON.parse(localStorage.getItem("hideout-" + key)) ?? standard; } catch { return standard; } }, set(key, value) { try { localStorage.setItem("hideout-" + key, JSON.stringify(value)); } catch { } } };
+let map = null, marks = [], images = new Map(), view = { x: 0, y: 0, z: 1 }, floor = 0, color = COLORS[0], selected = null, drag = null, planned = false;
+const pointers = new Map();
+
+const toScreen = ([x, y]) => [(x - view.x) * view.z + canvas.clientWidth / 2, (view.y - y) * view.z + canvas.clientHeight / 2];
+const toWorld = (sx, sy) => [(sx - canvas.clientWidth / 2) / view.z + view.x, view.y - (sy - canvas.clientHeight / 2) / view.z];
+const draw = () => { if (!planned) { planned = true; requestAnimationFrame(() => { planned = false; paint(); }); } };
+const save = () => store.set("marks-" + map.group, marks);
+
+function image(name) {
+  let entry = images.get(name);
+  if (!entry) {
+    entry = { ready: false, picture: new Image() };
+    entry.picture.onload = () => { entry.ready = true; draw(); };
+    entry.picture.src = `map/${encodeURIComponent(map.id)}/${map.version}/${name}.jpg`;
+    images.set(name, entry);
+  }
+  return entry.ready ? entry.picture : null;
+}
+
+function tile(name, x, y, size) {
+  if (!map.tiles.has(name)) return;
+  // Das kleine Bild bleibt stehen, bis das scharfe da ist
+  const sharp = view.z * devicePixelRatio > 256 / map.tile ? image(name) : null, picture = sharp ?? image(name + "_s");
+  if (picture) ctx.drawImage(picture, x, y, size + 0.6, size + 0.6);
+}
+
+function label(text, x, y, tint) {
+  ctx.font = "600 13px system-ui,sans-serif"; ctx.lineWidth = 4; ctx.lineJoin = "round"; ctx.strokeStyle = "#0c0d0ce0"; ctx.fillStyle = tint;
+  ctx.strokeText(text, x, y); ctx.fillText(text, x, y);
+}
+
+function paint() {
+  const ratio = devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight;
+  if (canvas.width !== Math.round(w * ratio) || canvas.height !== Math.round(h * ratio)) [canvas.width, canvas.height] = [Math.round(w * ratio), Math.round(h * ratio)];
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  if (!map) return;
+  const size = map.tile * view.z;
+  for (let row = 0; row < map.rows; row++) for (let col = 0; col < map.cols; col++) {
+    const [x, y] = toScreen([map.min[0] + col * map.tile, map.min[1] + (row + 1) * map.tile]);
+    if (x > w || y > h || x + size < 0 || y + size < 0) continue;
+    tile(`${col}_${row}`, x, y, size);
+    if (floor) tile(`${col}_${row}_f${floor}`, x, y, size);
+  }
+  if ($("danger").checked) for (const zone of map.zones) {
+    ctx.beginPath(); zone.points.forEach((p, i) => { const [x, y] = toScreen(p); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.closePath();
+    ctx.fillStyle = zone.kind === "mine" ? "#e5484d40" : "#f2a33a33"; ctx.strokeStyle = zone.kind === "mine" ? "#e5484d" : "#f2a33a"; ctx.lineWidth = 1.5; ctx.fill(); ctx.stroke();
+  }
+  const shown = map.exits.filter(exit => exit.scav ? $("scav").checked : $("pmc").checked), named = [];
+  for (const exit of shown) {
+    const [x, y] = toScreen(exit.at);
+    // PMC und Scav teilen sich viele Ausgänge, ein Eintrag genügt
+    if (named.some(other => other.text === exit.text && Math.hypot(other.at[0] - exit.at[0], other.at[1] - exit.at[1]) < 15)) continue;
+    named.push(exit);
+    ctx.beginPath(); ctx.arc(x, y, 7, 0, 7); ctx.fillStyle = exit.scav ? "#f2a33a" : "#58d06f"; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = "#0c0d0c"; ctx.stroke();
+    label(exit.text, x + 11, y + 4, exit.scav ? "#ffd08a" : "#b5f5c0");
+  }
+  if ($("marks").checked) for (const mark of marks) {
+    const [x, y] = toScreen(mark.at);
+    ctx.beginPath(); ctx.arc(x, y - 16, 8, Math.PI * 0.85, Math.PI * 0.15); ctx.lineTo(x, y); ctx.closePath(); ctx.fillStyle = mark.color; ctx.fill(); ctx.lineWidth = mark === selected ? 3 : 1.5; ctx.strokeStyle = mark === selected ? "#fff" : "#0c0d0c"; ctx.stroke();
+    if (mark.text) label(mark.text, x + 12, y - 12, "#fff");
+  }
+  if (selected) { const [x, y] = toScreen(selected.at); $("edit").style.left = Math.max(8, Math.min(x + 14, w - 240)) + "px"; $("edit").style.top = Math.max(8, Math.min(y + 10, h - 100)) + "px"; }
+}
+
+function select(mark) {
+  selected = mark;
+  $("edit").classList.toggle("open", !!mark);
+  if (mark) { $("text").value = mark.text; $("text").focus(); }
+  draw();
+}
+const hit = (sx, sy) => $("marks").checked ? marks.findLast(mark => { const [x, y] = toScreen(mark.at); return Math.hypot(sx - x, sy - (y - 14)) < 16; }) : undefined;
+const spot = event => { const box = canvas.getBoundingClientRect(); return [event.clientX - box.left, event.clientY - box.top]; };
+function zoom(factor, sx, sy) {
+  const before = toWorld(sx, sy); view.z = Math.min(24, Math.max(map.fit * 0.6, view.z * factor)); const after = toWorld(sx, sy);
+  view.x += before[0] - after[0]; view.y += before[1] - after[1]; draw();
+}
+
+canvas.addEventListener("pointerdown", event => {
+  if (!map) return;
+  canvas.setPointerCapture(event.pointerId); pointers.set(event.pointerId, spot(event));
+  const [x, y] = spot(event);
+  drag = pointers.size === 1 ? { mark: hit(x, y), x, y, moved: false } : null;
+  canvas.classList.add("moving");
+});
+canvas.addEventListener("pointermove", event => {
+  if (!pointers.has(event.pointerId)) return;
+  const old = pointers.get(event.pointerId), now = spot(event);
+  if (pointers.size === 2) {
+    const other = [...pointers].find(([id]) => id !== event.pointerId)[1], span = p => Math.max(1, Math.hypot(p[0] - other[0], p[1] - other[1]));
+    zoom(span(now) / span(old), (now[0] + other[0]) / 2, (now[1] + other[1]) / 2);
+  } else if (drag) {
+    if (!drag.moved && Math.hypot(now[0] - drag.x, now[1] - drag.y) < 4) return;
+    drag.moved = true;
+    if (drag.mark) { drag.mark.at[0] += (now[0] - old[0]) / view.z; drag.mark.at[1] -= (now[1] - old[1]) / view.z; }
+    else { view.x -= (now[0] - old[0]) / view.z; view.y += (now[1] - old[1]) / view.z; }
+    draw();
+  }
+  pointers.set(event.pointerId, now);
+});
+const release = event => {
+  if (!pointers.delete(event.pointerId)) return;
+  canvas.classList.remove("moving");
+  if (drag?.moved && drag.mark) save(); else if (drag && !drag.moved) select(drag.mark ?? null);
+  drag = null;
+};
+canvas.addEventListener("pointerup", release); canvas.addEventListener("pointercancel", release);
+canvas.addEventListener("dblclick", event => {
+  const [x, y] = spot(event);
+  if (!map || hit(x, y)) return;
+  $("marks").checked = true;
+  const mark = { at: toWorld(x, y), color, text: "" };
+  marks.push(mark); save(); select(mark);
+});
+canvas.addEventListener("wheel", event => { event.preventDefault(); if (map) zoom(Math.exp(-event.deltaY * 0.0015), ...spot(event)); }, { passive: false });
+$("text").addEventListener("input", () => { if (selected) { selected.text = $("text").value; save(); draw(); } });
+$("text").addEventListener("keydown", event => { if (event.key === "Enter" || event.key === "Escape") select(null); });
+$("ok").onclick = () => select(null);
+$("remove").onclick = () => { marks = marks.filter(mark => mark !== selected); save(); select(null); };
+$("clear").onclick = () => { if (map && marks.length && confirm(`Alle ${marks.length} Markierungen auf ${map.name} löschen?`)) { marks = []; save(); select(null); } };
+for (const id of ["pmc", "scav", "danger", "marks"]) {
+  $(id).checked = store.get("show-" + id, $(id).checked);
+  $(id).addEventListener("change", () => { store.set("show-" + id, $(id).checked); if (id === "marks") select(null); draw(); });
+}
+for (const tint of COLORS) {
+  const button = document.createElement("button"); button.style.background = tint; button.title = "Farbe"; button.classList.toggle("on", tint === color);
+  button.onclick = () => { color = tint; for (const other of $("colors").children) other.classList.toggle("on", other === button); if (selected) { selected.color = tint; save(); draw(); } };
+  $("colors").append(button);
+}
+function showFloors() {
+  $("floorbox").hidden = !map.floors; $("floors").replaceChildren();
+  for (let level = 0; level <= map.floors; level++) {
+    const button = document.createElement("button"); button.textContent = level ? level : "Dach"; button.classList.toggle("on", level === floor);
+    button.onclick = () => { floor = level; showFloors(); draw(); }; $("floors").append(button);
+  }
+}
+const load = async path => { const answer = await fetch(path); if (!answer.ok) throw new Error((await answer.json().catch(() => ({}))).error ?? `Fehler ${answer.status}`); return answer.json(); };
+const fail = error => { $("error").textContent = error.message; };
+
+async function open(id) {
+  const next = await load(`map/${encodeURIComponent(id)}`);
+  next.tiles = new Set(next.tiles); images = new Map(); select(null);
+  const width = next.cols * next.tile, height = next.rows * next.tile;
+  next.fit = Math.min(canvas.clientWidth / width, canvas.clientHeight / height);
+  map = next; floor = 0; marks = store.get("marks-" + map.group, []);
+  view = { x: map.min[0] + width / 2, y: map.min[1] + height / 2, z: map.fit };
+  $("maps").value = id; document.title = `${map.name} · Hideout Control`; history.replaceState(null, "", "#" + id); $("error").textContent = "";
+  showFloors(); draw();
+}
+$("maps").onchange = () => open($("maps").value).catch(fail);
+addEventListener("resize", draw);
+load("map/list").then(list => {
+  for (const entry of list.maps) $("maps").add(new Option(entry.name, entry.id));
+  const has = id => list.maps.some(entry => entry.id === id), wanted = decodeURIComponent(location.hash.slice(1));
+  return open(has(wanted) ? wanted : list.next && has(list.next) ? list.next : list.maps[0].id);
+}).catch(fail);
+</script>
+</body>
+</html>

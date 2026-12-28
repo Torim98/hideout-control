@@ -240,6 +240,7 @@ public sealed partial class HostViewModel : PageViewModel
         Shell.Show("Kennwort geändert. Es gilt ab sofort für die Anmeldung als „spt“.");
     });
 
+    [RelayCommand] private void OpenMap() => Shell.Desktop.Open($"https://127.0.0.1:{Shell.Settings.Port}/hideout/map");
     [RelayCommand] private void OpenWeb() => Shell.Desktop.Open($"https://127.0.0.1:{Shell.Settings.Port}");
     [RelayCommand] private void OpenFolder() => Shell.Desktop.Open(Shell.HostInstall!.Root);
 

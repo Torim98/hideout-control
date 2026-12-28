@@ -22,7 +22,7 @@
     <StackPanel Spacing="6" IsVisible="{Binding NeedsFolder}"><TextBlock Classes="muted" Text="Installationsordner für SPT (rund 85 GB, dein Original-EFT bleibt unverändert)"/>
       <Grid ColumnDefinitions="*,8,Auto"><TextBox Text="{Binding Folder}"/><Button Grid.Column="2" Command="{Binding BrowseCommand}" Content="Auswählen"/></Grid></StackPanel>
     <TextBlock Foreground="{StaticResource Accent}" Text="{Binding ForeignText}" IsVisible="{Binding ForeignText, Converter={x:Static ObjectConverters.IsNotNull}}"/>
-    <StackPanel Orientation="Horizontal" Spacing="10"><Button Classes="primary big" Command="{Binding ActCommand}" IsEnabled="{Binding CanAct}"><local:Caps Text="{Binding ActionText}"/></Button><Button Command="{Binding RefreshCommand}" Content="Neu prüfen" VerticalAlignment="Center"/></StackPanel>
+    <StackPanel Orientation="Horizontal" Spacing="10"><Button Classes="primary big" Command="{Binding ActCommand}" IsEnabled="{Binding CanAct}"><local:Caps Text="{Binding ActionText}"/></Button><Button Command="{Binding RefreshCommand}" Content="Neu prüfen" VerticalAlignment="Center"/><Button Command="{Binding OpenMapCommand}" IsEnabled="{Binding Online}" Content="Karte öffnen" VerticalAlignment="Center" ToolTip.Tip="Alle Karten mit Ausgängen und eigenen Markierungen, für den zweiten Bildschirm. Beim ersten Mal warnt der Browser vor dem selbst ausgestellten Zertifikat des Servers."/></StackPanel>
     <Button Classes="link" Command="{Binding ForgetInviteCommand}" Content="Anderen Einladungscode verwenden" IsVisible="{Binding CanForget}"/>
   </StackPanel></ScrollViewer>
 </UserControl>

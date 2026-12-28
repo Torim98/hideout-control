@@ -13,10 +13,11 @@ namespace Hideout.ServerMod;
 
 /// <summary>
 /// /hideout/api/*    für die App, mit Schlüssel im Header X-Hideout-Key
+/// /hideout/map*     Planungskarte für den Browser, ohne Schlüssel und ohne Daten aus dem Raid
 /// /hideout/client/* für die Client-Mod, ausgewiesen über die Spielsitzung
 /// </summary>
 [Injectable(TypePriority = 0)]
-public sealed class Api(Storage storage, SyncService sync, RoundService rounds, WorldTweaks world, StashService stash, QuestDiceService quests, TraderDiceService traders, FenceTweaks fence, RaidConditionsService conditions, OutbreakService outbreaks, SaveServer saveServer, AuthService accounts, HttpConfig http, IHostApplicationLifetime lifetime,
+public sealed class Api(Storage storage, SyncService sync, RoundService rounds, WorldTweaks world, StashService stash, QuestDiceService quests, TraderDiceService traders, FenceTweaks fence, RaidConditionsService conditions, OutbreakService outbreaks, MapService maps, SaveServer saveServer, AuthService accounts, HttpConfig http, IHostApplicationLifetime lifetime,
     ISptLogger<Api> logger) : IHttpListener
 {
     private static readonly DateTimeOffset Started = DateTimeOffset.UtcNow;
@@ -30,6 +31,7 @@ public sealed class Api(Storage storage, SyncService sync, RoundService rounds, 
         {
             var route = $"{context.Request.Method} {context.Request.Path.Value![8..].TrimEnd('/')}";
             if (route.Contains(" /client/")) await HandleClient(route, sessionId, context, cancellationToken);
+            else if (route == "GET /map" || route.StartsWith("GET /map/", StringComparison.Ordinal)) await HandleMap(route, context, cancellationToken);
             else await HandleApi(route, context, cancellationToken);
         }
         catch (JsonException ex) { await Fail(context, 400, ex.Message); }
@@ -37,6 +39,27 @@ public sealed class Api(Storage storage, SyncService sync, RoundService rounds, 
         {
             logger.Error($"[Hideout] {context.Request.Path}: {ex.Message}", ex);
             if (!context.Response.HasStarted) await Fail(context, 500, "Interner Fehler, siehe Server-Log");
+        }
+    }
+
+    private async Task HandleMap(string route, HttpContext context, CancellationToken token)
+    {
+        switch (route.Split('/')[2..])
+        {
+            case []:
+                // Die Seite lädt alles Weitere relativ, mit Schrägstrich am Ende fände sie nichts
+                if (context.Request.Path.Value!.EndsWith('/')) { context.Response.Redirect("/hideout/map"); break; }
+                (context.Response.ContentType, context.Response.Headers.CacheControl) = ("text/html; charset=utf-8", "no-cache");
+                await context.Response.Body.WriteAsync(MapService.Page(), token);
+                break;
+            case ["list"]: if (maps.List() is { } list) await Send(context, list); else await Fail(context, 404, MapService.Missing); break;
+            case [var id]: if (maps.Info(id) is { } info) await Send(context, info); else await Fail(context, 404, "Diese Karte gibt es nicht"); break;
+            case [var id, var version, var file] when file.EndsWith(".jpg", StringComparison.Ordinal) && maps.Tile(id, version, file[..^4]) is { } tile:
+                // Satellite nennt alle Bilder .jpg, die meisten sind WebP. Neue Bilder bekommen eine neue Versionsnummer in der Adresse
+                (context.Response.ContentType, context.Response.ContentLength, context.Response.Headers.CacheControl) = (tile is [0xFF, 0xD8, ..] ? "image/jpeg" : "image/webp", tile.Length, "public, max-age=31536000, immutable");
+                await context.Response.Body.WriteAsync(tile, token);
+                break;
+            default: await Fail(context, 404, "Unbekannte Adresse"); break;
         }
     }
 

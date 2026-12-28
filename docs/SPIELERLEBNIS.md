@@ -105,7 +105,7 @@ Mod-Ampel vom 28.12.2026 für SPT 5.0.1: 9 von 38 Mods bereit, 4 mit Ersatz. Daz
 |---|---|---|
 | R1 | Hideout Control: Runde, Teams, Wertung | vorhanden |
 | K1 | SAIN, altes Preset übertragen | fehlt, zuletzt SPT 4.1.3 |
-| K2 | Questing Bots, Looting Bots, Waypoints. ORBIT steht zusätzlich auf der Ampel | fehlt, BigBrain ist da |
+| K2 | ORBIT (Ziele, Looten, Hinterhalte, Rückzug) oder wie früher Questing Bots mit Looting Bots und Waypoints. Beides zusammen verträgt sich nicht | fehlt, BigBrain ist da |
 | K3 | APBS als Ersatz für Algorithmic Level Progression | installiert, PMC-Waffen 75 bis 100 % und PMC-Rüstung 80 bis 100 % Zustand, sonst Standardwerte |
 | V1, V2 | Eigener Raid-Würfel (`RaidDice`, `RaidDiceService`), einstellbar unter „Regeln“ | **gebaut**, am Server geprüft, im Spiel noch nicht |
 | V3 | Eigene Würfel für die Bedingungen im Raid (`RaidConditions`, `RaidConditionsService`), einstellbar unter „Regeln“, siehe [Plan](PLAN-HAENDLER-UND-RAID.md) | **gebaut**: Airdrops, Wetter, Uhrzeit, gesperrte Ausgänge, geplünderte Karte, Stromausfall, Artillerie und Zombies, am Server geprüft, im Spiel noch nicht ([Testraid](PLAN-HAENDLER-UND-RAID.md#testraid)) |
@@ -129,8 +129,10 @@ Das aktive SVM-Preset „Hideout“ auf 5.0 bildet das alte noch nicht ab. Gelds
 - **Sprache im Spiel statt Discord:** Fikas eigener Voice-Chat ist beim Raid-Host an (`Allow VOIP`). Er ist räumlich. Fika kennt nur die Sprechtaste und unterbricht nach 20 Sekunden, deshalb kann die eigene Client-Mod das Mikrofon offen halten (`OpenMicPatch`, einstellbar unter „Spieleinstellungen“). Beides ist im Raid noch nicht getestet.
 - **Neu installiert:** Seasons Restored (nach Datum, Wetter bleibt beim eigenen Würfel), Door Randomizer mit Fika-Addon, Bring Back Concussion, Smooth Talker, Dynamic Item Weights, Chamber Ammo Info, Bot Callsigns, HandsAreNotBusy, BALL, Trader Search, Dynamic Backpacks, Realistic Insurance. Der Server startet damit, der Testraid steht aus.
 - **Namen der KI-PMCs:** SPT 5 zieht sie aus `pmc.json`. Die Listen von SVM und Bot Callsigns landen in den Bot-Vorlagen und wirken nicht, deshalb setzt sie Hideout Control (`BotNameService`, einstellbar unter „Regeln“).
+- **Karte für den zweiten Bildschirm:** eigene Seite `/hideout/map` (`MapService`) mit den Kartenbildern von Satellite, Ausgängen und eigenen Markierungen, bewusst ohne Daten aus dem Raid.
 - **Vorerst nicht:** Foldables.
 - **Offen:** Bekämpfen sich KI-PMCs unter SPT 5 wirklich? Laut Server-Einstellung ja (100 % gegen die andere Fraktion, 85 % gegen die eigene), die Mod No Pmc Truce behauptet das Gegenteil. Im Testraid prüfen.
+- **Offen:** Spawnorte der KI-PMCs. Menge und Zeit würfelt der Raid-Würfel, die Gebiete der Trupps stammen aber noch aus Tarkov und sind auf Customs, Reserve, Shoreline, Interchange und Lighthouse teilweise fest.
 
 ## Vorschlag für die Umsetzung
 

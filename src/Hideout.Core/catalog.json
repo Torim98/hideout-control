@@ -52,7 +52,13 @@
   "required": false,
   "optional": false,
   "obsolete": null,
-  "alternatives": [],
+  "alternatives": [
+   {
+    "forgeId": 2706,
+    "name": "ORBIT",
+    "note": "Ziele, Looten und Rückzug in einer Mod, nie zusammen mit Questing Bots"
+   }
+  ],
   "hint": "kann Leistung kosten"
  },
  {
@@ -62,7 +68,13 @@
   "required": false,
   "optional": false,
   "obsolete": null,
-  "alternatives": []
+  "alternatives": [
+   {
+    "forgeId": 2706,
+    "name": "ORBIT",
+    "note": "looten gehört bei ORBIT dazu"
+   }
+  ]
  },
  {
   "name": "SWAG + Donuts",

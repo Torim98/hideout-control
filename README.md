@@ -23,6 +23,7 @@ Der SPT-Launcher prüft vor jedem Spielstart nur die Existenz eines lokalen EFT-
 |---|---|
 | Server | Start, Stopp, Log-Auswertung, Wertung, Teams, Karte, Einladung, Kennwort der SPT-Weboberfläche |
 | Mods | Installieren samt Abhängigkeiten und Addons (etwa für Fika), aktualisieren (auch Hotfixes ohne neue Versionsnummer), deaktivieren, aus Datei hinzufügen |
+| Karte | Alle Maps im Browser für den zweiten Bildschirm, mit Ausgängen und eigenen Markierungen, ohne Daten aus dem Raid. Braucht die Mod Satellite ([Kartenbilder von Fums](https://sp-mod.com/mod/3373), CC BY-NC 4.0) |
 | Mod-Ampel | Welche Mods eurer Liste gibt es für eine SPT-Version schon? Liste anpassbar, Mods einzeln installierbar und aktualisierbar |
 | Mod-Einstellungen | Werte von Server- und Client-Mods nach Bereichen geordnet ändern, für SVM, Fika und weitere mit deutschen Beschriftungen. SVM-Presets anlegen, eigene Oberflächen der Mods öffnen, alte Dateien übernehmen, als Vorgabe verteilen |
 | Was gilt? | Welche Einstellung greift, wenn mehrere Mods dasselbe ändern, und welche dadurch wirkungslos ist |

@@ -115,6 +115,19 @@ try {
     await api("POST", "round", s);
   });
 
+  await check("Karte: alle Maps mit Ausgängen, kein Weg aus dem Kartenordner", async () => {
+    const get = path => fetch(`${base}/hideout/map${path}`), json = async path => (await get(path)).json();
+    const page = await get(""); assert.match(page.headers.get("content-type"), /text\/html/); assert.match(await page.text(), /Map scans by Fums/);
+    if (!existsSync(join(runtime, "user/mods/Satellite/maps"))) { const r = await get("/list"); assert.equal(r.status, 404); assert.match((await r.json()).error, /Satellite/); return; }
+    const list = await json("/list"); for (const id of ["bigmap", "labyrinth", "terminal", "icebreaker", "laboratory"]) assert.ok(list.maps.some(m => m.id === id), id);
+    for (const { id } of list.maps) {
+      const map = await json("/" + id); assert.ok(map.tiles.length > 0 && map.cols > 0, id);
+      const tile = await get(`/${id}/${map.version}/${map.tiles[0]}_s.jpg`); assert.equal(tile.status, 200, id); const head = Buffer.from(await tile.arrayBuffer()).subarray(0, 12).toString("latin1"); assert.ok(tile.headers.get("content-type") === "image/webp" ? /^RIFF.{4}WEBP$/s.test(head) : head.startsWith("\xff\xd8"), id);
+    }
+    assert.ok((await json("/bigmap")).exits.some(e => e.text === "Crossroads" && !e.scav));
+    for (const bad of ["/..%2f..", "/nix", "/bigmap/1/0_0.jpg", "/bigmap/..%2f..%2fx/0_0.jpg", "/bigmap/x/meta.json"]) assert.equal((await get(bad)).status, 404, bad);
+  });
+
   const settings = (await api("GET", "round")).body.settings;
   let teams;
   await check("5 Spieler in 2er-Teams ergeben 2/2/1", async () => {

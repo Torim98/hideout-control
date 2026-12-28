@@ -130,7 +130,7 @@ public sealed partial class PlayerViewModel : PageViewModel
     private void UpdateAction()
     {
         var ready = Steps.All(step => step.Done);
-        var online = _plan is not null;
+        var online = Online = _plan is not null;
         // Ein fehlendes oder altes EFT sperrt nichts, das Einrichten kümmert sich darum
         var network = Shell.IsHost || _network.Done;
         CanAct = HasInvite && (!network || !_spt.Done || _game.Done && online);
@@ -139,6 +139,10 @@ public sealed partial class PlayerViewModel : PageViewModel
     }
 
     partial void OnUseMarkerChanged(bool value) => Shell.Update(settings => settings with { UseClientMarker = value });
+
+    /// <summary>Planungskarte für den zweiten Bildschirm, liegt beim Server.</summary>
+    [RelayCommand] private void OpenMap() => Shell.Desktop.Open((Shell.IsHost ? $"https://127.0.0.1:{Shell.Settings.Port}" : Invite.Decode(Shell.Settings.Invite).Url.TrimEnd('/')) + "/hideout/map");
+    [ObservableProperty] public partial bool Online { get; set; }
 
     [RelayCommand] private async Task InstallMarker()
     {
