@@ -3,11 +3,13 @@ using System.Diagnostics;
 using System.Reflection;
 using System.Threading.Tasks;
 using Dissonance;
+using Dissonance.Integrations.MirrorIgnorance;
 using Diz.Binding;
 using EFT;
 using Fika.Core.Main.Players;
 using Fika.Core.Main.Utils;
 using Fika.Core.Networking;
+using Fika.Core.Networking.VOIP;
 using HarmonyLib;
 using Hideout.Shared;
 using SPTushonka.Reflection.Patching;
@@ -71,6 +73,13 @@ internal static class VoiceStart
 
     public static async Task Guard(Task start)
     {
+        if (!start.IsCompleted && !FikaBackendUtils.IsHeadless && !FikaGlobals.VOIPHandler.MicrophoneChecked)
+        {
+            // Dann startet Fika den Sprachchat gar nicht erst, wartet aber trotzdem auf ihn
+            Plugin.LogSource.LogWarning("Kein Mikrofon gefunden, der Raid läuft ohne Sprachchat");
+            FikaGlobals.NetworkManager.AllowVOIP = false;
+            return;
+        }
         var clock = Stopwatch.StartNew();
         while (!start.IsCompleted)
         {
@@ -102,4 +111,36 @@ internal class ClientVoiceStartPatch : ModulePatch
 
     [PatchPostfix]
     public static void Postfix(ref Task __result) => __result = VoiceStart.Guard(__result);
+}
+
+/// <summary>
+/// Das Sprachmodul nimmt das erste Netzwerkbauteil am Objekt. Fika 3.0.0 entfernt das alte erst am Ende des Frames, also startet das
+/// falsche und Fika wartet ewig auf das eigene. Nach 3.0.0 in Fika behoben (f916dd91), dann findet der Patch nichts mehr zu tun.
+/// </summary>
+internal class VoiceNetworkPatch : ModulePatch
+{
+    protected override MethodBase GetTargetMethod() => AccessTools.Method(typeof(DissonanceComms), nameof(DissonanceComms.Initialize));
+
+    [PatchPrefix]
+    public static void Prefix(DissonanceComms __instance)
+    {
+        if (__instance.GetComponent<FikaCommsNetwork>() == null) return;
+        foreach (var network in __instance.GetComponents<MirrorIgnoranceCommsNetwork>())
+            if (network.TryCast<FikaCommsNetwork>() is null) UnityEngine.Object.DestroyImmediate(network);
+    }
+}
+
+/// <summary>
+/// Tarkov gibt Mitspielern im Sprachchat ihre Spielernummer, Fika meldet sie dort aber mit der Profil-ID an. Ohne Angleichung bleibt
+/// es still. Nach 3.0.0 in Fika behoben (dcf7c634).
+/// </summary>
+internal class VoiceIdPatch : ModulePatch
+{
+    protected override MethodBase GetTargetMethod() => AccessTools.Method(typeof(ObservedPlayer), nameof(ObservedPlayer.InitVoip));
+
+    [PatchPrefix]
+    public static void Prefix(ObservedPlayer __instance, Player.EVoipState voipState)
+    {
+        if (voipState == Player.EVoipState.Available) __instance.VoipID = __instance.ProfileId;
+    }
 }
