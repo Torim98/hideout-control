@@ -65,7 +65,7 @@ public class TeamDrawTests
     }
 
     [Theory]
-    [InlineData(TeamMode.FreeForAll, 2, 5, 1.43), InlineData(TeamMode.Teams, 2, 6, 2.32), InlineData(TeamMode.Teams, 3, 6, 3.01), InlineData(TeamMode.OneTeam, 2, 4, 3.66), InlineData(TeamMode.OneTeam, 2, 5, 4.18), InlineData(TeamMode.Teams, 6, 12, 4.9), InlineData(TeamMode.OneTeam, 2, 10, 6.84), InlineData(TeamMode.OneTeam, 2, 14, 6.84)]
+    [InlineData(TeamMode.FreeForAll, 2, 5, 1.28), InlineData(TeamMode.Teams, 2, 6, 2.16), InlineData(TeamMode.Teams, 3, 6, 2.9), InlineData(TeamMode.OneTeam, 2, 4, 3.66), InlineData(TeamMode.OneTeam, 2, 5, 4.21), InlineData(TeamMode.Teams, 6, 12, 5.08), InlineData(TeamMode.OneTeam, 2, 10, 8.07), InlineData(TeamMode.OneTeam, 2, 14, 8.07)]
     public void Botgruppen_streuen_um_die_Teamgroesse(TeamMode mode, int size, int players, double average) =>
         Assert.Equal(average, BotGroups.AverageSize(BotGroups.EscortAmount(new RoundSettings { Mode = mode, TeamSize = size }, players)), 0.001);
 

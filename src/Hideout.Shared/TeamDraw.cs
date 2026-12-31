@@ -57,21 +57,21 @@ public static class BotGroups
     private const int MaxEntries = 100;
 
     /// <summary>
-    /// Vorgabe in Prozent, Zeile = eigene Teamgröße ab 1, Spalte = Gruppengröße ab 1. Streut breit um das eigene Team,
-    /// damit niemand vorher weiß, was kommt: am häufigsten etwa gleich groß, dazu Einzelgänger und ab und zu ein größerer Trupp.
+    /// Vorgabe in Prozent, Zeile = eigene Teamgröße ab 1, Spalte = Gruppengröße ab 1. Streut um das eigene Team,
+    /// damit niemand vorher weiß, was kommt: am häufigsten etwa gleich groß, dazu Einzelgänger und ab und zu ein Trupp mit höchstens zwei Leuten mehr.
     /// </summary>
     public static int[][] DefaultShares() =>
     [
-        [70, 20, 7, 3, 0, 0, 0, 0, 0, 0],
-        [25, 38, 22, 10, 5, 0, 0, 0, 0, 0],
-        [15, 22, 30, 18, 10, 5, 0, 0, 0, 0],
-        [10, 14, 20, 28, 16, 8, 4, 0, 0, 0],
-        [8, 10, 15, 20, 25, 14, 8, 0, 0, 0],
-        [6, 8, 10, 14, 18, 24, 12, 8, 0, 0],
-        [5, 6, 8, 10, 14, 18, 22, 10, 7, 0],
-        [5, 5, 6, 8, 11, 14, 18, 20, 8, 5],
-        [5, 5, 5, 7, 9, 12, 15, 17, 17, 8],
-        [5, 5, 5, 6, 8, 10, 12, 14, 16, 19],
+        [76, 20, 4, 0, 0, 0, 0, 0, 0, 0],
+        [25, 43, 23, 9, 0, 0, 0, 0, 0, 0],
+        [13, 22, 36, 20, 9, 0, 0, 0, 0, 0],
+        [5, 13, 21, 37, 20, 4, 0, 0, 0, 0],
+        [4, 6, 15, 25, 40, 10, 0, 0, 0, 0],
+        [3, 4, 6, 14, 24, 40, 9, 0, 0, 0],
+        [2, 3, 4, 7, 14, 23, 38, 9, 0, 0],
+        [2, 2, 3, 5, 7, 14, 22, 37, 8, 0],
+        [2, 2, 3, 4, 5, 8, 14, 21, 34, 7],
+        [2, 2, 3, 3, 4, 6, 9, 14, 21, 36],
     ];
 
     /// <summary>Bringt die Tabelle auf volle Größe. Fehlende oder leere Zeilen bekommen die Vorgabe.</summary>
