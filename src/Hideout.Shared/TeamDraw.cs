@@ -54,25 +54,24 @@ public static class TeamDraw
 public static class BotGroups
 {
     public const int LargestTeam = 10, LargestGroup = 10;
-    private const int MaxEntries = 50;
+    private const int MaxEntries = 100;
 
     /// <summary>
-    /// Vorgabe in Prozent, Zeile = eigene Teamgröße ab 1, Spalte = Gruppengröße ab 1. Streut um das eigene Team:
-    /// am häufigsten gleich groß, oft um eins daneben, selten um zwei. Einzelkämpfer treffen ab und zu auf ein Duo.
-    /// Ab 5 Spielern sind Gruppen nie größer als das eigene Team.
+    /// Vorgabe in Prozent, Zeile = eigene Teamgröße ab 1, Spalte = Gruppengröße ab 1. Streut breit um das eigene Team,
+    /// damit niemand vorher weiß, was kommt: am häufigsten etwa gleich groß, dazu Einzelgänger und ab und zu ein größerer Trupp.
     /// </summary>
     public static int[][] DefaultShares() =>
     [
-        [80, 20, 0, 0, 0, 0, 0, 0, 0, 0],
-        [22, 45, 22, 11, 0, 0, 0, 0, 0, 0],
-        [10, 20, 40, 20, 10, 0, 0, 0, 0, 0],
-        [0, 11, 22, 45, 22, 0, 0, 0, 0, 0],
-        [0, 0, 14, 29, 57, 0, 0, 0, 0, 0],
-        [0, 0, 0, 14, 29, 57, 0, 0, 0, 0],
-        [0, 0, 0, 0, 14, 29, 57, 0, 0, 0],
-        [0, 0, 0, 0, 0, 14, 29, 57, 0, 0],
-        [0, 0, 0, 0, 0, 0, 14, 29, 57, 0],
-        [0, 0, 0, 0, 0, 0, 0, 14, 29, 57],
+        [70, 20, 7, 3, 0, 0, 0, 0, 0, 0],
+        [25, 38, 22, 10, 5, 0, 0, 0, 0, 0],
+        [15, 22, 30, 18, 10, 5, 0, 0, 0, 0],
+        [10, 14, 20, 28, 16, 8, 4, 0, 0, 0],
+        [8, 10, 15, 20, 25, 14, 8, 0, 0, 0],
+        [6, 8, 10, 14, 18, 24, 12, 8, 0, 0],
+        [5, 6, 8, 10, 14, 18, 22, 10, 7, 0],
+        [5, 5, 6, 8, 11, 14, 18, 20, 8, 5],
+        [5, 5, 5, 7, 9, 12, 15, 17, 17, 8],
+        [5, 5, 5, 6, 8, 10, 12, 14, 16, 19],
     ];
 
     /// <summary>Bringt die Tabelle auf volle Größe. Fehlende oder leere Zeilen bekommen die Vorgabe.</summary>

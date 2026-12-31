@@ -65,9 +65,9 @@ public class TeamDrawTests
     }
 
     [Theory]
-    [InlineData(TeamMode.FreeForAll, 2, 5, 1.2), InlineData(TeamMode.Teams, 2, 6, 2.2), InlineData(TeamMode.Teams, 3, 6, 3), InlineData(TeamMode.OneTeam, 2, 4, 3.8), InlineData(TeamMode.OneTeam, 2, 5, 4.4), InlineData(TeamMode.Teams, 6, 12, 5.4), InlineData(TeamMode.OneTeam, 2, 10, 9.4), InlineData(TeamMode.OneTeam, 2, 14, 9.4)]
+    [InlineData(TeamMode.FreeForAll, 2, 5, 1.43), InlineData(TeamMode.Teams, 2, 6, 2.32), InlineData(TeamMode.Teams, 3, 6, 3.01), InlineData(TeamMode.OneTeam, 2, 4, 3.66), InlineData(TeamMode.OneTeam, 2, 5, 4.18), InlineData(TeamMode.Teams, 6, 12, 4.9), InlineData(TeamMode.OneTeam, 2, 10, 6.84), InlineData(TeamMode.OneTeam, 2, 14, 6.84)]
     public void Botgruppen_streuen_um_die_Teamgroesse(TeamMode mode, int size, int players, double average) =>
-        Assert.Equal(average, BotGroups.AverageSize(BotGroups.EscortAmount(new RoundSettings { Mode = mode, TeamSize = size }, players)), 0.1);
+        Assert.Equal(average, BotGroups.AverageSize(BotGroups.EscortAmount(new RoundSettings { Mode = mode, TeamSize = size }, players)), 0.001);
 
     [Fact]
     public void Eigene_Gruppentabelle_bis_zehn()
@@ -77,7 +77,7 @@ public class TeamDrawTests
         Assert.Equal("9", Escorts(Row((10, 100))));
         Assert.Equal("0,0,0,9", Escorts(Row((1, 75), (10, 25))));
         var odd = Escorts(Row((1, 98), (2, 1), (10, 1))).Split(',');
-        Assert.InRange(odd.Length, 40, 55);
+        Assert.Equal(100, odd.Length);
         Assert.Contains("1", odd); Assert.Contains("9", odd);
         Assert.Equal(BotGroups.DefaultShares()[0], BotGroups.Clean([new int[10]])[0]);
         Assert.Equal(BotGroups.DefaultShares(), BotGroups.Clean(null));
