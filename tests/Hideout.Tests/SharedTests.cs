@@ -269,3 +269,66 @@ public class RatingsTests
         Assert.Equal(RankingMode.Elo, RoundLogic.Configure(new RoundState(), new RoundSettings { Ranking = RankingMode.Elo }).Settings.Ranking);
     }
 }
+
+public class ScavTests
+{
+    [Fact]
+    public void Scavs_starten_ab_Werk_allein_und_duerfen_zu_PMCs()
+    {
+        // Auch gespeicherte Runden von vor der Einstellung bekommen die Vorgabe
+        var old = System.Text.Json.JsonSerializer.Deserialize<RoundSettings>("{}")!;
+        Assert.Equal((TeamMode.FreeForAll, true, TeamMode.OneTeam), (old.ScavMode, old.MixedSides, old.Mode));
+        Assert.Equal(5, RoundLogic.Configure(new RoundState(), new RoundSettings { ScavTeamSize = 9 }).Settings.ScavTeamSize);
+    }
+
+    [Fact]
+    public void Scavs_und_PMCs_teilen_sich_nie_ein_Team()
+    {
+        var teams = new List<TeamInfo>();
+        Assert.Equal(0, TeamDraw.AddLate(teams, "a", TeamMode.OneTeam, 2));
+        Assert.Equal(1, TeamDraw.AddLate(teams, "b", TeamMode.OneTeam, 2, true));
+        Assert.Equal(0, TeamDraw.AddLate(teams, "c", TeamMode.OneTeam, 2));
+        Assert.Equal(1, TeamDraw.AddLate(teams, "d", TeamMode.OneTeam, 2, true));
+        Assert.Equal([false, true], teams.Select(team => team.Scav));
+    }
+
+    [Fact]
+    public void Wer_die_Seite_wechselt_verlaesst_sein_ausgelostes_Team_ohne_andere_zu_verschieben()
+    {
+        var teams = TeamDraw.Draw(["a", "b", "c", "d"], TeamMode.Teams, 2, 3);
+        var (mover, others) = (teams[0].Members[0], teams[1].Members.ToList());
+        Assert.Equal(2, TeamDraw.AddLate(teams, mover, TeamMode.FreeForAll, 2, true));
+        Assert.Equal(2, TeamDraw.AddLate(teams, mover, TeamMode.FreeForAll, 2, true));
+        Assert.Single(teams[0].Members);
+        Assert.Equal(others, teams[1].Members);
+        Assert.Equal([0, 1, 2], teams.Select(team => team.Index));
+    }
+}
+
+public class ProfileLockTests
+{
+    [Fact]
+    public void Nur_das_richtige_Kennwort_passt_und_steht_nirgends()
+    {
+        var known = ProfileLock.Create("geheim");
+        Assert.True(known.Matches("geheim"));
+        foreach (var wrong in new[] { "Geheim", "geheim ", "", null }) Assert.False(known.Matches(wrong));
+        var token = known.AddToken();
+        Assert.True(known.Knows(token));
+        Assert.False(known.Knows(token.ToLowerInvariant()));
+        var saved = System.Text.Json.JsonSerializer.Serialize(known);
+        Assert.DoesNotContain("geheim", saved);
+        Assert.DoesNotContain(token, saved);
+        Assert.NotEqual(known.Hash, ProfileLock.Create("geheim").Hash);
+    }
+
+    [Fact]
+    public void Ein_PC_bleibt_einen_Tag_angemeldet()
+    {
+        var (known, now) = (ProfileLock.Create("geheim"), DateTimeOffset.UtcNow);
+        known.Devices["10.0.0.2"] = now;
+        Assert.True(known.Trusts("10.0.0.2", now.AddHours(23)));
+        Assert.False(known.Trusts("10.0.0.2", now.AddHours(25)));
+        Assert.False(known.Trusts("10.0.0.3", now));
+    }
+}

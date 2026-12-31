@@ -67,17 +67,28 @@ public sealed class RoundService(Storage storage, SaveServer saveServer, Profile
         .OrderBy(player => player.Name, StringComparer.OrdinalIgnoreCase).ToList();
 
     /// <summary>Wird von jedem Client beim Laden aufgerufen. Der erste Aufruf legt den Raid an und lost bei Bedarf die Teams.</summary>
-    public RaidPlan PlanFor(string raidId, string map, string playerId)
+    public RaidPlan PlanFor(string raidId, string map, string playerId, bool scav = false)
     {
         lock (_gate)
         {
             CloseStale();
-            if (!_active.TryGetValue(raidId, out var raid)) _active[raidId] = raid = Open(raidId, map);
-            var team = TeamDraw.AddLate(raid.Teams, playerId, raid.Mode, raid.TeamSize);
+            if (!_active.TryGetValue(raidId, out var raid)) _active[raidId] = raid = Open(raidId, map, scav);
+            var (mode, size) = ModeOf(raid, scav);
+            var team = TeamDraw.AddLate(raid.Teams, playerId, mode, size, scav);
             var names = Players().ToDictionary(player => player.Id, player => player.Name);
             var roster = raid.Teams.SelectMany(t => t.Members.Select(id => new RosterEntry(id, names.GetValueOrDefault(id, id), t.Index))).ToList();
-            return new RaidPlan(raidId, raid.Mode, team, TeamDraw.NameOf(team), raid.Seed, State.Settings.TeamOnlyNamePlates, raid.Ranked, raid.Map, roster);
+            // Zum Host kann nur, wer auf seiner Seite ist: Scavs und PMCs haben verschiedene Startpunkte
+            return new RaidPlan(raidId, mode, team, TeamDraw.NameOf(team), raid.Seed, State.Settings.TeamOnlyNamePlates, raid.Ranked, raid.Map, roster, mode != TeamMode.OneTeam || scav != raid.HostIsScav);
         }
+    }
+
+    private static (TeamMode Mode, int Size) ModeOf(RaidRecord raid, bool scav) => scav ? (raid.ScavMode, raid.ScavTeamSize) : (raid.Mode, raid.TeamSize);
+
+    /// <summary>Ob der Spieler in seinem laufenden Raid als Scav unterwegs ist, null ohne laufenden Raid.</summary>
+    public bool? IsScavInRaid(string playerId)
+    {
+        lock (_gate) return _active.Values.Where(raid => raid.Players.All(player => player.PlayerId != playerId)).OrderByDescending(raid => raid.Started)
+            .SelectMany(raid => raid.Teams).FirstOrDefault(team => team.Members.Contains(playerId))?.Scav;
     }
 
     public void AddTelemetry(string playerId, TeamTelemetry telemetry)
@@ -158,8 +169,9 @@ public sealed class RoundService(Storage storage, SaveServer saveServer, Profile
     {
         lock (_gate)
         {
-            var raid = FindRaid(player.PlayerId, map);
-            var team = TeamDraw.AddLate(raid.Teams, player.PlayerId, raid.Mode, raid.TeamSize);
+            var raid = FindRaid(player.PlayerId, map, player.AsScav);
+            var (mode, size) = ModeOf(raid, player.AsScav);
+            var team = TeamDraw.AddLate(raid.Teams, player.PlayerId, mode, size, player.AsScav);
             var mates = raid.Teams[team].Members;
             player = player with
             {
@@ -177,7 +189,7 @@ public sealed class RoundService(Storage storage, SaveServer saveServer, Profile
         }
     }
 
-    private RaidRecord FindRaid(string playerId, string map)
+    private RaidRecord FindRaid(string playerId, string map, bool scav)
     {
         CloseStale();
         bool Waiting(RaidRecord raid) => Maps.Same(raid.Map, map) && raid.Players.All(p => p.PlayerId != playerId);
@@ -185,27 +197,31 @@ public sealed class RoundService(Storage storage, SaveServer saveServer, Profile
             ?? _active.Values.Where(Waiting).MaxBy(r => r.Started);
         if (raid is not null) return raid;
         // Ohne Client-Mod meldet niemand den Start: dann entsteht der Raid mit dem ersten Ergebnis
-        raid = Open(Guid.NewGuid().ToString("N"), map);
+        raid = Open(Guid.NewGuid().ToString("N"), map, scav);
         return _active[raid.Id] = raid;
     }
 
-    private RaidRecord Open(string id, string map)
+    private RaidRecord Open(string id, string map, bool scav)
     {
         var state = State;
         var settings = state.Settings;
         var online = Players().Where(player => player.Online).Select(player => player.Id);
         var seed = Random.Shared.Next();
-        var teams = state.NextTeams ?? (settings.Mode == TeamMode.OneTeam ? [] : TeamDraw.Draw(online, settings.Mode, settings.TeamSize, seed));
+        var (mode, size) = scav ? (settings.ScavMode, settings.ScavTeamSize) : (settings.Mode, settings.TeamSize);
+        // Vorab ausgeloste Teams gelten für PMCs, ein Scav-Raid lässt sie stehen
+        var teams = !scav && state.NextTeams is { } drawn ? drawn : mode == TeamMode.OneTeam ? [] : TeamDraw.Draw(online, mode, size, seed, scav);
+        var keep = scav ? state.NextTeams : null;
         var wrongMap = settings.RandomMap && settings.EnforceMap && state.NextMap is not null && !Maps.Same(state.NextMap, map);
         var raid = new RaidRecord
         {
             Id = id, Map = map.ToLowerInvariant(), Started = DateTimeOffset.UtcNow, Mode = settings.Mode, TeamSize = settings.TeamSize, Seed = seed,
+            ScavMode = settings.ScavMode, ScavTeamSize = settings.ScavTeamSize, HostIsScav = scav,
             Rules = settings.Rules, Teams = teams, Ranked = settings.Ranked && !wrongMap,
             UnrankedReason = settings.Ranked && wrongMap ? $"Ausgelost war {Maps.Display(state.NextMap)}" : null,
         };
         // Nächste Runde sofort vorbereiten. Bei falscher Karte bleibt die Auslosung stehen.
-        Save(wrongMap ? state with { NextTeams = null } : RoundLogic.EnsureMap(state with { NextTeams = null, NextMap = null }, state.NextMap));
-        logger.Info($"[Hideout] Raid auf {Maps.Display(map)}, {settings.Mode}, {(raid.Ranked ? "gewertet" : "ungewertet")}");
+        Save(wrongMap ? state with { NextTeams = keep } : RoundLogic.EnsureMap(state with { NextTeams = keep, NextMap = null }, state.NextMap));
+        logger.Info($"[Hideout] Raid auf {Maps.Display(map)}, {(scav ? "Scavs" : "PMCs")} {mode}, {(raid.Ranked ? "gewertet" : "ungewertet")}");
         return raid;
     }
 

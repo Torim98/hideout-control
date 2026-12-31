@@ -12,7 +12,7 @@ using SPTarkov.Server.Core.Services.InRaid;
 namespace Hideout.ServerMod;
 
 [Injectable(TypePriority = OnLoadOrder.PostLoad + 100)]
-public sealed class Startup(RoundService rounds, Storage storage, RaidEndPatch patch, RaidDicePatch dice, RaidWeatherPatch weather, RaidTimePatch time, MenuTimePatch menuTime, RaidStartPatch start, GameStartPatch gameStart, StashPatch stashPatch, StashService stash, QuestDiceService quests, OutbreakService outbreaks, BotNameService names, ISptLogger<Startup> logger) : IOnLoad
+public sealed class Startup(RoundService rounds, Storage storage, RaidEndPatch patch, RaidDicePatch dice, RaidWeatherPatch weather, RaidTimePatch time, MenuTimePatch menuTime, RaidStartPatch start, GameStartPatch gameStart, StashPatch stashPatch, RaidListPatch raidList, ReconnectPatch reconnect, SocketGatePatch sockets, LauncherLoginPatch login, LauncherRemovePatch remove, LauncherWipePatch wipe, StashService stash, QuestDiceService quests, OutbreakService outbreaks, BotNameService names, ISptLogger<Startup> logger) : IOnLoad
 {
     public Task OnLoadAsync(CancellationToken cancellationToken)
     {
@@ -24,6 +24,12 @@ public sealed class Startup(RoundService rounds, Storage storage, RaidEndPatch p
         start.Enable();
         gameStart.Enable();
         stashPatch.Enable();
+        sockets.Enable();
+        login.Enable();
+        remove.Enable();
+        wipe.Enable();
+        reconnect.Enable();
+        if (RaidListPatch.Target is not null) raidList.Enable();
         rounds.ApplyWorld();
         stash.ApplyAll();
         outbreaks.Prepare();
@@ -32,7 +38,7 @@ public sealed class Startup(RoundService rounds, Storage storage, RaidEndPatch p
         try { quests.Apply(); }
         catch (Exception ex) { logger.Error($"[Hideout] Quests nicht ausgelost, es gelten die Originale: {ex.Message}", ex); }
         var state = rounds.State;
-        logger.Success($"[Hideout] Bereit: {(state.Settings.Ranked ? "gewertet" : "ungewertet")}, {state.Settings.Mode}, nächste Karte {Maps.Display(state.NextMap)}. Schlüssel: {Path.Combine(storage.Data, "keys.json")}");
+        logger.Success($"[Hideout] Bereit: {(state.Settings.Ranked ? "gewertet" : "ungewertet")}, PMCs {state.Settings.Mode}, Scavs {state.Settings.ScavMode}, nächste Karte {Maps.Display(state.NextMap)}. Schlüssel: {Path.Combine(storage.Data, "keys.json")}");
         return Task.CompletedTask;
     }
 }

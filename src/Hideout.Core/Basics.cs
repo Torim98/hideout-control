@@ -60,6 +60,8 @@ public sealed record AppSettings
     public int Port { get; init; } = 6969;
     public string TargetSpt { get; init; } = "5.0.0";
     public int KeepBackups { get; init; } = 20;
+    /// <summary>Anmeldungen dieses PCs an geschützten Profilen, nach Profilkennung.</summary>
+    public Dictionary<string, string> ProfileTokens { get; init; } = [];
 
     public static AppSettings Load()
     {

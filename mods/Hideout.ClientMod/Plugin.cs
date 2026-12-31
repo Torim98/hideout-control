@@ -11,6 +11,7 @@ using BepInEx;
 using BepInEx.Configuration;
 using BepInEx.Logging;
 using BepInEx.Unity.IL2CPP;
+using EFT;
 using Fika.Core.Main.Utils;
 using Fika.Core.Modding;
 using Fika.Core.Modding.Events;
@@ -94,23 +95,25 @@ internal static class PlanClient
     internal static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
     private static RaidPlan _plan;
     private static string _map;
+    private static bool _scav;
 
     public static RaidPlan Current => _plan;
 
-    public static void Reset() => (_plan, _map) = (null, null);
+    public static void Reset() => (_plan, _map, _scav) = (null, null, false);
 
     /// <summary>Liefert null, wenn der Server nicht antwortet. Der Raid läuft dann als normaler Coop-Raid.</summary>
-    public static RaidPlan Fetch(string map = null)
+    public static RaidPlan Fetch(string map = null, Profile profile = null)
     {
         // Ein Headless-Host ist kein Mitspieler und darf keinen Teamplatz belegen
         if (FikaBackendUtils.IsHeadless) return null;
         _map = map?.ToLowerInvariant() ?? _map;
         if (_map is null) return null;
+        if (profile is not null) _scav = profile.Info.Side == EPlayerSide.Savage;
         try
         {
             // ServerGuid bleibt bei einem Transit gleich, erst mit der Karte ist die Kennung eindeutig
             var raid = $"{FikaBackendUtils.ServerGuid:N}{new string(_map.Where(char.IsLetterOrDigit).ToArray())}";
-            var json = Send(HttpMethod.Get, $"/hideout/client/plan?raid={raid}&map={Uri.EscapeDataString(_map)}", null);
+            var json = Send(HttpMethod.Get, $"/hideout/client/plan?raid={raid}&map={Uri.EscapeDataString(_map)}&scav={(_scav ? 1 : 0)}", null);
             _plan = JsonSerializer.Deserialize<RaidPlan>(json, Options);
             Plugin.LogSource.LogInfo($"{_plan.TeamName} in {_plan.Mode}, Raid {_plan.RaidId}");
         }
@@ -123,11 +126,12 @@ internal static class PlanClient
 
     public static bool IsTeammate(Func<RosterEntry, bool> match)
     {
-        if (_plan is null || _plan.Mode == TeamMode.OneTeam) return true;
+        if (_plan is null) return true;
         var entry = _plan.Roster.FirstOrDefault(match);
         // Wer nach mir geladen hat, fehlt noch in meiner Liste
         entry ??= Fetch()?.Roster.FirstOrDefault(match);
-        return entry is not null && entry.Team == _plan.Team;
+        // Auch bei „ein Team“ kann jemand auf der anderen Seite sein, Scavs und PMCs teilen sich keins
+        return entry is null ? _plan.Mode == TeamMode.OneTeam : entry.Team == _plan.Team;
     }
 
     public static void SendTelemetry(TeamTelemetry telemetry) => Task.Run(() =>

@@ -1,5 +1,6 @@
 // Prüft die Server-Mod gegen einen echten, lokal laufenden SPT-Server.
 // Aufruf: node server-test.mjs <SPT_Runtime-Ordner> [Suchwort]   (nur gegen Wegwerf-Installationen, löscht Profile)
+// Für den Profilschutz zusätzlich tests/integration/DeviceMod bauen und die DLL nach user/mods/HideoutTestDevice legen.
 // Mit Suchwort laufen nur die passenden Prüfungen und das Anlegen der Profile, etwa „Händler“.
 import { spawn } from "node:child_process";
 import { readFileSync, writeFileSync, mkdirSync, rmSync, existsSync } from "node:fs";
@@ -55,7 +56,7 @@ const api = async (method, path, body, key = keys.admin) => {
   const r = await fetch(`${base}/hideout/api/${path}`, { method, headers: { "X-Hideout-Key": key }, body: body === undefined ? undefined : JSON.stringify(body) });
   return { status: r.status, body: path.startsWith("file") ? await r.text() : await r.json() };
 };
-const plan = async (session, raid, map) => (await fetch(`${base}/hideout/client/plan?raid=${raid}&map=${map}`, { headers: { Cookie: `PHPSESSID=${session}` } })).json();
+const plan = async (session, raid, map, scav = 0) => (await fetch(`${base}/hideout/client/plan?raid=${raid}&map=${map}&scav=${scav}`, { headers: { Cookie: `PHPSESSID=${session}` } })).json();
 
 const online = async () => { for (let i = 0; i < 360; i++) { try { await fetch(base + "/launcher/v2/ping"); return; } catch { await sleep(250); } } throw new Error("Server startet nicht"); };
 const stop = async () => { await api("POST", "shutdown"); assert.notEqual(await Promise.race([exited, sleep(20000).then(() => "timeout")]), "timeout"); };
@@ -609,6 +610,80 @@ try {
     assert.ok(original.single > 60 && original.weapons >= 31 && original.armor >= 6 && Math.abs(original.factor - 1.62) < 0.02, show(original));
     await api("POST", "round", round);
     const again = await look(ids[0]); assert.ok(again.single <= 40 && again.weapons <= 5 && Math.abs(again.factor - 2) < 0.02, show(again));
+  });
+  await check("Scavs: ab Werk jeder für sich, einstellbar, im gemischten Raid nie im Team der PMCs", async () => {
+    const [anna, bert, cleo, dora] = ids, { settings: s, nextMap } = (await api("GET", "round")).body;
+    assert.deepEqual([s.scavMode, s.scavTeamSize, s.mixedSides], ["FreeForAll", 2, true]);
+    // Alle als Scav: eigene Punkte. Vorab ausgeloste PMC-Teams bleiben für den nächsten PMC-Raid
+    await api("POST", "round", { ...s, mode: "Teams", mapPool: ["bigmap"] }); const drawn = (await api("POST", "draw", ids)).body.nextTeams;
+    const alone = []; for (const id of [anna, bert, cleo]) alone.push(await plan(id, "scav1", "bigmap", 1));
+    assert.equal(new Set(alone.map(p => p.team)).size, 3); assert.ok(alone.every(p => p.mode === "FreeForAll" && p.ownSpawn));
+    assert.deepEqual((await api("GET", "round")).body.nextTeams, drawn);
+    // PMC-Host mit Team, Scavs kommen dazu
+    await api("POST", "round", { ...s, mode: "OneTeam", scavMode: "OneTeam" });
+    const host = await plan(anna, "mix1", "bigmap"), mate = await plan(bert, "mix1", "bigmap"), scav = await plan(cleo, "mix1", "bigmap", 1), other = await plan(dora, "mix1", "bigmap", 1);
+    assert.deepEqual([host, mate, scav, other].map(p => [p.team, p.ownSpawn]), [[0, false], [0, false], [1, true], [1, true]]);
+    // Umgekehrt: Ein Scav hostet, die PMCs brauchen eigene Startpunkte
+    const lead = await plan(cleo, "mix2", "bigmap", 1), pmc = await plan(anna, "mix2", "bigmap"); assert.deepEqual([lead.ownSpawn, pmc.ownSpawn], [false, true]); assert.notEqual(lead.team, pmc.team);
+    await api("POST", "round", { ...s, mode: "OneTeam", scavMode: "Teams" });
+    const duos = []; for (const id of [anna, bert, cleo, dora]) duos.push((await plan(id, "scav3", "bigmap", 1)).team);
+    assert.deepEqual(Object.values(Object.groupBy(duos, t => t)).map(g => g.length).sort().at(-1), 2);
+    await api("POST", "round", s); void nextMap;
+  });
+  await check("Scavs: gemischter Raid ist in Fika offen, Ausgänge und Rückkehr passen zur eigenen Seite", async () => {
+    if (!existsSync(join(runtime, "user/mods/fika-server"))) return;
+    const [anna, bert] = ids, { settings: s } = (await api("GET", "round")).body, sides = ["Pmc", "Savage"];
+    const settings = (location, side) => ({ location, timeVariant: "CURR", metabolismDisabled: false, side, raidMode: "Local", playersSpawnPlace: "SamePlace", timeAndWeatherSettings: { isRandomTime: false, isRandomWeather: false, cloudinessType: "Clear", rainType: "NoRain", fogType: "NoFog", windType: "Light", timeFlowType: "x1", hourOfDay: -1 }, botSettings: { isScavWars: false, botAmount: "AsOnline" }, wavesSettings: { botAmount: "AsOnline", botDifficulty: "AsOnline", isBosses: true, isTaggedAndCursed: false } });
+    const scavId = JSON.parse(readFileSync(join(runtime, "user/profiles", bert + ".json"))).characters.scav._id, extracts = JSON.parse(readFileSync(join(runtime, "SPT_Data/database/locations/bigmap/allExtracts.json"))).filter(e => e.Side === "Scav").map(e => e.Name);
+    const seen = async side => (await load("/fika/location/raids", settings("bigmap", side), bert)).find(r => r.serverId === anna).side;
+    const start = async (id, side) => (await load("/client/match/local/start", { location: "bigmap", timeVariant: "CURR", mode: "PVE_OFFLINE", playerSide: side, transitionType: 0 }, id)).data;
+    for (const hostSide of [0, 1]) {
+      const joinSide = 1 - hostSide;
+      assert.equal((await load("/fika/raid/create", { raidCode: "test", serverId: anna, serverGuid: "11111111-1111-1111-1111-111111111111", hostUsername: "Anna", timestamp: 1, settings: settings("bigmap", sides[hostSide]), gameVersion: "x", crc32: 1, side: hostSide, time: 0, isSpectator: false }, anna)).success, true);
+      const shown = [await seen("Pmc"), await seen("Savage")]; assert.deepEqual(shown.map(v => typeof v === "number" ? sides[v] : v.replace(/^PMC$/, "Pmc")), sides, JSON.stringify(shown));
+      await api("POST", "round", { ...s, mixedSides: false }); assert.equal(await seen("Pmc"), await seen("Savage"), "abgeschaltet"); await api("POST", "round", s);
+      await start(anna, sides[hostSide]); await game("/fika/update/addplayer", { serverId: anna, profileId: bert, isSpectator: false }, bert);
+      const { serverId, locationLoot } = await start(bert, sides[joinSide]), names = locationLoot.exits.map(e => e.Name);
+      assert.match(serverId, new RegExp(`\\.${sides[joinSide]}\\.`, "i")); for (const name of extracts) assert.ok(names.includes(name), name); assert.ok(names.includes("ex_customs_pmc_crossroads"));
+      if (hostSide === 0) assert.equal(new Set(names).size, names.length, "doppelter Ausgang");
+      const raid = `mixed${hostSide}`; await plan(anna, raid, "bigmap", hostSide); await plan(bert, raid, "bigmap", joinSide);
+      await game("/fika/update/setstatus", { serverId: anna, status: 1 }, anna);
+      const busy = (await load("/client/profile/status", {}, bert)).data.profiles.filter(p => p.status === "Busy").map(p => p.profileid ?? p.profileId ?? p.ProfileId);
+      assert.deepEqual(busy, [joinSide ? scavId : bert], "Rückkehr mit dem falschen Charakter");
+      await end(bert, [], "Killed"); await end(anna, [], "Killed");
+      for (const id of [bert, anna]) await game("/fika/raid/leave", { serverId: anna, profileId: id }, id);
+    }
+  });
+  await check("Profilschutz: nur angemeldete PCs, Launcher kann nicht löschen, Host kann aufheben", async () => {
+    const [anna, bert] = ids, file = join(mod, "data/profile-locks.json"), post = async (path, body, key = keys.join) => (await api("POST", "profiles/" + path, body, key));
+    const status = async id => { const r = await load("/client/game/keepalive", {}, id); return r.err; };
+    assert.ok((await api("GET", "profiles", undefined, keys.join)).body.every(p => !p.locked)); assert.equal((await api("GET", "profiles", undefined, "falsch")).status, 401);
+    assert.equal((await post("password", { id: anna, wanted: "abc" })).body.result, "TooShort");
+    const { result, token } = (await post("password", { id: anna, wanted: "Tarkov1!" })).body; assert.equal(result, "Done"); assert.ok(token.length > 30);
+    assert.deepEqual((await api("GET", "profiles", undefined, keys.join)).body.filter(p => p.locked).map(p => p.id), [anna]);
+    assert.ok(!readFileSync(file, "utf8").includes(token) && !readFileSync(file, "utf8").includes("Tarkov1!") && !log.includes("Tarkov1!"), "Kennwort oder Schlüssel im Klartext");
+    assert.equal(await status(anna), 0, "eigener PC gesperrt");
+    // Ein zweiter PC: Die Test-Mod aus DeviceMod setzt dafür die Absenderadresse
+    if (!existsSync(join(runtime, "user/mods/HideoutTestDevice"))) console.log("       ohne DeviceMod bleibt der fremde PC ungeprüft");
+    else {
+      const remote = async (path, { body, session, key, method = "POST", device = "10.9.8.7" }) => { const r = await fetch(base + path, { method, body, headers: { "X-Test-Device": device, ...(session && { Cookie: `PHPSESSID=${session}` }), ...(key && { "X-Hideout-Key": key }) } }); return { status: r.status, raw: Buffer.from(await r.arrayBuffer()) }; };
+      const play = async id => unpack((await remote("/client/game/keepalive", { session: id, body: pack({}) })).raw), launcher = async (path, body) => { const { raw } = await remote("/launcher/v2/" + path, { body: deflateSync(Buffer.from(JSON.stringify(body))) }), j = JSON.parse(inflateSync(raw)); return j.response ?? j.Response; };
+      const login = async body => JSON.parse((await remote("/hideout/api/profiles/login", { key: keys.join, body: JSON.stringify(body) })).raw);
+      const denied = await play(anna); assert.equal(denied.err, 201); assert.match(denied.errmsg, /Kennwort/); assert.equal((await play(anna.toUpperCase())).err, 201, "Großbuchstaben umgehen die Sperre");
+      assert.equal((await play(bert)).err, 0, "ungeschütztes Profil gesperrt");
+      const client = await remote("/hideout/client/plan?raid=x&map=bigmap", { session: anna, method: "GET" }); assert.ok(!client.raw.toString().includes("roster"));
+      assert.equal(await launcher("login", { username: "Anna" }), false); assert.equal(await launcher("remove", { username: "Anna" }), false); assert.equal(await launcher("wipe", { username: "Anna", edition: "SPT Zero to hero" }), false); assert.equal(await launcher("login", { username: "Bert" }), true);
+      assert.equal((await login({ id: anna, token: "falsch" })).result, "SignedOut"); assert.equal((await play(anna)).err, 201);
+      for (let i = 0; i < 5; i++) assert.equal((await login({ id: anna, password: "falsch" + i })).result, "WrongPassword"); assert.equal((await login({ id: anna, password: "Tarkov1!" })).result, "TooManyTries");
+      assert.equal((await post("login", { id: anna, password: "Tarkov1!" })).body.result, "Done", "fremde Fehlversuche sperren den eigenen PC");
+      assert.equal((await login({ id: anna, token })).result, "Done"); assert.equal((await play(anna)).err, 0); assert.equal(await launcher("login", { username: "Anna" }), true);
+      assert.equal(unpack((await remote("/client/game/keepalive", { session: anna, body: pack({}), device: "10.9.8.8" })).raw).err, 201, "dritter PC darf mit");
+      // Neues Kennwort meldet alle anderen ab, auch über einen Neustart hinweg
+      assert.equal((await post("password", { id: anna, password: "falsch", wanted: "Neu-1234" })).body.result, "WrongPassword"); assert.equal((await post("password", { id: anna, password: "Tarkov1!", wanted: "Neu-1234" })).body.result, "Done");
+      assert.equal((await play(anna)).err, 201); await stop(); launch(); await online(); assert.equal((await play(anna)).err, 201, "nach Neustart offen"); assert.equal(await status(anna), 0, "eigener PC nach Neustart gesperrt");
+      assert.equal((await post("reset", anna)).status, 401); assert.equal((await post("reset", anna, keys.admin)).status, 200); assert.equal((await play(anna)).err, 0);
+    }
+    await post("reset", anna, keys.admin); assert.ok((await api("GET", "profiles")).body.every(p => !p.locked)); assert.equal(existsSync(join(runtime, "user/profiles", anna + ".json")), true);
   });
   await check("Server fährt sauber über die API herunter", async () => {
     assert.equal((await api("POST", "shutdown")).status, 200);

@@ -25,7 +25,10 @@ public sealed partial class PlayerViewModel : PageViewModel
         Steps = shell.IsHost ? [_game, _spt, _mods] : [_invite, _network, _system, _game, _spt, _mods];
         Folder = shell.Settings.TargetFolder ?? shell.Settings.PlayerRoot ?? SptInstaller.SuggestTarget();
         UseMarker = shell.Settings.UseClientMarker;
+        Login = new ProfileLoginViewModel(shell, Connect);
     }
+
+    public ProfileLoginViewModel Login { get; }
 
     public IReadOnlyList<PlayerStep> Steps { get; }
     public bool CanForget => !Shell.IsHost && HasInvite;
@@ -89,7 +92,7 @@ public sealed partial class PlayerViewModel : PageViewModel
         _plan = null;
         (RoundText, ForeignText) = ("", null);
         if (_spt.Done && HasInvite) await CheckServer(install!);
-        else Set(_mods, false, "Folgt nach der Installation");
+        else { Set(_mods, false, "Folgt nach der Installation"); Login.Hide(); }
         UpdateAction();
     }
 
@@ -115,10 +118,11 @@ public sealed partial class PlayerViewModel : PageViewModel
             _plan = await new SyncClient(install, client).Plan();
             Set(_mods, _plan.UpToDate, _plan.UpToDate ? $"{_plan.Manifest.Files.Count} Dateien aktuell" : $"{_plan.Download.Count} neu ({Text.Size(_plan.Bytes)}), {_plan.Delete.Count} entfernen");
             ForeignText = _plan.Foreign.Count == 0 ? null : "Nicht vom Server: " + string.Join(", ", _plan.Foreign.Select(Path.GetFileName)) + ". Damit kann der Beitritt scheitern.";
+            await Login.Load(client);
             var round = status.Round;
-            RoundText = $"{(round.Settings.Ranked ? "Gewertete Runde" : "Runde ohne Wertung")} · {round.Settings.Mode switch { TeamMode.FreeForAll => "alle gegen alle", TeamMode.Teams => $"{round.Settings.TeamSize}er-Teams", _ => "ein Team" }} · {(round.Settings.RandomMap ? "Karte: " + Maps.Display(round.NextMap) : "freie Kartenwahl")} · {status.PlayersOnline} online";
+            RoundText = $"{(round.Settings.Ranked ? "Gewertete Runde" : "Runde ohne Wertung")} · {round.Settings.Mode switch { TeamMode.FreeForAll => "alle gegen alle", TeamMode.Teams => $"{round.Settings.TeamSize}er-Teams", _ => "ein Team" }} · Scavs {round.Settings.ScavMode switch { TeamMode.FreeForAll => "jeder für sich", TeamMode.Teams => $"in {round.Settings.ScavTeamSize}er-Teams", _ => "zusammen" }} · {(round.Settings.RandomMap ? "Karte: " + Maps.Display(round.NextMap) : "freie Kartenwahl")} · {status.PlayersOnline} online";
         }
-        catch (HideoutException ex) { Set(_mods, false, ex.Message); }
+        catch (HideoutException ex) { Set(_mods, false, ex.Message); Login.Hide(); }
     }
 
     private HideoutClient Connect() => Shell.IsHost
@@ -192,6 +196,9 @@ public sealed partial class PlayerViewModel : PageViewModel
             using var client = Connect();
             var sync = new SyncClient(install, client);
             await sync.Apply(await sync.Plan(token), progress, token);
+            // Der Server lässt ein geschütztes Profil nur von angemeldeten PCs starten
+            var lost = await Login.SignIn(client);
+            if (lost.Count > 0) throw new HideoutException($"Für {string.Join(", ", lost)} gilt ein neues Kennwort. Bitte unter „Dein Profil“ anmelden.");
             // Vor dem Launcher-Start: Die Client-Prüfung darf nicht an einem fehlenden Original scheitern
             if (Shell.Settings.UseClientMarker) await ClientMarker.Apply(install.Root, Shell.Settings, progress, token);
             // Gemerkte Spieleinstellungen dürfen den Start nie verhindern
@@ -268,6 +275,7 @@ public sealed partial class ModsViewModel(ShellViewModel shell) : PageViewModel(
     public ObservableCollection<SearchRow> Results { get; } = [];
     [ObservableProperty] public partial string Query { get; set; } = "";
     [ObservableProperty] public partial string? Unmanaged { get; set; }
+    [ObservableProperty] public partial OwnMod? Own { get; set; }
     /// <summary>Updates und Addons sind abgefragt.</summary>
     [ObservableProperty] public partial bool Checked { get; set; }
     [ObservableProperty] public partial bool HasUpdates { get; set; }
@@ -283,6 +291,7 @@ public sealed partial class ModsViewModel(ShellViewModel shell) : PageViewModel(
         if (!Available) return;
         Spt = Shell.HostInstall!.Version()?.Spt ?? Shell.Settings.TargetSpt;
         Refresh([], []);
+        Own = OwnMod.Read(Shell, Shell.HostInstall, (await new RoundControl(Shell.HostInstall, Shell.Settings.Port).Load()).Settings);
         await Search();
         var updates = await Manager.Updates(Spt);
         Refresh(updates, []);
@@ -513,7 +522,7 @@ public sealed record DuoRow(DuoStats Duo)
 
 public sealed record RaidRow(RaidRecord Raid)
 {
-    public string Title => $"{Raid.Started.LocalDateTime:dd.MM. HH:mm} · {Maps.Display(Raid.Map)} · {Raid.Mode switch { TeamMode.FreeForAll => "alle gegen alle", TeamMode.Teams => $"{Raid.TeamSize}er-Teams", _ => "ein Team" }}";
+    public string Title => $"{Raid.Started.LocalDateTime:dd.MM. HH:mm} · {Maps.Display(Raid.Map)} · {Raid.Mode switch { TeamMode.FreeForAll => "alle gegen alle", TeamMode.Teams => $"{Raid.TeamSize}er-Teams", _ => "ein Team" }}{Raid.Players.Count(player => player.AsScav) switch { 0 => "", var scavs when scavs == Raid.Players.Count => " · Scav-Raid", var scavs => $" · {scavs} als Scav" }}";
     public string Tag => Raid.Ranked ? "Gewertet" : Raid.UnrankedReason ?? "Ohne Wertung";
     public string Result => string.Join("   ", Raid.Players.OrderByDescending(p => Scorer.Points(p, Raid.Rules)).Select(p => $"{p.Name} {Scorer.Points(p, Raid.Rules)}"));
 }

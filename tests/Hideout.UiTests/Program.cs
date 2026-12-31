@@ -1,4 +1,5 @@
 // Rendert jede Seite ohne Bildschirm und meldet Bindungsfehler. Aufruf: Hideout.UiTests <SPT-Ordner> <Bildordner> [neu|leer|host|player]
+// Mit „anmeldung <Port>“ statt der Rolle läuft der Profilschutz gegen den dort laufenden Server eines Wegwerf-Ordners
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
@@ -17,6 +18,7 @@ var session = HeadlessUnitTestSession.StartNew(typeof(Entry));
 await session.Dispatch<int>(async () =>
 {
     Logger.Sink = sink;
+    if (args.ElementAtOrDefault(2) == "anmeldung") { await SignIn(int.Parse(args[3])); return 0; }
     var install = new SptInstall(root);
     var raids = Path.Combine(install.ModRoot, "data", "raids");
     if (Directory.Exists(raids)) Directory.Delete(raids, true);
@@ -140,6 +142,52 @@ await session.Dispatch<int>(async () =>
 }, CancellationToken.None);
 Console.WriteLine(sink.Errors.Count == 0 ? "Keine Bindungsfehler" : string.Join("\n", sink.Errors.Distinct().Take(20)));
 return sink.Errors.Count == 0 ? 0 : 1;
+
+async Task SignIn(int port)
+{
+    var window = new MainWindow { Width = 1180, Height = 1100 };
+    var shell = new ShellViewModel(window, new AppSettings { Role = "host", HostRoot = root, PlayerRoot = root, Port = port });
+    window.DataContext = shell;
+    window.Show();
+    var page = shell.Pages.OfType<PlayerViewModel>().Single();
+    shell.SelectCommand.Execute(page);
+    var login = page.Login;
+    for (var wait = 0; wait < 60 && !login.Available; wait++) await Task.Delay(250);
+    void Expect(bool ok, string what) { if (!ok) throw new InvalidOperationException($"{what}. Meldung: {shell.Message}"); }
+    Expect(login.Available && login.Selected is null, "Profile fehlen oder eins ist ungefragt gewählt");
+    login.Selected = login.Profiles.First();
+    var id = login.Selected.Entry.Id;
+    Expect(login.IsOpen, "Profil ist schon geschützt");
+    Shot(window, "anmeldung-offen");
+    (login.Wanted, login.Repeated) = ("geheim", "geheim2");
+    await login.ProtectCommand.ExecuteAsync(null);
+    Expect(login.IsOpen && shell.MessageIsError, "Tippfehler beim Wiederholen fiel nicht auf");
+    login.Repeated = "geheim";
+    await login.ProtectCommand.ExecuteAsync(null);
+    Expect(login.SignedIn && login.Password + login.Wanted + login.Repeated == "" && AppSettings.Load().ProfileTokens.ContainsKey(id), "Schutz nicht angelegt");
+    Shot(window, "anmeldung-angemeldet");
+    // Wie auf einem anderen PC: ohne Schlüssel
+    shell.Update(settings => settings with { ProfileTokens = [] });
+    await page.Load();
+    Expect(login.Selected?.Entry.Id == id && login.NeedsLogin, "Fremder PC muss sich anmelden");
+    Shot(window, "anmeldung-gesperrt");
+    login.Password = "falsch";
+    await login.SignInNowCommand.ExecuteAsync(null);
+    Expect(login.NeedsLogin && shell.Message == "Das Kennwort ist falsch", "Falsches Kennwort");
+    login.Password = "geheim";
+    await login.SignInNowCommand.ExecuteAsync(null);
+    Expect(login.SignedIn, "Anmeldung");
+    var profiles = shell.Pages.OfType<ProfilesViewModel>().Single();
+    await profiles.Load();
+    Expect(profiles.Rows.Count(row => row.Locked) == 1, "Seite „Profile“ zeigt den Schutz nicht");
+    shell.SelectCommand.Execute(profiles);
+    await Task.Delay(300);
+    Shot(window, "anmeldung-profile");
+    login.Password = "geheim";
+    await login.UnprotectCommand.ExecuteAsync(null);
+    Expect(login.IsOpen && shell.Settings.ProfileTokens.Count == 0, "Schutz nicht aufgehoben");
+    Console.WriteLine("Profilschutz in der Oberfläche geprüft");
+}
 
 void Shot(Window window, string name)
 {

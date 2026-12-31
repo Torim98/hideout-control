@@ -5,6 +5,16 @@
       <Grid ColumnDefinitions="*,Auto,10,Auto"><StackPanel><local:Caps Classes="h1" Text="Mods"/><TextBlock Classes="muted" Text="Client-Teile bekommen alle Mitspieler automatisch."/></StackPanel>
         <Button Grid.Column="1" Classes="primary" Command="{Binding UpgradeAllCommand}" IsVisible="{Binding HasUpdates}" Content="Alle aktualisieren" VerticalAlignment="Center"/><Button Grid.Column="3" Command="{Binding AddLocalCommand}" Content="Aus Datei hinzufügen" VerticalAlignment="Center"/></Grid>
       <TextBlock Foreground="{StaticResource Accent}" Text="{Binding Unmanaged}" IsVisible="{Binding Unmanaged, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+      <StackPanel DataContext="{Binding Own}" x:DataType="vm:OwnMod" IsVisible="{Binding Converter={x:Static ObjectConverters.IsNotNull}}">
+        <Border Classes="row" BorderBrush="{StaticResource Accent}" BorderThickness="3,0,0,0"><Grid ColumnDefinitions="*,Auto,Auto">
+          <StackPanel><StackPanel Orientation="Horizontal" Spacing="10"><TextBlock FontWeight="SemiBold" Text="Hideout Control"/><Border Background="{StaticResource Raised}" Padding="8,1" VerticalAlignment="Center"><TextBlock Classes="small" Foreground="{StaticResource Accent}" Text="Eigene Mod"/></Border></StackPanel><TextBlock Classes="muted small" Text="{Binding Info}"/></StackPanel>
+          <Button Grid.Column="1" Classes="link" Command="{Binding OpenRulesCommand}" Content="Einstellen"/>
+          <Button Grid.Column="2" Classes="link" Command="{Binding ToggleCommand}" Content="{Binding MoreText}"/>
+        </Grid></Border>
+        <ItemsControl ItemsSource="{Binding Features}" IsVisible="{Binding ShowAll}" Margin="28,0,0,0"><ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:OwnFeature">
+          <Border Classes="row"><Grid ColumnDefinitions="180,*,Auto" Opacity="{Binding Opacity}"><TextBlock FontWeight="SemiBold" Text="{Binding Name}"/><TextBlock Grid.Column="1" Classes="muted" TextWrapping="Wrap" Text="{Binding Text}"/><TextBlock Grid.Column="2" Classes="small" Margin="12,0,0,0" Text="{Binding State}"/></Grid></Border>
+        </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+      </StackPanel>
       <ItemsControl ItemsSource="{Binding Installed}"><ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:ModRow">
         <StackPanel Margin="{Binding Indent}"><Border Classes="row"><Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto">
           <StackPanel Opacity="{Binding Opacity}"><TextBlock FontWeight="SemiBold" Text="{Binding Mod.Name}"/><TextBlock Classes="muted small" Text="{Binding Info}"/></StackPanel>

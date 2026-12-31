@@ -448,13 +448,13 @@ public sealed partial class GameSettingsViewModel(ShellViewModel shell) : PageVi
     }
 }
 
-public sealed record ProfileRow(ProfileInfo Profile)
+public sealed record ProfileRow(ProfileInfo Profile, bool Locked = false)
 {
     public string Name => Profile.Name ?? (Profile.Broken ? "Beschädigtes Profil" : Profile.Login);
     public string Info => Profile.Broken ? $"{Profile.Id} · nicht lesbar" : string.Join(" · ", new[]
     {
         Profile.Name is null ? "noch kein Charakter" : $"Level {Profile.Level} {Profile.Side?.ToUpperInvariant()}", Profile.Edition,
-        Profile.Played > TimeSpan.Zero ? $"{Profile.Played.TotalHours:0.#} h gespielt" : null, $"zuletzt {Profile.Changed:dd.MM.yyyy HH:mm}", Profile.Name is not null && Profile.Name != Profile.Login ? $"Login {Profile.Login}" : null,
+        Profile.Played > TimeSpan.Zero ? $"{Profile.Played.TotalHours:0.#} h gespielt" : null, $"zuletzt {Profile.Changed:dd.MM.yyyy HH:mm}", Profile.Name is not null && Profile.Name != Profile.Login ? $"Login {Profile.Login}" : null, Locked ? "mit Kennwort geschützt" : null,
     }.Where(part => !string.IsNullOrEmpty(part)));
     public string? Pending => Profile.WipePending && Profile.Name is not null ? "Wird beim nächsten Spielstart zurückgesetzt" : null;
     public bool CanWipe => Profile is { Broken: false, WipePending: false };
@@ -474,7 +474,8 @@ public sealed partial class ProfilesViewModel(ShellViewModel shell) : PageViewMo
         Rows.Clear();
         CanWipeAll = false;
         if (Shell.HostInstall is not { HasServer: true }) { Hint = "Installiere zuerst den Server."; return Task.CompletedTask; }
-        foreach (var profile in Service.List()) Rows.Add(new ProfileRow(profile));
+        var locked = Locks.Locked();
+        foreach (var profile in Service.List()) Rows.Add(new ProfileRow(profile, locked.Contains(profile.Id)));
         CanWipeAll = Rows.Count(row => row.CanWipe) > 1;
         Hint = Rows.Count == 0 ? "Noch keine Profile. Jeder legt seins beim ersten Start im SPT-Launcher an."
             : Shell.Server is { IsRunning: true } ? "Zum Zurücksetzen oder Löschen bitte erst den Server beenden." : "Vor jeder Änderung entsteht automatisch ein Backup.";
@@ -489,6 +490,12 @@ public sealed partial class ProfilesViewModel(ShellViewModel shell) : PageViewMo
     }
     [RelayCommand] private Task Delete(ProfileRow row) => Change($"{row.Name} löschen", $"Das Profil von {row.Name} wird samt Login entfernt. Zurück geht es nur über ein Backup.", "Löschen", (service, token) => service.Delete(row.Profile.Id, token));
     [RelayCommand] private void OpenFolder() { if (Shell.HostInstall is { } install && Directory.Exists(install.Profiles)) Shell.Desktop.Open(install.Profiles); }
+    private ProfileLocks Locks => new(Shell.HostInstall!, Shell.Settings.Port);
+    [RelayCommand] private async Task Unlock(ProfileRow row)
+    {
+        if (!await Shell.Desktop.Confirm("Schutz aufheben", $"Das Kennwort von {row.Name} entfernen? Danach kann jeder in der Runde das Profil starten, bis ein neues Kennwort festgelegt ist.", "Aufheben")) return;
+        await Shell.Guard(async () => { await Locks.Reset(row.Profile.Id); Shell.Show($"{row.Name} ist nicht mehr geschützt."); await Load(); });
+    }
     [RelayCommand] private void OpenBackups() => Shell.Open<BackupViewModel>();
     [RelayCommand] private Task Refresh() => Shell.Guard(Load);
 

@@ -83,7 +83,8 @@ public class TeamTracker : MonoBehaviour
         {
             if (player == null || player.IsYourPlayer || !player.HealthController.IsAlive) continue;
             var name = player.Profile.Info.MainProfileNickname;
-            if (_plan.Mode == TeamMode.Teams && !_plan.Roster.Any(entry => entry.Team == _plan.Team && entry.Name == name)) continue;
+            var entry = _plan.Roster.FirstOrDefault(entry => entry.Name == name);
+            if (entry is null ? _plan.Mode == TeamMode.Teams : entry.Team != _plan.Team) continue;
             nearest = Math.Min(nearest, Vector3.Distance(self.Position, player.Position));
         }
         if (nearest == float.MaxValue) return;

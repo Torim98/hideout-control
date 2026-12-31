@@ -12,6 +12,17 @@
         <TextBlock Grid.Column="1" FontWeight="SemiBold" Text="{Binding Title}" VerticalAlignment="Center"/><TextBlock Grid.Column="2" Classes="muted" TextWrapping="Wrap" Text="{Binding Detail}" VerticalAlignment="Center"/>
       </Grid></Border>
     </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+    <Border Classes="card" IsVisible="{Binding Login.Available}"><StackPanel Spacing="10" DataContext="{Binding Login}" x:DataType="vm:ProfileLoginViewModel">
+      <local:Caps Classes="h2" Text="Dein Profil"/>
+      <ComboBox ItemsSource="{Binding Profiles}" SelectedItem="{Binding Selected}" PlaceholderText="Profil wählen" MinWidth="260"/>
+      <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding Status}"/>
+      <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding NeedsLogin}"><TextBox Width="220" PasswordChar="●" Text="{Binding Password}" PlaceholderText="Kennwort"><TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding SignInNowCommand}"/></TextBox.KeyBindings></TextBox><Button Classes="primary" Command="{Binding SignInNowCommand}" Content="Anmelden"/></StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding IsOpen}"><TextBox Width="220" PasswordChar="●" Text="{Binding Wanted}" PlaceholderText="Neues Kennwort"/><TextBox Width="220" PasswordChar="●" Text="{Binding Repeated}" PlaceholderText="Wiederholen"/><Button Command="{Binding ProtectCommand}" Content="Schützen"/></StackPanel>
+      <Expander Header="Kennwort ändern oder entfernen" HorizontalAlignment="Stretch" IsVisible="{Binding SignedIn}"><StackPanel Spacing="10">
+        <StackPanel Orientation="Horizontal" Spacing="10"><TextBox Width="220" PasswordChar="●" Text="{Binding Password}" PlaceholderText="Jetziges Kennwort"/><Button Classes="link" Command="{Binding UnprotectCommand}" Content="Schutz aufheben"/></StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="10"><TextBox Width="220" PasswordChar="●" Text="{Binding Wanted}" PlaceholderText="Neues Kennwort"/><TextBox Width="220" PasswordChar="●" Text="{Binding Repeated}" PlaceholderText="Wiederholen"/><Button Command="{Binding ProtectCommand}" Content="Ändern"/></StackPanel>
+      </StackPanel></Expander>
+    </StackPanel></Border>
     <Border Classes="card" IsVisible="{Binding ShowMarker}"><StackPanel Spacing="8">
       <local:Caps Classes="h2" Text="Client-Prüfung des SPT-Launchers"/>
       <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding MarkerText}"/>

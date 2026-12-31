@@ -10,7 +10,7 @@ public static class TeamDraw
     /// Lost Teams aus. Geht die Zahl nicht auf, werden die Teams so gleichmäßig wie möglich besetzt
     /// (5 Spieler in 2er-Teams = 2/2/1, 7 in 3er-Teams = 3/2/2), statt am Ende einen Rest zu bilden.
     /// </summary>
-    public static List<TeamInfo> Draw(IEnumerable<string> players, TeamMode mode, int teamSize, int seed)
+    public static List<TeamInfo> Draw(IEnumerable<string> players, TeamMode mode, int teamSize, int seed, bool scav = false)
     {
         var pool = players.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
         if (pool.Length == 0) return [];
@@ -18,22 +18,24 @@ public static class TeamDraw
 
         var size = SizeOf(mode, teamSize);
         var count = mode == TeamMode.OneTeam ? 1 : (int)Math.Ceiling(pool.Length / (double)size);
-        var teams = Enumerable.Range(0, count).Select(i => new TeamInfo(i, NameOf(i), [])).ToList();
+        var teams = Enumerable.Range(0, count).Select(i => new TeamInfo(i, NameOf(i), [], scav)).ToList();
         for (var i = 0; i < pool.Length; i++) teams[i % count].Members.Add(pool[i]);
         return teams;
     }
 
     /// <summary>Setzt einen Nachzügler ins kleinste Team mit freiem Platz oder eröffnet ein neues. Liefert den Teamindex.</summary>
-    public static int AddLate(List<TeamInfo> teams, string player, TeamMode mode, int teamSize)
+    public static int AddLate(List<TeamInfo> teams, string player, TeamMode mode, int teamSize, bool scav = false)
     {
         var existing = teams.Find(team => team.Members.Contains(player));
-        if (existing is not null) return existing.Index;
+        if (existing is not null && existing.Scav == scav) return existing.Index;
+        // Ausgelost für die andere Seite. Das leere Team bleibt stehen, damit sich keine Nummer verschiebt
+        existing?.Members.Remove(player);
 
         var size = SizeOf(mode, teamSize);
-        var target = teams.Where(team => team.Members.Count < size).MinBy(team => team.Members.Count);
+        var target = teams.Where(team => team.Scav == scav && team.Members.Count < size).MinBy(team => team.Members.Count);
         if (target is null)
         {
-            target = new TeamInfo(teams.Count, NameOf(teams.Count), []);
+            target = new TeamInfo(teams.Count, NameOf(teams.Count), [], scav);
             teams.Add(target);
         }
         target.Members.Add(player);

@@ -57,6 +57,11 @@ public sealed partial class HostViewModel : PageViewModel
     [ObservableProperty] public partial bool TeamMode { get; set; }
     [ObservableProperty] public partial bool FreeForAll { get; set; }
     [ObservableProperty] public partial int TeamSize { get; set; } = 2;
+    [ObservableProperty] public partial bool ScavTogether { get; set; }
+    [ObservableProperty] public partial bool ScavTeams { get; set; }
+    [ObservableProperty] public partial bool ScavAlone { get; set; }
+    [ObservableProperty] public partial int ScavTeamSize { get; set; } = 2;
+    [ObservableProperty] public partial bool MixedSides { get; set; }
     [ObservableProperty] public partial bool RandomMap { get; set; }
     [ObservableProperty] public partial string NextMap { get; set; } = "–";
     [ObservableProperty] public partial string TeamHint { get; set; } = "";
@@ -110,6 +115,8 @@ public sealed partial class HostViewModel : PageViewModel
         var settings = state.Settings;
         (Ranked, RandomMap, TeamSize) = (settings.Ranked, settings.RandomMap, Math.Clamp(settings.TeamSize, 2, 4));
         (OneTeam, TeamMode, FreeForAll) = (settings.Mode == Hideout.Shared.TeamMode.OneTeam, settings.Mode == Hideout.Shared.TeamMode.Teams, settings.Mode == Hideout.Shared.TeamMode.FreeForAll);
+        (ScavTogether, ScavTeams, ScavAlone) = (settings.ScavMode == Hideout.Shared.TeamMode.OneTeam, settings.ScavMode == Hideout.Shared.TeamMode.Teams, settings.ScavMode == Hideout.Shared.TeamMode.FreeForAll);
+        (ScavTeamSize, MixedSides) = (Math.Clamp(settings.ScavTeamSize, 2, 4), settings.MixedSides);
         NextMap = settings.RandomMap ? Maps.Display(state.NextMap) : "freie Wahl";
         if (MapPool.Count == 0) foreach (var (id, name) in Maps.Names) MapPool.Add(new Choice(id, name, false, () => _ = SaveRound()));
         foreach (var map in MapPool) map.Selected = settings.MapPool.Contains(map.Id);
@@ -133,18 +140,24 @@ public sealed partial class HostViewModel : PageViewModel
         {
             var control = Round();
             var mode = FreeForAll ? Hideout.Shared.TeamMode.FreeForAll : TeamMode ? Hideout.Shared.TeamMode.Teams : Hideout.Shared.TeamMode.OneTeam;
+            var scavs = ScavTogether ? Hideout.Shared.TeamMode.OneTeam : ScavTeams ? Hideout.Shared.TeamMode.Teams : Hideout.Shared.TeamMode.FreeForAll;
             var current = (await control.Load()).Settings;
-            Apply(await control.Configure(current with { Ranked = Ranked, Mode = mode, TeamSize = TeamSize, RandomMap = RandomMap, MapPool = MapPool.Where(map => map.Selected).Select(map => map.Id).ToList() }));
+            Apply(await control.Configure(current with { Ranked = Ranked, Mode = mode, TeamSize = TeamSize, ScavMode = scavs, ScavTeamSize = ScavTeamSize, MixedSides = MixedSides, RandomMap = RandomMap, MapPool = MapPool.Where(map => map.Selected).Select(map => map.Id).ToList() }));
         });
     }
 
     partial void OnRankedChanged(bool value) => _ = SaveRound();
     partial void OnRandomMapChanged(bool value) => _ = SaveRound();
     partial void OnTeamSizeChanged(int value) => _ = SaveRound();
+    partial void OnScavTeamSizeChanged(int value) => _ = SaveRound();
+    partial void OnMixedSidesChanged(bool value) => _ = SaveRound();
     // Beim Umschalten melden sich zwei RadioButtons, gespeichert wird nur einmal
     partial void OnOneTeamChanged(bool value) { if (value) _ = SaveRound(); }
     partial void OnTeamModeChanged(bool value) { if (value) _ = SaveRound(); }
     partial void OnFreeForAllChanged(bool value) { if (value) _ = SaveRound(); }
+    partial void OnScavTogetherChanged(bool value) { if (value) _ = SaveRound(); }
+    partial void OnScavTeamsChanged(bool value) { if (value) _ = SaveRound(); }
+    partial void OnScavAloneChanged(bool value) { if (value) _ = SaveRound(); }
 
     [RelayCommand] private Task DrawMap() => Shell.Guard(async () => Apply(await Round().DrawMap()));
     [RelayCommand] private Task DrawTeams() => Shell.Guard(async () =>

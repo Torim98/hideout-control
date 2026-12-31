@@ -137,9 +137,10 @@ public sealed class RaidDicePatch : AbstractPatch
 {
     private static RaidDiceService _dice = null!;
     private static RaidConditionsService _conditions = null!;
+    private static MixedRaidService _mixed = null!;
     private static ISptLogger<RaidDicePatch> _logger = null!;
 
-    public RaidDicePatch(RaidDiceService dice, RaidConditionsService conditions, ISptLogger<RaidDicePatch> logger) => (_dice, _conditions, _logger) = (dice, conditions, logger);
+    public RaidDicePatch(RaidDiceService dice, RaidConditionsService conditions, MixedRaidService mixed, ISptLogger<RaidDicePatch> logger) => (_dice, _conditions, _mixed, _logger) = (dice, conditions, mixed, logger);
 
     protected override MethodBase GetTargetMethod() =>
         typeof(LocationLifecycleService).GetMethod(nameof(LocationLifecycleService.GenerateLocationAndLoot))!;
@@ -150,5 +151,8 @@ public sealed class RaidDicePatch : AbstractPatch
         try { _dice.Apply(name, __result); }
         catch (Exception ex) { _logger.Error($"[Hideout] Gegner nicht gewürfelt, der Raid läuft normal weiter: {ex.Message}", ex); }
         _conditions.Apply(sessionId, name, __result);
+        // Zuletzt: Beim Sperren von Ausgängen zählen nur die der PMCs
+        try { _mixed.AddScavExits(name, __result); }
+        catch (Exception ex) { _logger.Error($"[Hideout] Scav-Ausgänge nicht ergänzt: {ex.Message}", ex); }
     }
 }

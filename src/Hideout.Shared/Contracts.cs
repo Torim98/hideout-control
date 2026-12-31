@@ -28,6 +28,11 @@ public sealed record RoundSettings
     public bool Ranked { get; init; } = true;
     public TeamMode Mode { get; init; } = TeamMode.OneTeam;
     public int TeamSize { get; init; } = 2;
+    /// <summary>Dasselbe für alle, die als Scav hineingehen. Wie in Tarkov startet ohne andere Wahl jeder für sich.</summary>
+    public TeamMode ScavMode { get; init; } = TeamMode.FreeForAll;
+    public int ScavTeamSize { get; init; } = 2;
+    /// <summary>Scavs und PMCs dürfen in denselben Raid. Fika erlaubt sonst nur die Seite des Hosts.</summary>
+    public bool MixedSides { get; init; } = true;
     public bool RandomMap { get; init; } = true;
     /// <summary>Gewertet wird nur, wenn die ausgeloste Karte gespielt wurde.</summary>
     public bool EnforceMap { get; init; } = true;
@@ -66,7 +71,8 @@ public sealed record PasswordChange(string Password)
 
 public enum PasswordResult { Changed, Starting, Invalid }
 
-public sealed record TeamInfo(int Index, string Name, List<string> Members);
+/// <param name="Scav">Scavs und PMCs sind nie im selben Team.</param>
+public sealed record TeamInfo(int Index, string Name, List<string> Members, bool Scav = false);
 
 public sealed record RoundState
 {
@@ -87,8 +93,9 @@ public sealed record SyncManifest(string Revision, List<SyncFile> Files);
 public sealed record RosterEntry(string Id, string Name, int Team);
 
 /// <summary>Antwort an die Client-Mod beim Laden in den Raid.</summary>
+/// <param name="OwnSpawn">Nicht beim Host starten, sondern am Punkt des eigenen Teams.</param>
 public sealed record RaidPlan(string RaidId, TeamMode Mode, int Team, string TeamName, int Seed, bool TeamOnlyNamePlates,
-    bool Ranked, string? Map, List<RosterEntry> Roster);
+    bool Ranked, string? Map, List<RosterEntry> Roster, bool OwnSpawn = false);
 
 /// <summary>Teamverhalten, das nur der Client messen kann.</summary>
 public sealed record TeamTelemetry(string RaidId, double AverageTeamDistance, double SecondsTogether, double SecondsMeasured);
@@ -132,6 +139,10 @@ public sealed record RaidRecord
     public string? UnrankedReason { get; init; }
     public TeamMode Mode { get; init; }
     public int TeamSize { get; init; }
+    public TeamMode ScavMode { get; init; }
+    public int ScavTeamSize { get; init; }
+    /// <summary>Der erste Spieler, also der Host, ist als Scav dabei.</summary>
+    public bool HostIsScav { get; init; }
     public int Seed { get; init; }
     public ScoringRules Rules { get; init; } = new();
     public List<TeamInfo> Teams { get; init; } = [];

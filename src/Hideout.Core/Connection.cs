@@ -83,6 +83,10 @@ public sealed class HideoutClient : IDisposable
     public Task<RoundState> DrawTeams(List<string> players) => Post<RoundState>("draw", players);
     public Task<RoundState> DrawMap() => Post<RoundState>("map", null);
     public Task<PasswordResult> ChangePassword(string password) => Post<PasswordResult>("password", new PasswordChange(password));
+    public Task<List<ProfileEntry>> Profiles() => Get<List<ProfileEntry>>("profiles", default);
+    public Task<ProfileAnswer> Login(ProfileLogin login) => Post<ProfileAnswer>("profiles/login", login);
+    public Task<ProfileAnswer> ChangeProfile(ProfilePassword change) => Post<ProfileAnswer>("profiles/password", change);
+    public Task ResetProfile(string id) => Post<bool>("profiles/reset", id);
     public Task Shutdown() => Post<bool>("shutdown", null);
 
     public async Task DownloadFile(SyncFile file, string target, CancellationToken token)

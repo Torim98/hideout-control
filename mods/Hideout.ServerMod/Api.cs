@@ -17,7 +17,7 @@ namespace Hideout.ServerMod;
 /// /hideout/client/* für die Client-Mod, ausgewiesen über die Spielsitzung
 /// </summary>
 [Injectable(TypePriority = 0)]
-public sealed class Api(Storage storage, SyncService sync, RoundService rounds, WorldTweaks world, StashService stash, QuestDiceService quests, TraderDiceService traders, FenceTweaks fence, RaidConditionsService conditions, OutbreakService outbreaks, MapService maps, SaveServer saveServer, AuthService accounts, HttpConfig http, IHostApplicationLifetime lifetime,
+public sealed class Api(Storage storage, SyncService sync, RoundService rounds, ProfileGuard guard, WorldTweaks world, StashService stash, QuestDiceService quests, TraderDiceService traders, FenceTweaks fence, RaidConditionsService conditions, OutbreakService outbreaks, MapService maps, SaveServer saveServer, AuthService accounts, HttpConfig http, IHostApplicationLifetime lifetime,
     ISptLogger<Api> logger) : IHttpListener
 {
     private static readonly DateTimeOffset Started = DateTimeOffset.UtcNow;
@@ -66,7 +66,8 @@ public sealed class Api(Storage storage, SyncService sync, RoundService rounds, 
     private async Task HandleApi(string route, HttpContext context, CancellationToken token)
     {
         var key = context.Request.Headers["X-Hideout-Key"].ToString();
-        if (!storage.Allows(key, adminRequired: context.Request.Method != "GET"))
+        // An seinem eigenen Profil darf sich jeder Mitspieler anmelden, das Kennwort prüft der Server selbst
+        if (!storage.Allows(key, adminRequired: context.Request.Method != "GET" && route is not ("POST /api/profiles/login" or "POST /api/profiles/password")))
         {
             await Fail(context, 401, "Schlüssel fehlt oder ist falsch");
             return;
@@ -86,6 +87,10 @@ public sealed class Api(Storage storage, SyncService sync, RoundService rounds, 
                 await context.Response.SendFileAsync(file, token);
                 break;
             case "GET /api/players": await Send(context, rounds.Players()); break;
+            case "GET /api/profiles": await Send(context, guard.List()); break;
+            case "POST /api/profiles/login": await Send(context, guard.Login(await Read<ProfileLogin>(context, token), ProfileGuard.DeviceOf(context))); break;
+            case "POST /api/profiles/password": await Send(context, guard.Change(await Read<ProfilePassword>(context, token), ProfileGuard.DeviceOf(context))); break;
+            case "POST /api/profiles/reset": guard.Reset(await Read<string>(context, token)); await Send(context, true); break;
             case "GET /api/round": await Send(context, rounds.State); break;
             case "GET /api/world": await Send(context, new WorldReport(Started, world.StashRows())); break;
             case "GET /api/raids": await Send(context, rounds.Raids()); break;
@@ -129,7 +134,7 @@ public sealed class Api(Storage storage, SyncService sync, RoundService rounds, 
                 var raid = context.Request.Query["raid"].ToString();
                 var map = context.Request.Query["map"].ToString();
                 if (raid.Length is 0 or > 64 || map.Length is 0 or > 64) { await Fail(context, 400, "raid und map fehlen"); break; }
-                await Send(context, rounds.PlanFor(raid, map, player));
+                await Send(context, rounds.PlanFor(raid, map, player, context.Request.Query["scav"] == "1"));
                 break;
             case "GET /client/event": await Send(context, conditions.EventsFor(sessionId)); break;
             case "POST /client/telemetry":

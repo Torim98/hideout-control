@@ -18,6 +18,7 @@ internal static class Cli
           remove <ordner> <forge-id>     Mod samt Addons entfernen, einzelnes Addon mit addon:<id>
           update-mods <ordner>           Alle Mods aktualisieren
           round <ordner> <modus> [größe] ein-team, teams oder ffa; --ungewertet für ohne Wertung
+                                         Scavs: --scavs=ffa (Vorgabe), --scavs=teams oder --scavs=ein-team
           invite <ordner> <adresse>      Einladungscode ausgeben
           backup <ordner>                Backup anlegen
           ready [version]                Mod-Ampel anzeigen
@@ -81,10 +82,13 @@ internal static class Cli
                     Console.WriteLine("\nMods sind aktuell");
                     break;
                 case "round":
-                    var mode = Arg(2) switch { "ein-team" => TeamMode.OneTeam, "teams" => TeamMode.Teams, "ffa" => TeamMode.FreeForAll, _ => throw new HideoutException("Modus: ein-team, teams oder ffa") };
+                    static TeamMode Mode(string name) => name switch { "ein-team" => TeamMode.OneTeam, "teams" => TeamMode.Teams, "ffa" => TeamMode.FreeForAll, _ => throw new HideoutException("Modus: ein-team, teams oder ffa") };
+                    var mode = Mode(Arg(2));
+                    var scavs = options.FirstOrDefault(option => option.StartsWith("--scavs="))?[8..];
                     var control = new RoundControl(install, port);
-                    var state = await control.Configure((await control.Load()).Settings with { Mode = mode, TeamSize = int.TryParse(args.ElementAtOrDefault(3), out var size) ? size : 2, Ranked = !options.Contains("--ungewertet") });
-                    Console.WriteLine($"{state.Settings.Mode}, {(state.Settings.Ranked ? "gewertet" : "ohne Wertung")}, Karte {Maps.Display(state.NextMap)}");
+                    var before = (await control.Load()).Settings;
+                    var state = await control.Configure(before with { ScavMode = scavs is null ? before.ScavMode : Mode(scavs), Mode = mode, TeamSize = int.TryParse(args.ElementAtOrDefault(3), out var size) ? size : 2, Ranked = !options.Contains("--ungewertet") });
+                    Console.WriteLine($"PMCs {state.Settings.Mode}, Scavs {state.Settings.ScavMode}, {(state.Settings.Ranked ? "gewertet" : "ohne Wertung")}, Karte {Maps.Display(state.NextMap)}");
                     break;
                 case "invite": Console.WriteLine((HideoutClient.CreateInvite(install, "SPT-Server", Arg(2), port) ?? throw new HideoutException("Bitte den Server einmal starten")).Encode()); break;
                 case "backup": Console.WriteLine((await Backups(install).Create("cli", stop.Token)).Path); break;
