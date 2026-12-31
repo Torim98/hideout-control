@@ -18,7 +18,7 @@ public abstract partial class PageViewModel(ShellViewModel shell, string title, 
     {
         "Server" => "Generatorraum", "Spielen" => "Ausgang zum Raid", "Mods" => "Werkbank", "Mod-Ampel" => "Nachrichtenzentrale", "Mod-Einstellungen" => "Werkbank",
         "Spieleinstellungen" => "Schießstand", "Profile" => "Spinde", "Netzwerk" => "Funkraum", "Rangliste" => "Ruhmeshalle", "Regeln" => "Planungstisch",
-        "Updates" => "Versorgung", "Backups" => "Lager", _ => "Technikraum",
+        "Tasten" => "Merkzettel", "Updates" => "Versorgung", "Backups" => "Lager", _ => "Technikraum",
     };
     [ObservableProperty] public partial bool IsSelected { get; set; }
     public virtual Task Load() => Task.CompletedTask;
@@ -95,9 +95,9 @@ public sealed partial class ShellViewModel : ObservableObject
         if (NeedsRole) return;
         if (Server is null) CreateServer();
         if (IsHost)
-            foreach (var page in new PageViewModel[] { new HostViewModel(this), new ModsViewModel(this), new ReadinessViewModel(this), new ConfigViewModel(this), new EffectsViewModel(this), new GameSettingsViewModel(this), new ProfilesViewModel(this), new NetworkViewModel(this), new LeaderboardViewModel(this), new RulesViewModel(this), new UpdateViewModel(this), new BackupViewModel(this), new SystemViewModel(this) }) Pages.Add(page);
+            foreach (var page in new PageViewModel[] { new HostViewModel(this), new ModsViewModel(this), new ReadinessViewModel(this), new ConfigViewModel(this), new EffectsViewModel(this), new GameSettingsViewModel(this), new KeysViewModel(this), new ProfilesViewModel(this), new NetworkViewModel(this), new LeaderboardViewModel(this), new RulesViewModel(this), new UpdateViewModel(this), new BackupViewModel(this), new SystemViewModel(this) }) Pages.Add(page);
         Pages.Insert(IsHost ? 1 : 0, new PlayerViewModel(this));
-        if (!IsHost) { Pages.Add(new GameSettingsViewModel(this)); Pages.Add(new ConfigViewModel(this)); Pages.Add(new NetworkViewModel(this)); Pages.Add(new LeaderboardViewModel(this)); Pages.Add(new SystemViewModel(this)); }
+        if (!IsHost) { Pages.Add(new GameSettingsViewModel(this)); Pages.Add(new KeysViewModel(this)); Pages.Add(new ConfigViewModel(this)); Pages.Add(new NetworkViewModel(this)); Pages.Add(new LeaderboardViewModel(this)); Pages.Add(new SystemViewModel(this)); }
         OnPropertyChanged(nameof(IsHost));
         OnPropertyChanged(nameof(RoleName));
         Select(Pages[0]);
@@ -190,6 +190,7 @@ public static class Icons
     public const string Check = "M4 12l5 5L20 6";
     public const string Sliders = "M4 8h9M17 8h3M4 16h3M11 16h9M13 6v4h4V6zM7 14v4h4v-4z";
     public const string Game = "M7 8h10a4 4 0 0 1 4 4l-1 5-4-2H8l-4 2-1-5a4 4 0 0 1 4-4zM8 10v4M6 12h4M16 12h.01";
+    public const string Keyboard = "M3 7h18v10H3zM7 10h.01M11 10h.01M15 10h.01M18 10h.01M8 14h8";
     public const string People = "M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 20c0-4 3-6 6-6s6 2 6 6M16 5a3 3 0 0 1 0 6M17 14c2 .5 4 2.500 4 6";
     public const string Network = "M12 4v5M12 9l-6 6M12 9l6 6M10 2h4v3h-4zM4 15h4v4H4zM16 15h4v4h-4z";
     public const string Trophy = "M7 4h10v6a5 5 0 0 1-10 0zM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4M12 15v5M8 20h8";

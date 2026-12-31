@@ -1,5 +1,6 @@
 // Rendert jede Seite ohne Bildschirm und meldet Bindungsfehler. Aufruf: Hideout.UiTests <SPT-Ordner> <Bildordner> [neu|leer|host|player]
-// Mit „anmeldung <Port>“ statt der Rolle läuft der Profilschutz gegen den dort laufenden Server eines Wegwerf-Ordners
+// Mit „anmeldung <Port>“ statt der Rolle läuft der Profilschutz gegen den dort laufenden Server eines Wegwerf-Ordners.
+// „start <Port>“ startet dort selbst einen Server und prüft, dass die App ihn als fertig erkennt, auch bei anderem Startsatz
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
@@ -19,6 +20,7 @@ await session.Dispatch<int>(async () =>
 {
     Logger.Sink = sink;
     if (args.ElementAtOrDefault(2) == "anmeldung") { await SignIn(int.Parse(args[3])); return 0; }
+    if (args.ElementAtOrDefault(2) == "start") { await StartServer(int.Parse(args[3])); return 0; }
     var install = new SptInstall(root);
     var raids = Path.Combine(install.ModRoot, "data", "raids");
     if (Directory.Exists(raids)) Directory.Delete(raids, true);
@@ -142,6 +144,22 @@ await session.Dispatch<int>(async () =>
 }, CancellationToken.None);
 Console.WriteLine(sink.Errors.Count == 0 ? "Keine Bindungsfehler" : string.Join("\n", sink.Errors.Distinct().Take(20)));
 return sink.Errors.Count == 0 ? 0 : 1;
+
+async Task StartServer(int port)
+{
+    var shell = new ShellViewModel(new MainWindow(), new AppSettings { Role = "host", HostRoot = root, Port = port, BackupRoot = Path.Combine(root, "backups") });
+    var host = shell.Pages.OfType<HostViewModel>().Single();
+    await host.Load();
+    var clock = System.Diagnostics.Stopwatch.StartNew();
+    await host.ToggleCommand.ExecuteAsync(null);
+    Dispatcher.UIThread.RunJobs();
+    var line = shell.Server!.Lines.FirstOrDefault(line => LogAnalyzer.IsStarted(line.Text))?.Text;
+    Console.WriteLine($"Nach {clock.Elapsed.TotalSeconds:0.0} s: {host.State}. Üblicher Startsatz im Log: {line ?? "nein"}");
+    if (host.State != "Läuft" || !host.Ready || shell.IsBusy || shell.MessageIsError) throw new InvalidOperationException($"Server nicht als fertig erkannt: {shell.Message}");
+    await host.ToggleCommand.ExecuteAsync(null);
+    Dispatcher.UIThread.RunJobs();
+    if (host.State != "Aus" || host.Ready) throw new InvalidOperationException("Server nicht beendet");
+}
 
 async Task SignIn(int port)
 {

@@ -45,6 +45,8 @@ public class Plugin : BasePlugin
         // Eigene Komponenten kennt das Spiel erst nach der Anmeldung
         try { Il2CppInjection.RegisterAll(typeof(Plugin).Assembly, Log); }
         catch (Exception ex) { Log.LogError($"Komponenten nicht angemeldet: {ex.Message}"); }
+        try { KeyHelp.Setup(this); }
+        catch (Exception ex) { Log.LogError($"Tastenübersicht nicht verfügbar: {ex.Message}"); }
         // Einzeln abgesichert: Ändert Fika eine Stelle, sollen die übrigen Funktionen weiterlaufen
         Enable(() => new SeparateSpawnPatch());
         Enable(() => new HostSpawnPatch());

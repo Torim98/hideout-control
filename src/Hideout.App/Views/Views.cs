@@ -68,6 +68,7 @@ public partial class NetworkView : UserControl { public NetworkView() => Avaloni
 public partial class LeaderboardView : UserControl { public LeaderboardView() => AvaloniaXamlLoader.Load(this); }
 public partial class RulesView : UserControl { public RulesView() => AvaloniaXamlLoader.Load(this); }
 public partial class EffectsView : UserControl { public EffectsView() => AvaloniaXamlLoader.Load(this); }
+public partial class KeysView : UserControl { public KeysView() => AvaloniaXamlLoader.Load(this); }
 public partial class UpdateView : UserControl { public UpdateView() => AvaloniaXamlLoader.Load(this); }
 public partial class BackupView : UserControl { public BackupView() => AvaloniaXamlLoader.Load(this); }
 public partial class SystemView : UserControl { public SystemView() => AvaloniaXamlLoader.Load(this); }

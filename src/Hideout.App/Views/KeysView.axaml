@@ -1,0 +1,15 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="using:Hideout.App" xmlns:vm="using:Hideout.App.ViewModels" x:Class="Hideout.App.Views.KeysView" x:DataType="vm:KeysViewModel">
+  <ScrollViewer Classes="page"><StackPanel Spacing="16" MaxWidth="860" HorizontalAlignment="Left">
+    <StackPanel Spacing="4"><local:Caps Classes="h1" Text="Tasten"/><TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding Hint}"/>
+      <TextBlock Foreground="{StaticResource Accent}" TextWrapping="Wrap" Text="{Binding Warning}" IsVisible="{Binding Warning, Converter={x:Static ObjectConverters.IsNotNull}}"/></StackPanel>
+    <StackPanel Orientation="Horizontal" Spacing="10"><Button Command="{Binding RefreshCommand}" Content="Neu laden"/><Button Command="{Binding OpenConfigsCommand}" Content="Mod-Einstellungen öffnen"/></StackPanel>
+    <ItemsControl ItemsSource="{Binding Groups}"><ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:KeyGroup"><StackPanel Margin="0,0,0,12">
+      <local:Caps Classes="h2" Margin="0,0,0,8" Text="{Binding Title}"/>
+      <ItemsControl ItemsSource="{Binding Rows}"><ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:KeyRow"><Border Classes="row"><Grid ColumnDefinitions="190,*,Auto">
+        <TextBlock FontWeight="SemiBold" Foreground="{StaticResource Accent}" Text="{Binding Line.Keys}"/>
+        <StackPanel Grid.Column="1"><TextBlock TextWrapping="Wrap" Text="{Binding Line.Action}"/><TextBlock Classes="small" Foreground="{StaticResource Bad}" TextWrapping="Wrap" Text="{Binding Warning}" IsVisible="{Binding Warning, Converter={x:Static ObjectConverters.IsNotNull}}"/></StackPanel>
+        <TextBlock Grid.Column="2" Classes="muted small" Margin="12,0,0,0" Text="{Binding Line.Source}"/>
+      </Grid></Border></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+    </StackPanel></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+  </StackPanel></ScrollViewer>
+</UserControl>

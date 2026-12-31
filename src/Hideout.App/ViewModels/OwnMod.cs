@@ -35,6 +35,7 @@ public sealed partial class OwnMod(ShellViewModel shell, string version, bool se
         new("Namensschilder", "Nur vom eigenen Team", settings.TeamOnlyNamePlates),
         new("Teams und Spawns", "Startpunkte je Team, Pings nur im eigenen Team, Wertung", null),
         new("Sprachchat", "Behebt Fehler von Fika, ohne Sprechtaste, lautere Mitspieler", null),
+        new("Tastenübersicht", "F1 zeigt im Spiel alle wichtigen Tasten", null),
         new("Profilschutz", "Kennwort für Profile, einstellbar unter „Spielen“", null),
     ];
 

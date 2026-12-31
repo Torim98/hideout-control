@@ -29,6 +29,7 @@ Der SPT-Launcher prüft vor jedem Spielstart nur die Existenz eines lokalen EFT-
 | Mod-Einstellungen | Werte von Server- und Client-Mods nach Bereichen geordnet ändern, für SVM, Fika und weitere mit deutschen Beschriftungen. SVM-Presets anlegen, eigene Oberflächen der Mods öffnen, alte Dateien übernehmen, als Vorgabe verteilen |
 | Was gilt? | Welche Einstellung greift, wenn mehrere Mods dasselbe ändern, und welche dadurch wirkungslos ist |
 | Spieleinstellungen | Maus, FOV, Leistung, Grafik, Ton und Sprachchat (auch ohne Sprechtaste) von Tarkov, samt Übernahme alter Einstellungen und Tasten |
+| Tasten | Alle Tasten der Mods und die unbekannteren von Tarkov auf einen Blick, mit Warnung bei Doppelbelegung. Im Spiel zeigt F1 dieselbe Liste, im Raid nur beim Halten |
 | Profile | Spielerprofile ansehen, zurücksetzen (Wipe) und löschen, immer mit Backup. Vergessene Profil-Kennwörter aufheben |
 | Netzwerk | ZeroTier installieren, starten, beenden, beitreten, Geräte freigeben, Verbindung testen |
 | Rangliste | Leistungswert oder Elo, Punkte, Kampf- und Teamstatistiken, beste Duos, letzte Raids |

@@ -96,19 +96,38 @@ public sealed class ServerController(SptInstall install, int port)
         _process = process;
         StartedAt = DateTime.Now;
         StateChanged?.Invoke();
+        _ = Watch(process);
+    }
+
+    /// <summary>
+    /// Fragt nach, statt auf den Startsatz im Log zu warten: SPT würfelt ihn an manchen Tagen aus, an Silvester etwa steht dort etwas über Feuerwerk.
+    /// </summary>
+    private async Task Watch(Process process)
+    {
+        while (_process == process && !process.HasExited)
+        {
+            if (PortInUse(port) && await Reachable())
+            {
+                if (_process != process || process.HasExited) return;
+                IsReady = true;
+                StateChanged?.Invoke();
+                return;
+            }
+            await Task.Delay(200);
+        }
     }
 
     public async Task WaitReady(TimeSpan timeout, CancellationToken token = default)
     {
         for (var clock = Stopwatch.StartNew(); clock.Elapsed < timeout; await Task.Delay(200, token))
         {
-            if (IsReady && await Reachable()) return;
+            if (IsReady) return;
             if (!IsRunning) throw new HideoutException(LogAnalyzer.Analyze(Lines).FirstOrDefault() is { } finding ? $"{finding.Title}. {finding.Advice}" : "Der Server hat sich beim Start beendet, siehe Log");
         }
         throw new HideoutException("Der Server wird nicht fertig, siehe Log");
     }
 
-    /// <summary>SPT meldet sich als gestartet, bevor es sein Zertifikat gespeichert hat.</summary>
+    /// <summary>Der Port ist offen, bevor SPT beim ersten Start sein Zertifikat gespeichert hat.</summary>
     private async Task<bool> Reachable()
     {
         if (!Directory.Exists(install.ModRoot)) return true;
@@ -151,7 +170,6 @@ public sealed class ServerController(SptInstall install, int port)
             _lines.Add(line);
             if (_lines.Count > MaxLines) _lines.RemoveRange(0, MaxLines / 4);
         }
-        if (!IsReady && LogAnalyzer.IsStarted(line.Text)) { IsReady = true; StateChanged?.Invoke(); }
         LineReceived?.Invoke(line);
     }
 }
