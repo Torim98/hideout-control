@@ -54,7 +54,7 @@ public sealed class GameSettings(SptInstall install)
         new("Sound.ini", "HideoutVolume", "Ton", "Hideout", ConfigKind.Number, "50", 0, 100),
         new("Sound.ini", "BinauralSound", "Ton", "Räumlicher Klang", ConfigKind.Flag, "false"),
         new("Sound.ini", "VoipEnabled", "Sprachchat", "Sprachchat im Raid", ConfigKind.Flag, "true", Note: "Mitspieler hören dich aus deiner Richtung, je nach Entfernung und Wänden. Der Host des Raids muss dafür in Fika „Allow VOIP“ einschalten."),
-        new(OwnMod, "Voice/OpenMic", "Sprachchat", "Ohne Sprechtaste sprechen", ConfigKind.Flag, "false", Note: "Dein Mikrofon ist im Raid offen und sendet, sobald du sprichst. Die Sprechtaste (Vorgabe K) schaltet stumm, noch einmal kurz tippen schaltet wieder frei."),
+        new(OwnMod, "Voice/OpenMic", "Sprachchat", "Ohne Sprechtaste sprechen", ConfigKind.Flag, "true", Note: "Dein Mikrofon ist im Raid offen und sendet, sobald du sprichst. Die Sprechtaste (Vorgabe K) schaltet stumm, noch einmal kurz tippen schaltet wieder frei."),
         new("Sound.ini", "VoiceChatVolume", "Sprachchat", "Lautstärke", ConfigKind.Number, "100", 0, 100),
         new("PostFx.ini", "EnablePostFx", "PostFX", "PostFX an", ConfigKind.Flag, "false"),
         new("PostFx.ini", "Brightness", "PostFX", "Helligkeit", ConfigKind.Number, "0", -100, 100),

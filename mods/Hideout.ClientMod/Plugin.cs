@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Text;
@@ -31,7 +32,10 @@ public class Plugin : BasePlugin
     public override void Load()
     {
         LogSource = Log;
-        OpenMicOn = Config.Bind("Voice", "OpenMic", false, "Im Sprachchat ohne Sprechtaste sprechen. Die Sprechtaste schaltet dann stumm.");
+        // Vor dem Anmelden lesen, danach steht die neue Vorgabe in der Datei
+        var oldMic = File.Exists(Config.ConfigFilePath) && OpenMic.HasOldDefault(File.ReadAllText(Config.ConfigFilePath));
+        OpenMicOn = Config.Bind("Voice", "OpenMic", true, "Im Sprachchat ohne Sprechtaste sprechen. Die Sprechtaste schaltet dann stumm.");
+        if (oldMic) OpenMicOn.Value = true;
         // Eigene Komponenten kennt das Spiel erst nach der Anmeldung
         try { Il2CppInjection.RegisterAll(typeof(Plugin).Assembly, Log); }
         catch (Exception ex) { Log.LogError($"Komponenten nicht angemeldet: {ex.Message}"); }

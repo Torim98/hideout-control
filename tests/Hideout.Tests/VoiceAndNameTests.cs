@@ -24,6 +24,14 @@ public class VoiceAndNameTests
         Assert.True(mic.Step(MicState.Ready, 320.2)); Assert.False(mic.Muted);
     }
 
+    [Theory]
+    [InlineData("# Default value: false\nOpenMic = false\n", true)]
+    [InlineData("# Default value: false\r\nOpenMic = false\r\n", true)]
+    [InlineData("# Default value: false\nOpenMic = true\n", false)]
+    [InlineData("# Default value: true\nOpenMic = false\n", false)]
+    [InlineData("[Voice]\n\nOpenMic = false\n", false)]
+    public void Nur_die_alte_Vorgabe_wird_auf_offenes_Mikrofon_umgestellt(string config, bool old) => Assert.Equal(old, OpenMic.HasOldDefault(config));
+
     [Fact]
     public void Nach_Aus_oder_Tod_oeffnet_das_Mikrofon_wieder()
     {

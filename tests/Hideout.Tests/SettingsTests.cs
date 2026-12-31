@@ -129,7 +129,7 @@ public class SettingsTests
         var game = new GameSettings(new SptInstall(temp.Path));
         temp.File("SPT_Runtime/user/sptSettings/Sound.ini", """{"VoipEnabled":false,"VoiceChatVolume":100}""");
         const string mic = GameSettings.OwnMod + "/Voice/OpenMic";
-        Assert.Equal("false", game.Load().Single(entry => entry.Id == mic).Value);
+        Assert.Equal("true", game.Load().Single(entry => entry.Id == mic).Value);
         Assert.True(game.Save(new Dictionary<string, string> { [mic] = "true", ["Sound.ini/VoipEnabled"] = "true" }));
         Assert.Equal("""{"VoipEnabled":true,"VoiceChatVolume":100}""", File.ReadAllText(Path.Combine(game.Folder, "Sound.ini")));
         var path = Path.Combine(temp.Path, "BepInEx", "config", GameSettings.OwnMod);

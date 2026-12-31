@@ -10,6 +10,12 @@ public sealed class OpenMic
 {
     public const double Tap = 0.4;
 
+    /// <summary>
+    /// Bis 30.12.2026 war die Vorgabe „aus“, und BepInEx schreibt Vorgaben fest in die Datei. Solche Dateien stellt die Mod einmal um.
+    /// Danach steht dort die neue Vorgabe, ein späteres „aus“ bleibt also.
+    /// </summary>
+    public static bool HasOldDefault(string config) => config.Replace("\r", "").Contains("# Default value: false\nOpenMic = false\n");
+
     private MicState _before;
     private double _since;
 
