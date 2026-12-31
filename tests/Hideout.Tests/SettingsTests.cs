@@ -133,7 +133,7 @@ public class SettingsTests
         Assert.True(game.Save(new Dictionary<string, string> { [mic] = "true", ["Sound.ini/VoipEnabled"] = "true" }));
         Assert.Equal("""{"VoipEnabled":true,"VoiceChatVolume":100}""", File.ReadAllText(Path.Combine(game.Folder, "Sound.ini")));
         var path = Path.Combine(temp.Path, "BepInEx", "config", GameSettings.OwnMod);
-        Assert.Equal("[Voice]\n\nOpenMic = true\n", File.ReadAllText(path));
+        Assert.Equal("[Voice]\n\nOpenMic = true\nBoost = 200\n", File.ReadAllText(path));
         Assert.Equal("true", game.Load().Single(entry => entry.Id == mic).Value);
 
         // So schreibt BepInEx die Datei nach dem Spielstart

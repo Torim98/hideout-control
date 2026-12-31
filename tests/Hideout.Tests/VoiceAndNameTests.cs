@@ -24,6 +24,20 @@ public class VoiceAndNameTests
         Assert.True(mic.Step(MicState.Ready, 320.2)); Assert.False(mic.Muted);
     }
 
+    [Fact]
+    public void Sprachchat_wird_eingeschaltet_ohne_den_Rest_anzufassen()
+    {
+        Assert.Equal("{\r\n  \"MusicOnRaidEnd\": false,\r\n  \"VoipEnabled\": true\r\n}", VoiceSettings.SwitchOn("{\r\n  \"MusicOnRaidEnd\": false,\r\n  \"VoipEnabled\": false\r\n}"));
+        Assert.Equal("{\"VoipEnabled\":true}", VoiceSettings.SwitchOn("{\"VoipEnabled\":true}"));
+    }
+
+    [Theory]
+    [InlineData(100, 200, 2f)]
+    [InlineData(50, 200, 1f)]
+    [InlineData(0, 500, 0f)]
+    [InlineData(100, 9999, 5f)]
+    public void Regler_und_Verstaerkung_ergeben_die_Lautstaerke(int slider, int boost, float gain) => Assert.Equal(gain, VoiceSettings.Gain(slider, boost), 3);
+
     [Theory]
     [InlineData("# Default value: false\nOpenMic = false\n", true)]
     [InlineData("# Default value: false\r\nOpenMic = false\r\n", true)]

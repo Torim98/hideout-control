@@ -28,6 +28,8 @@ public class Plugin : BasePlugin
 {
     internal static ManualLogSource LogSource;
     internal static ConfigEntry<bool> OpenMicOn;
+    internal static ConfigEntry<int> VoiceBoost;
+    internal static ConfigEntry<bool> VoiceSwitchedOn;
 
     public override void Load()
     {
@@ -36,6 +38,9 @@ public class Plugin : BasePlugin
         var oldMic = File.Exists(Config.ConfigFilePath) && OpenMic.HasOldDefault(File.ReadAllText(Config.ConfigFilePath));
         OpenMicOn = Config.Bind("Voice", "OpenMic", true, "Im Sprachchat ohne Sprechtaste sprechen. Die Sprechtaste schaltet dann stumm.");
         if (oldMic) OpenMicOn.Value = true;
+        VoiceBoost = Config.Bind("Voice", "Boost", VoiceSettings.DefaultBoost, new ConfigDescription("Verstärkung der Mitspieler im Sprachchat in Prozent. Wirkt sofort, auch im Raid.", new AcceptableValueRange<int>(VoiceSettings.MinBoost, VoiceSettings.MaxBoost)));
+        VoiceSwitchedOn = Config.Bind("Voice", "SwitchedOn", false, "Merker: Der Sprachchat des Spiels wurde einmal eingeschaltet. Wer ihn danach ausschaltet, behält das.");
+        SwitchVoiceOn();
         // Eigene Komponenten kennt das Spiel erst nach der Anmeldung
         try { Il2CppInjection.RegisterAll(typeof(Plugin).Assembly, Log); }
         catch (Exception ex) { Log.LogError($"Komponenten nicht angemeldet: {ex.Message}"); }
@@ -52,10 +57,28 @@ public class Plugin : BasePlugin
         Enable(() => new ClientVoiceStartPatch());
         Enable(() => new VoiceNetworkPatch());
         Enable(() => new VoiceIdPatch());
+        Enable(() => new VoiceSendPatch());
+        Enable(() => new VoiceVolumePatch());
         ModulePatch.Summarise("Hideout Control");
 
         FikaEventDispatcher.SubscribeEvent<FikaRaidStartedEvent>(_ => TeamTracker.Begin());
         FikaEventDispatcher.SubscribeEvent<FikaGameEndedEvent>(_ => { RaidEventRunner.End(); TeamTracker.End(); PlanClient.Reset(); });
+    }
+
+    /// <summary>Läuft, bevor das Spiel seine Einstellungen liest. Beim allerersten Start gibt es die Datei noch nicht, dann hilft VoiceStart im Raid aus.</summary>
+    private static void SwitchVoiceOn()
+    {
+        if (VoiceSwitchedOn.Value) return;
+        try
+        {
+            var path = Path.Combine(BepInEx.Paths.GameRootPath, "SPT_Runtime", "user", "sptSettings", "Sound.ini");
+            if (!File.Exists(path)) return;
+            var before = File.ReadAllText(path);
+            var after = VoiceSettings.SwitchOn(before);
+            if (after != before) { File.WriteAllText(path, after); LogSource.LogInfo("Sprachchat des Spiels eingeschaltet"); }
+            VoiceSwitchedOn.Value = true;
+        }
+        catch (Exception ex) { LogSource.LogWarning($"Sprachchat des Spiels nicht eingeschaltet: {ex.Message}"); }
     }
 
     private static void Enable(Func<ModulePatch> create)

@@ -3,9 +3,13 @@ using System.Diagnostics;
 using System.Reflection;
 using System.Threading.Tasks;
 using Dissonance;
+using Comfort.Common;
+using Dissonance.Audio.Playback;
 using Dissonance.Integrations.MirrorIgnorance;
 using Diz.Binding;
 using EFT;
+using EFT.Settings;
+using Fika.Core.Main.Components;
 using Fika.Core.Main.Players;
 using Fika.Core.Main.Utils;
 using Fika.Core.Networking;
@@ -73,6 +77,9 @@ internal static class VoiceStart
 
     public static async Task Guard(Task start)
     {
+        if (!Plugin.VoiceSwitchedOn.Value && !FikaBackendUtils.IsHeadless)
+            try { Singleton<SettingsManager>.Instance.Sound.Settings.VoipEnabled.Value = true; }
+            catch (Exception ex) { Plugin.LogSource.LogWarning($"Sprachchat des Spiels nicht eingeschaltet: {ex.Message}"); }
         if (!start.IsCompleted && !FikaBackendUtils.IsHeadless && !FikaGlobals.VOIPHandler.MicrophoneChecked)
         {
             // Dann startet Fika den Sprachchat gar nicht erst, wartet aber trotzdem auf ihn
@@ -142,5 +149,54 @@ internal class VoiceIdPatch : ModulePatch
     public static void Prefix(ObservedPlayer __instance, Player.EVoipState voipState)
     {
         if (voipState == Player.EVoipState.Available) __instance.VoipID = __instance.ProfileId;
+    }
+}
+
+/// <summary>
+/// Fika hängt den Lautstärkeregler des Sprachchats an den eigenen Sendekanal. Er änderte also, wie laut man bei anderen ankommt.
+/// Gesendet wird jetzt immer voll, der Regler wirkt in <see cref="VoiceVolumePatch"/> auf das, was man selbst hört.
+/// </summary>
+internal class VoiceSendPatch : ModulePatch
+{
+    protected override MethodBase GetTargetMethod() => AccessTools.Method(typeof(ObservedPlayer), "ChangeVoipDeviceSensitivity");
+
+    [PatchPrefix]
+    public static void Prefix(ref int value) => value = 100;
+}
+
+/// <summary>Lautstärke der Mitspieler: Regler des Spiels mal Verstärkung. Das Sprachmodul lässt über seine Schnittstelle höchstens 100 % zu.</summary>
+internal class VoiceVolumePatch : ModulePatch
+{
+    private static float _next;
+    private static bool _broken;
+
+    protected override MethodBase GetTargetMethod() => AccessTools.Method(typeof(FikaPlayer).Assembly.GetType("Fika.Core.Networking.VOIP.FikaVOIPController", true), "Update");
+
+    [PatchPostfix]
+    public static void Postfix()
+    {
+        // Das Sprachmodul setzt den Wert bei neuen Stimmen zurück, deshalb regelmäßig statt einmal
+        if (_broken || (Time.unscaledTime < _next && _next - Time.unscaledTime <= 0.5f)) return;
+        _next = Time.unscaledTime + 0.5f;
+        try
+        {
+            if (!CoopHandler.TryGetCoopHandler(out var handler) || handler == null) return;
+            var gain = VoiceSettings.Gain(Singleton<SettingsManager>.Instance.Sound.Settings.VoiceChatVolume.Value, Plugin.VoiceBoost.Value);
+            foreach (var player in handler.HumanPlayers)
+            {
+                if (player == null || player.IsYourPlayer) continue;
+                var source = player.VoipAudioSource;
+                if (source == null) continue;
+                var voice = source.GetComponent<VoicePlayback>();
+                if (voice == null || Mathf.Approximately(voice._Dissonance_Audio_Playback_IVoicePlaybackInternal_PlaybackVolume_k__BackingField, gain)) continue;
+                voice._Dissonance_Audio_Playback_IVoicePlaybackInternal_PlaybackVolume_k__BackingField = gain;
+                Plugin.LogSource.LogInfo($"Stimme eines Mitspielers auf {gain:P0}");
+            }
+        }
+        catch (Exception ex)
+        {
+            _broken = true;
+            Plugin.LogSource.LogError($"Lautstärke der Mitspieler nicht einstellbar: {ex.Message}");
+        }
     }
 }
