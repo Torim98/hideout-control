@@ -68,7 +68,7 @@ public sealed partial class HostViewModel : PageViewModel
     [ObservableProperty] public partial string Address { get; set; } = "";
     [ObservableProperty] public partial bool ShowLog { get; set; }
 
-    public static IReadOnlyList<int> TeamSizes { get; } = [2, 3, 4];
+    public static IReadOnlyList<int> TeamSizes { get; } = Enumerable.Range(2, BotGroups.LargestTeam - 1).ToList();
 
     public override async Task Load()
     {
@@ -113,10 +113,10 @@ public sealed partial class HostViewModel : PageViewModel
     {
         _loading = true;
         var settings = state.Settings;
-        (Ranked, RandomMap, TeamSize) = (settings.Ranked, settings.RandomMap, Math.Clamp(settings.TeamSize, 2, 4));
+        (Ranked, RandomMap, TeamSize) = (settings.Ranked, settings.RandomMap, Math.Clamp(settings.TeamSize, 2, BotGroups.LargestTeam));
         (OneTeam, TeamMode, FreeForAll) = (settings.Mode == Hideout.Shared.TeamMode.OneTeam, settings.Mode == Hideout.Shared.TeamMode.Teams, settings.Mode == Hideout.Shared.TeamMode.FreeForAll);
         (ScavTogether, ScavTeams, ScavAlone) = (settings.ScavMode == Hideout.Shared.TeamMode.OneTeam, settings.ScavMode == Hideout.Shared.TeamMode.Teams, settings.ScavMode == Hideout.Shared.TeamMode.FreeForAll);
-        (ScavTeamSize, MixedSides) = (Math.Clamp(settings.ScavTeamSize, 2, 4), settings.MixedSides);
+        (ScavTeamSize, MixedSides) = (Math.Clamp(settings.ScavTeamSize, 2, BotGroups.LargestTeam), settings.MixedSides);
         NextMap = settings.RandomMap ? Maps.Display(state.NextMap) : "freie Wahl";
         if (MapPool.Count == 0) foreach (var (id, name) in Maps.Names) MapPool.Add(new Choice(id, name, false, () => _ = SaveRound()));
         foreach (var map in MapPool) map.Selected = settings.MapPool.Contains(map.Id);

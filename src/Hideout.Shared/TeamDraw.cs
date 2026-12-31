@@ -46,19 +46,20 @@ public static class TeamDraw
     {
         TeamMode.OneTeam => int.MaxValue,
         TeamMode.FreeForAll => 1,
-        _ => Math.Clamp(teamSize, 2, 5),
+        _ => Math.Clamp(teamSize, 2, BotGroups.LargestTeam),
     };
 }
 
 /// <summary>Passt die Gruppengrößen der KI-PMCs an die Teamgröße der Spieler an.</summary>
 public static class BotGroups
 {
-    public const int LargestTeam = 5, LargestGroup = 10;
+    public const int LargestTeam = 10, LargestGroup = 10;
     private const int MaxEntries = 50;
 
     /// <summary>
     /// Vorgabe in Prozent, Zeile = eigene Teamgröße ab 1, Spalte = Gruppengröße ab 1. Streut um das eigene Team:
     /// am häufigsten gleich groß, oft um eins daneben, selten um zwei. Einzelkämpfer treffen ab und zu auf ein Duo.
+    /// Ab 5 Spielern sind Gruppen nie größer als das eigene Team.
     /// </summary>
     public static int[][] DefaultShares() =>
     [
@@ -67,6 +68,11 @@ public static class BotGroups
         [10, 20, 40, 20, 10, 0, 0, 0, 0, 0],
         [0, 11, 22, 45, 22, 0, 0, 0, 0, 0],
         [0, 0, 14, 29, 57, 0, 0, 0, 0, 0],
+        [0, 0, 0, 14, 29, 57, 0, 0, 0, 0],
+        [0, 0, 0, 0, 14, 29, 57, 0, 0, 0],
+        [0, 0, 0, 0, 0, 14, 29, 57, 0, 0],
+        [0, 0, 0, 0, 0, 0, 14, 29, 57, 0],
+        [0, 0, 0, 0, 0, 0, 0, 14, 29, 57],
     ];
 
     /// <summary>Bringt die Tabelle auf volle Größe. Fehlende oder leere Zeilen bekommen die Vorgabe.</summary>

@@ -163,4 +163,3 @@ Messbar über Satellite (Raid-Aufzeichnung) und die Rangliste von Hideout Contro
 1. Soll der Zusatzboss Legion wiederkommen?
 2. Welcher Rechner ist der schwächste, und welche Bildrate ist das Ziel?
 3. Bleibt der Flohmarkt ab Level 15, oder passt später oder gar nicht besser zum kargen Start?
-4. Bot-Gruppen sind heute auf eigene Teams bis 5 Spieler ausgelegt. Reicht das auch für die seltenen Koop-Raids mit 6 bis 8?
