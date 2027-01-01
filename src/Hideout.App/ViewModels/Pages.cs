@@ -862,10 +862,12 @@ public sealed partial class BackupViewModel(ShellViewModel shell) : PageViewMode
 {
     public ObservableCollection<BackupRow> Rows { get; } = [];
     [ObservableProperty] public partial string Folder { get; set; } = "";
+    [ObservableProperty] public partial string FullFolder { get; set; } = "";
 
     public override Task Load()
     {
         Rows.Clear();
+        FullFolder = Shell.Settings.FullBackupRoot ?? "Noch kein Ordner gewählt";
         Folder = Shell.Settings.BackupRoot ?? Path.Combine(AppPaths.Root, "backups");
         if (Shell.HostInstall is not null) foreach (var backup in HostViewModel.Backups(Shell).List()) Rows.Add(new BackupRow(backup));
         return Task.CompletedTask;
@@ -878,6 +880,19 @@ public sealed partial class BackupViewModel(ShellViewModel shell) : PageViewMode
         await Load();
     }
     [RelayCommand] private async Task Browse() { if (await Shell.Desktop.PickFolder("Ordner für Backups") is { } folder) { Shell.Update(settings => settings with { BackupRoot = folder }); await Load(); } }
+    [RelayCommand] private async Task CreateFull()
+    {
+        if ((Shell.HostInstall ?? Shell.PlayerInstall) is not { } install) { Shell.Show("Es gibt noch keine Installation zum Sichern", true); return; }
+        if (Shell.Settings.FullBackupRoot is null) await BrowseFull();
+        if (Shell.Settings.FullBackupRoot is not { } folder) return;
+        FullBackupResult? result = null;
+        if (await Shell.Run("Vollsicherung", async (progress, token) =>
+        {
+            FullBackup.EnsureIdle();
+            result = await FullBackup.Create(install, folder, Environment.ProcessPath, progress, token);
+        })) Shell.Show($"Vollsicherung fertig und geprüft: {result!.Parts} Teile, {Text.Size(result.Size)}");
+    }
+    [RelayCommand] private async Task BrowseFull() { if (await Shell.Desktop.PickFolder("Ordner für Vollsicherungen") is { } folder) { Shell.Update(settings => settings with { FullBackupRoot = folder }); await Load(); } }
     [RelayCommand] private Task RestoreProfiles(BackupRow row) => Restore(row, true);
     [RelayCommand] private Task RestoreAll(BackupRow row) => Restore(row, false);
 

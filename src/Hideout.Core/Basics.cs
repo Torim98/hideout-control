@@ -54,6 +54,8 @@ public sealed record AppSettings
     /// <summary>Marker-Ordner, Standard: %ProgramData%\HideoutControl\ClientMarker.</summary>
     public string? ClientMarkerPath { get; init; }
     public string? BackupRoot { get; init; }
+    /// <summary>Ziel der Vollsicherung, null heißt beim ersten Mal fragen.</summary>
+    public string? FullBackupRoot { get; init; }
     public string? Invite { get; init; }
     /// <summary>Adresse, unter der Mitspieler den Server erreichen, etwa die ZeroTier-IP.</summary>
     public string? PublicAddress { get; init; }

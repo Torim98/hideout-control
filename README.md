@@ -35,6 +35,7 @@ Der SPT-Launcher prüft vor jedem Spielstart nur die Existenz eines lokalen EFT-
 | Rangliste | Leistungswert oder Elo, Punkte, Kampf- und Teamstatistiken, beste Duos, letzte Raids |
 | Regeln | Punktetabelle, Art der Rangliste, Raid-Würfel (Gegnerdichte, Bosse, Airdrops, Wetter, Uhrzeit, seltene Ereignisse), zufällige Quests, wechselnde Händlerbestände und Preise, schwächerer Fence, Bot-Gruppen, eigene Namen für KI-PMCs, Stash-Größe, Fika-Optionen |
 | Updates | Prüft einen Versionswechsel vorab und führt ihn mit Backup durch |
+| Backups | Profile und Einstellungen sichern und zurückspielen. Die Vollsicherung packt den ganzen Spielordner samt Programm als ZIP in Teile zu 4 GB, auch mit `full-backup <ordner> <ziel>` |
 
 ### Scav-Runs und gemischte Raids
 Wer als Scav hineingeht, startet ab Werk allein. Unter „Server“ lassen sich auch Teams oder ein gemeinsamer Start einstellen, getrennt von den PMCs. Scavs und PMCs können in denselben Raid: Jeder wählt im Spiel seine Seite, dieselbe Karte und dieselbe Tageszeit und tritt dem Raid des Hosts bei. Beide Seiten sind dabei nie im selben Team.

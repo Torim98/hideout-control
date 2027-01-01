@@ -21,6 +21,7 @@ internal static class Cli
                                          Scavs: --scavs=ffa (Vorgabe), --scavs=teams oder --scavs=ein-team
           invite <ordner> <adresse>      Einladungscode ausgeben
           backup <ordner>                Backup anlegen
+          full-backup <ordner> <ziel>    Ganzen Spielordner als ZIP in 4-GB-Teilen sichern und prüfen
           ready [version]                Mod-Ampel anzeigen
         """;
 
@@ -92,6 +93,12 @@ internal static class Cli
                     break;
                 case "invite": Console.WriteLine((HideoutClient.CreateInvite(install, "SPT-Server", Arg(2), port) ?? throw new HideoutException("Bitte den Server einmal starten")).Encode()); break;
                 case "backup": Console.WriteLine((await Backups(install).Create("cli", stop.Token)).Path); break;
+                case "full-backup":
+                    var goal = Arg(2);
+                    FullBackup.EnsureIdle();
+                    var full = await FullBackup.Create(install, goal, Environment.ProcessPath, new ConsoleProgress(), stop.Token);
+                    Console.WriteLine($"\n{full.Files} Dateien, {Text.Size(full.SourceSize)} auf {Text.Size(full.Size)} in {full.Parts} Teilen, geprüft: {full.FirstPart}");
+                    break;
                 default: Console.WriteLine(Help); return 1;
             }
             return 0;
