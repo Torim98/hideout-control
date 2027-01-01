@@ -10,7 +10,7 @@ internal static class Cli
     private const string Help = """
         Hideout Control ohne Oberfläche
 
-          install <ordner> [version]     Server mit Fika installieren (ohne Spiel)
+          install <ordner> [version]     Server mit Fika installieren, mit --spiel=<EFT-Ordner> samt Spiel
           run <ordner>                   Server starten, Strg+C beendet ihn sauber
           mods <ordner>                  Installierte Mods und Updates zeigen
           add <ordner> <forge-id|datei>  Mod installieren
@@ -51,7 +51,9 @@ internal static class Cli
             {
                 case "install":
                     var release = SptVersions.Pick(await SptVersions.Choices(stop.Token), args.ElementAtOrDefault(2)).Release;
-                    await SptInstaller.Install(new InstallRequest(install.Root, release, null), new ConsoleProgress(), stop.Token);
+                    var source = options.FirstOrDefault(option => option.StartsWith("--spiel="))?[8..];
+                    var game = source is null ? null : GameLocator.Inspect(source, "Ausgewählt") ?? throw new HideoutException($"In {source} liegt kein vollständiges EFT");
+                    await SptInstaller.Install(new InstallRequest(install.Root, release, game), new ConsoleProgress(), stop.Token);
                     Companion(mods);
                     foreach (var id in SptVersions.FikaMods) await mods.InstallFromForge(id, release.FullVersion, new ConsoleProgress(), stop.Token);
                     FikaConfigFile.Save(install.FikaConfig, new FikaOptions());
