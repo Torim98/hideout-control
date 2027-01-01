@@ -257,6 +257,7 @@ public sealed partial class ModRow(InstalledMod mod, string? update, List<AddonO
     public Avalonia.Thickness Indent => new(Mod.AddonId is null ? 0 : 28, 0, 0, 0);
     public InstalledMod Mod { get; } = mod;
     public string? Update { get; } = update;
+    public bool CanArchive => Mod.ForgeId is not null || Mod.AddonId is not null;
     public bool HasUpdate => Update is not null;
     public string Info => $"{(Mod.AddonId is null ? "" : "Addon · ")}{Mod.Version} · {(Mod.HasServer && Mod.HasClient ? "Server + Client" : Mod.HasServer ? "Server" : "Client")}{(Mod.ForgeId is null && Mod.AddonId is null ? " · von Hand" : "")}{(Mod is { Enabled: false, AutoOff: true } ? " · automatisch aus" : "")}";
     public string ToggleText => Mod.Enabled ? "Deaktivieren" : "Aktivieren";
@@ -320,7 +321,7 @@ public sealed partial class ModsViewModel(ShellViewModel shell) : PageViewModel(
         List<ForgeMod> found;
         try { found = await Forge.Search(Query, Spt); }
         catch { SearchState = null; throw; }
-        SearchState = found.Count == 0 ? $"Nichts gefunden, das es schon für SPT {Spt} gibt" : null;
+        SearchState = Forge.Notice is { } notice ? notice + " Hier steht, was darin liegt." : found.Count == 0 ? $"Nichts gefunden, das es schon für SPT {Spt} gibt" : null;
         var known = Manager.List().Select(mod => mod.ForgeId).ToHashSet();
         Results.Clear();
         foreach (var mod in found) Results.Add(new SearchRow(mod, known.Contains(mod.Id)));
@@ -363,6 +364,15 @@ public sealed partial class ModsViewModel(ShellViewModel shell) : PageViewModel(
             + (addons.Count > 0 ? $" Auch weg sind die Addons: {string.Join(", ", addons)}." : "") + (await NeededBy(row.Mod, false) is { } warning ? "\n\n" + warning : "");
         if (await Shell.Desktop.Confirm("Mod entfernen", text, "Entfernen"))
             await Change("Mod entfernen", (_, _) => { Manager.Remove(row.Mod.Key); return Task.CompletedTask; });
+    }
+    [RelayCommand] private async Task MoveToArchive(ModRow row)
+    {
+        if (ModArchive.Current is not { } archive) { Shell.Show("Bitte zuerst unter „Mod-Archiv“ einen Ordner wählen", true); return; }
+        var addons = Manager.List().Where(mod => row.Mod.ForgeId is { } id && mod.ParentId == id).Select(mod => mod.Name).ToList();
+        var text = $"{row.Mod.Name} {row.Mod.Version}{(addons.Count > 0 ? $" samt {string.Join(", ", addons)}" : "")} ins Archiv legen und vom Server entfernen? Deine Mitspieler verlieren sie beim nächsten Abgleich ebenfalls. Zurückholen kannst du sie unter „Mod-Archiv“, deine Einstellungen kommen dann mit."
+            + (await NeededBy(row.Mod, false) is { } warning ? "\n\n" + warning : "");
+        if (await Shell.Desktop.Confirm("Ins Archiv verschieben", text, "Verschieben"))
+            await Change($"{row.Mod.Name} archivieren", (progress, token) => Manager.MoveToArchive(row.Mod.Key, archive, progress, token));
     }
     [RelayCommand] private async Task AddLocal()
     {
@@ -889,7 +899,7 @@ public sealed partial class BackupViewModel(ShellViewModel shell) : PageViewMode
         if (await Shell.Run("Vollsicherung", async (progress, token) =>
         {
             FullBackup.EnsureIdle();
-            result = await FullBackup.Create(install, folder, Environment.ProcessPath, progress, token);
+            result = await FullBackup.Create(install, folder, progress, token);
         })) Shell.Show($"Vollsicherung fertig und geprüft: {result!.Parts} Teile, {Text.Size(result.Size)}");
     }
     [RelayCommand] private async Task BrowseFull() { if (await Shell.Desktop.PickFolder("Ordner für Vollsicherungen") is { } folder) { Shell.Update(settings => settings with { FullBackupRoot = folder }); await Load(); } }

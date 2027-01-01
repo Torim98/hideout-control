@@ -18,18 +18,31 @@ internal sealed record PatchList(List<SptPatch> Patches);
 public static class ReleaseService
 {
     private static readonly string[] Hosts = ["https://patcher.sp-tushonka.com", "https://mirror.sp-tushonka.com", "https://si.sp-tushonka.com"];
+    private static DateTime _offlineUntil;
 
     public static async Task<List<SptRelease>> Releases(CancellationToken token = default) => (await First<ReleaseList>("release.json", token)).Releases;
-    public static async Task<List<SptPatch>> Patches(CancellationToken token = default) => (await First<PatchList>("mirrors.json", token)).Patches;
+    /// <summary>Angebotene Patches und dazu jene aus dem Archiv. Für ältere EFT-Stände nimmt SPT sie irgendwann aus dem Angebot.</summary>
+    public static async Task<List<SptPatch>> Patches(CancellationToken token = default)
+    {
+        var own = ModArchive.Current?.Patches() ?? [];
+        try { return [.. (await First<PatchList>("mirrors.json", token, false)).Patches.Concat(own).DistinctBy(patch => (patch.SourceClientVersion, patch.TargetClientVersion))]; }
+        catch (HideoutException) when (own.Count > 0) { return own; }
+    }
 
-    private static async Task<T> First<T>(string file, CancellationToken token)
+    /// <summary>Nur was die Server gerade anbieten, ohne Rückgriff auf das Archiv.</summary>
+    internal static async Task<(List<SptRelease> Releases, List<SptPatch> Patches)> Offer(CancellationToken token) =>
+        ((await First<ReleaseList>("release.json", token, false)).Releases, (await First<PatchList>("mirrors.json", token, false)).Patches);
+
+    private static async Task<T> First<T>(string file, CancellationToken token, bool archive = true) where T : class
     {
         Exception? last = null;
-        foreach (var host in Hosts)
+        foreach (var host in DateTime.UtcNow < _offlineUntil ? [] : Hosts)
         {
             try { return await Net.GetJson<T>($"{host}/{file}", token); }
             catch (Exception ex) when (ex is HttpRequestException or System.Text.Json.JsonException || (ex is OperationCanceledException && !token.IsCancellationRequested)) { last = ex; }
         }
+        if (last is not null) _offlineUntil = DateTime.UtcNow.AddMinutes(2);
+        if (archive && ModArchive.Current?.FindPackage(file) is { } saved && CoreJson.Load<T>(saved) is { } known) return known;
         throw new HideoutException("Die SPT-Downloadserver sind nicht erreichbar", last);
     }
 

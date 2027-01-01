@@ -51,6 +51,7 @@
     <DataTemplate DataType="vm:EffectsViewModel"><v:EffectsView/></DataTemplate>
     <DataTemplate DataType="vm:KeysViewModel"><v:KeysView/></DataTemplate>
     <DataTemplate DataType="vm:UpdateViewModel"><v:UpdateView/></DataTemplate>
+    <DataTemplate DataType="vm:ArchiveViewModel"><v:ArchiveView/></DataTemplate>
     <DataTemplate DataType="vm:BackupViewModel"><v:BackupView/></DataTemplate>
     <DataTemplate DataType="vm:SystemViewModel"><v:SystemView/></DataTemplate>
   </Application.DataTemplates>

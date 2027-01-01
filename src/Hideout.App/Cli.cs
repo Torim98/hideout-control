@@ -22,6 +22,7 @@ internal static class Cli
           invite <ordner> <adresse>      Einladungscode ausgeben
           backup <ordner>                Backup anlegen
           full-backup <ordner> <ziel>    Ganzen Spielordner als ZIP in 4-GB-Teilen sichern und prüfen
+          archive-check [--laden]        Mod-Archiv auf Updates prüfen und sie auf Wunsch holen
           ready [version]                Mod-Ampel anzeigen
         """;
 
@@ -32,6 +33,8 @@ internal static class Cli
         try
         {
             var command = args.FirstOrDefault() ?? "help";
+            ModArchive.Current = ModArchive.From(AppSettings.Load());
+            if (command == "archive-check") return await CheckArchive(options.Contains("--laden"));
             if (command == "ready") { await Ready(args.ElementAtOrDefault(1) ?? AppSettings.Load().TargetSpt); return 0; }
             if (args.Length < 2) { Console.WriteLine(Help); return command == "help" || options.Contains("--help") ? 0 : 1; }
             var install = new SptInstall(Path.GetFullPath(args[1]));
@@ -96,7 +99,7 @@ internal static class Cli
                 case "full-backup":
                     var goal = Arg(2);
                     FullBackup.EnsureIdle();
-                    var full = await FullBackup.Create(install, goal, Environment.ProcessPath, new ConsoleProgress(), stop.Token);
+                    var full = await FullBackup.Create(install, goal, new ConsoleProgress(), stop.Token);
                     Console.WriteLine($"\n{full.Files} Dateien, {Text.Size(full.SourceSize)} auf {Text.Size(full.Size)} in {full.Parts} Teilen, geprüft: {full.FirstPart}");
                     break;
                 default: Console.WriteLine(Help); return 1;
@@ -120,6 +123,22 @@ internal static class Cli
         catch (OperationCanceledException) { Console.WriteLine("Server wird beendet"); await server.Stop(); return 0; }
         foreach (var finding in LogAnalyzer.Analyze(server.Lines)) Console.Error.WriteLine($"{finding.Title}: {finding.Advice}");
         return 1;
+    }
+
+    private static async Task<int> CheckArchive(bool load)
+    {
+        var archive = ModArchive.Current ?? throw new HideoutException("Es ist noch kein Ordner für das Archiv gewählt");
+        var check = await ArchiveUpdates.Check(archive, new ConsoleProgress());
+        foreach (var update in check.Updates) Console.WriteLine($"{update.Kind,-12} {update.Name}: {update.Reason}");
+        foreach (var problem in check.Problems) Console.Error.WriteLine("Nicht prüfbar: " + problem);
+        Console.WriteLine($"\n{check.Updates.Count} Einträge sind nicht mehr aktuell");
+        if (!load) return 0;
+        var failed = 0;
+        // Pakete und Patches lädt ein Durchgang gemeinsam
+        foreach (var update in check.Updates.DistinctBy(update => update.Kind is "SPT-Paket" or "Patch" ? "SPT" : update.Kind + update.Name + update.Reason))
+            try { await update.Load(new ConsoleProgress(), default); }
+            catch (Exception ex) when (ex is HttpRequestException or IOException or HideoutException and not RateLimitException) { failed++; Console.Error.WriteLine($"{update.Name}: {ex.Message}"); }
+        return failed == 0 ? 0 : 1;
     }
 
     private static async Task Ready(string spt)

@@ -202,11 +202,12 @@ public static class SptInstaller
 
     public static bool SameLine(string a, string b) => string.Join('.', a.Split('.').Take(2)) == string.Join('.', b.Split('.').Take(2));
 
-    private static async Task<string> DownloadPackage(SptRelease release, IProgress<StepProgress> progress, CancellationToken token)
+    private static Task<string> DownloadPackage(SptRelease release, IProgress<StepProgress> progress, CancellationToken token) => DownloadPackage(release, AppPaths.Cache, progress, token);
+    internal static async Task<string> DownloadPackage(SptRelease release, string folder, IProgress<StepProgress> progress, CancellationToken token)
     {
         var links = release.Mirrors.Where(mirror => mirror.DownloadUrl is not null).ToList();
         var hash = links.FirstOrDefault()?.Hash ?? throw new HideoutException("Zu dieser SPT-Version gibt es keinen geprüften Download");
-        var file = Path.Combine(AppPaths.Cache, Path.GetFileName(new Uri(links[0].DownloadUrl!).LocalPath));
+        var file = Path.Combine(folder, Path.GetFileName(new Uri(links[0].DownloadUrl!).LocalPath));
         await Net.Download(links.Select(link => link.DownloadUrl!).ToList(), file, path => Hashes.IsMd5(path, hash), progress, $"SPT {release.FullVersion} laden", token);
         return file;
     }
@@ -249,10 +250,10 @@ public static class SptInstaller
         }
     }
 
-    private static async Task<(PatchDocument, Func<string, string>)> DownloadPatch(SptPatch patch, IProgress<StepProgress> progress, CancellationToken token)
+    private static Task<(PatchDocument, Func<string, string>)> DownloadPatch(SptPatch patch, IProgress<StepProgress> progress, CancellationToken token) => DownloadPatch(patch, Directory.CreateDirectory(Path.Combine(AppPaths.Cache, "patches")).FullName, progress, token);
+    internal static async Task<(PatchDocument, Func<string, string>)> DownloadPatch(SptPatch patch, string folder, IProgress<StepProgress> progress, CancellationToken token)
     {
         var label = $"Patch {patch.SourceClientVersion} → {patch.TargetClientVersion} laden";
-        var folder = Directory.CreateDirectory(Path.Combine(AppPaths.Cache, "patches")).FullName;
         var links = patch.Mirrors.Select(mirror => mirror.Document).OfType<string>().ToList();
         var file = Path.Combine(folder, $"{patch.SourceClientVersion}-{patch.TargetClientVersion}.json");
         await Net.Download(links, file, path => Hashes.IsSha256(path, patch.Document), progress, label, token);

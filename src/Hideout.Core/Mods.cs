@@ -86,7 +86,7 @@ public sealed class ModManager(SptInstall install)
             throw new HideoutException($"Versionskonflikt: {mod.Name} braucht eine andere Version von {conflict.Name}{(rivals.Count > 0 ? " als " + string.Join(", ", rivals) : ", als die Mod-Seite dafür anbietet")}. Es wurde nichts geändert.");
         }
         if (own.Find(dependency => dependency.Latest is null && !List().Exists(known => known.ForgeId == dependency.Id)) is { } missing)
-            throw new HideoutException($"{mod.Name} braucht {missing.Name}, das es für SPT {spt} noch nicht gibt");
+            throw new HideoutException(Forge.OnlyArchive || Forge.IsOffline ? $"{mod.Name} braucht {missing.Name}, das nicht im Archiv liegt" : $"{mod.Name} braucht {missing.Name}, das es für SPT {spt} noch nicht gibt");
         var notes = new List<string>();
         foreach (var dependency in own)
         {
@@ -97,6 +97,67 @@ public sealed class ModManager(SptInstall install)
         }
         var result = await InstallVersion(modId, mod.Name, version, spt, progress, token);
         return result with { Notes = [.. notes, .. result.Notes] };
+    }
+
+    /// <summary>Installiert die archivierte Fassung samt Abhängigkeiten, ohne die Mod-Seite zu fragen.</summary>
+    public Task<ModInstallResult> InstallFromArchive(int modId, string spt, IProgress<StepProgress>? progress = null, CancellationToken token = default) =>
+        Forge.FromArchive(() => InstallFromForge(modId, spt, progress, token));
+
+    /// <summary>Legt eine Mod samt Addons ins Archiv und entfernt sie danach vom Server. Ihre Einstellungen kommen mit ins Archiv.</summary>
+    public async Task MoveToArchive(string key, ModArchive archive, IProgress<StepProgress>? progress = null, CancellationToken token = default)
+    {
+        var mods = List();
+        var mod = mods.Find(mod => mod.Key == key) ?? throw new HideoutException("Diese Mod ist nicht installiert");
+        var parts = mods.Where(other => mod.ForgeId is { } id && other.ParentId == id).Prepend(mod).ToList();
+        // Erst wenn alles sicher liegt, verschwindet etwas
+        foreach (var part in parts) await archive.Keep(part, CacheFile(ArchiveKey(part), part.Version), progress, token);
+        foreach (var part in parts) archive.KeepSettings(ArchiveKey(part), SettingsOf(part));
+        Remove(key);
+    }
+
+    private static string ArchiveKey(InstalledMod mod) => mod.AddonId is { } addon ? $"addon{addon}" : mod.ForgeId?.ToString() ?? throw new HideoutException($"{mod.Name} stammt nicht von der Mod-Seite und lässt sich nicht archivieren");
+    private const long MaxConfigSize = 5 << 20;
+
+    /// <summary>Alles, was an dieser Mod eingestellt ist: geänderte und selbst angelegte Dateien in ihren Server-Ordnern und ihre Client-Einstellungen.</summary>
+    private List<(ModArea Area, string Path, string Source)> SettingsOf(InstalledMod mod)
+    {
+        static bool Config(string file) => ConfigTypes.Contains(Path.GetExtension(file)) && new FileInfo(file).Length <= MaxConfigSize;
+        string Parked(ModArea area) => Path.Combine(DisabledRoot, SafeKey(mod.Key), area.ToString());
+        string Live(ModFile file) => mod.Enabled ? Locate(file.Area, file.Path) : SafePath.Combine(Parked(file.Area), file.Path);
+        var result = new List<(ModArea, string, string)>();
+        foreach (var file in mod.Files)
+            if (Live(file) is var source && File.Exists(source) && Config(source) && Hashes.Sha256(source) != file.Sha256) result.Add((file.Area, file.Path, source));
+
+        // Ordner, die sich eine Mod mit anderen teilt, können deren Dateien enthalten. Die kennt dann deren Eintrag
+        var known = List().SelectMany(other => other.Files).Where(file => file.Area == ModArea.Server).Select(file => file.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var root in new[] { install.ServerMods, LeftoverRoot })
+            foreach (var folder in ServerFolders(mod).Select(name => Path.Combine(root, name)).Where(Directory.Exists))
+                foreach (var source in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Where(Config))
+                    if (Path.GetRelativePath(root, source).Replace('\\', '/') is var path && !known.Contains(path)) result.Add((ModArea.Server, path, source));
+
+        // BepInEx benennt die Datei nach der Kennung des Plugins, und die steht in seiner DLL
+        var plugins = mod.Files.Where(file => file.Area == ModArea.Client && file.Path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)).Select(Live).Where(File.Exists).Select(File.ReadAllBytes).ToList();
+        foreach (var (area, root) in new[] { (ModArea.Root, install.Root), (ModArea.Client, install.SyncRoot) })
+            if (Path.Combine(root, "BepInEx", "config") is var configs && Directory.Exists(configs))
+                foreach (var source in Directory.GetFiles(configs, "*.cfg"))
+                {
+                    var id = Path.GetFileNameWithoutExtension(source);
+                    var (narrow, wide) = (System.Text.Encoding.UTF8.GetBytes(id), System.Text.Encoding.Unicode.GetBytes(id));
+                    if (plugins.Exists(dll => dll.AsSpan().IndexOf(narrow) >= 0 || dll.AsSpan().IndexOf(wide) >= 0)) result.Add((area, "BepInEx/config/" + Path.GetFileName(source), source));
+                }
+        return result.DistinctBy(file => (file.Item1, file.Item2)).ToList();
+    }
+
+    /// <summary>Holt archivierte Einstellungen zurück. Was schon da ist, ist neuer und bleibt. Die Installation behandelt sie dann wie jede von Hand geänderte Datei.</summary>
+    private void ReturnSettings(string key)
+    {
+        foreach (var (area, path, source) in ModArchive.Current?.Settings(key) ?? [])
+        {
+            var target = Locate(area, path);
+            if (File.Exists(target)) continue;
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.Copy(source, target);
+        }
     }
 
     /// <summary>Bringt alle Mods und Addons auf den neuesten passenden Stand.</summary>
@@ -146,7 +207,14 @@ public sealed class ModManager(SptInstall install)
     private static async Task<string> Fetch(string id, string name, string version, string link, long? size, DateTimeOffset? updated, IProgress<StepProgress>? progress, CancellationToken token)
     {
         var file = CacheFile(id, version);
-        await Fetch(file, link, size, updated, progress, $"{name} {version} laden", token);
+        var own = ModArchive.Current?.Locate(id, version);
+        if (Forge.OnlyArchive && own is null) throw new HideoutException($"{name} {version} liegt nicht im Archiv");
+        void Take() { Directory.CreateDirectory(Path.GetDirectoryName(file)!); File.Copy(own!, file, true); }
+        if (own is not null && !File.Exists(file) && (size is null || new FileInfo(own).Length == size)) Take();
+        if (Forge.OnlyArchive) { Take(); return file; }
+        // Ohne Mod-Seite zählt, was im Archiv liegt, auch wenn die Größenangabe der Seite abweicht
+        try { await Fetch(file, link, size, updated, progress, $"{name} {version} laden", token); }
+        catch (HideoutException) when (own is not null) { Take(); }
         return file;
     }
 
@@ -239,6 +307,7 @@ public sealed class ModManager(SptInstall install)
             var clash = staged.Keys.FirstOrDefault(place => owners[(place.Area, place.Path.ToLowerInvariant())].Any());
             if (clash.Path is not null) throw new HideoutException($"{info.Name} überschreibt {clash.Path} aus {owners[(clash.Area, clash.Path.ToLowerInvariant())].First()}");
 
+            if (old is null && Forge.OnlyArchive) ReturnSettings(ArchiveKey(info));
             var before = old?.Files.ToDictionary(file => (file.Area, file.Path)) ?? [];
             var kept = new List<string>();
             var files = new List<ModFile>();

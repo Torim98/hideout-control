@@ -34,6 +34,10 @@ await session.Dispatch<int>(async () =>
     Sample("SPT_Runtime/user/profiles/6789abcdef0123456789abcd.json", "{\"info\":{\"username\":\"tom\",\"wipe\":false,\"edition\":\"Standard\",\"totalInGame\":7200},\"characters\":{\"pmc\":{\"Info\":{\"Nickname\":\"Jaeger\",\"Level\":12,\"Side\":\"Usec\"}}}}");
     Sample("SPT_Runtime/user/profiles/6789abcdef0123456789abce.json", "{\"info\":{\"username\":\"max\",\"wipe\":true,\"edition\":\"Standard\"},\"characters\":{\"pmc\":{\"Info\":{\"Nickname\":\"Bravo\",\"Level\":3,\"Side\":\"Bear\"}}}}");
 
+    Sample("archiv/SPT-Pakete/SPT-5.0.1-1-abc.7z", "x");
+    Sample("archiv2/Quellcode/a__b.bundle", "x");
+    Sample("archiv/Mods/902-BigBrain-2.0.0.7z", "x");
+
     var first = new ShellViewModel(new MainWindow(), new AppSettings { Role = "host", Port = 6999 });
     var chosen = Path.Combine(Path.GetTempPath(), "hideout-gewaehlt");
     first.Pages.OfType<PlayerViewModel>().Single().Folder = chosen;
@@ -42,7 +46,7 @@ await session.Dispatch<int>(async () =>
     if (second.Pages.OfType<PlayerViewModel>().Single().Folder != chosen || second.Pages.OfType<HostViewModel>().Single().NewFolder != chosen) throw new InvalidOperationException("Der gewählte Zielordner ging beim Neustart verloren");
     Console.WriteLine("Zielordner übersteht den Neustart");
 
-    foreach (var (role, settings) in new[] { ("neu", new AppSettings()), ("leer", new AppSettings { Role = "host", Port = 6999 }), ("host", new AppSettings { Role = "host", HostRoot = root, PlayerRoot = root, Port = 6999, PublicAddress = "10.0.0.5" }), ("player", new AppSettings { Role = "player", Port = 6999 }) })
+    foreach (var (role, settings) in new[] { ("neu", new AppSettings()), ("leer", new AppSettings { Role = "host", Port = 6999 }), ("host", new AppSettings { Role = "host", HostRoot = root, PlayerRoot = root, Port = 6999, PublicAddress = "10.0.0.5", ArchiveRoots = [Path.Combine(root, "archiv"), Path.Combine(root, "archiv2")] }), ("player", new AppSettings { Role = "player", Port = 6999 }) })
     {
         if (args.Length > 2 && args[2] != role) continue;
         var window = new MainWindow { Width = 1180, Height = 900 };
@@ -56,7 +60,7 @@ await session.Dispatch<int>(async () =>
             if (role == "leer" && page is not (HostViewModel or PlayerViewModel)) continue;
             shell.SelectCommand.Execute(page);
             await Task.Delay(400);
-            for (var wait = 0; wait < 60 && page is ModsViewModel { Checked: false } or ReadinessViewModel { Rows.Count: 0 } or UpdateViewModel { Versions.Count: 0 } && role == "host"; wait++) await Task.Delay(250);
+            for (var wait = 0; wait < 60 && page is ModsViewModel { Checked: false } or ArchiveViewModel { Rows.Count: 0 } or ReadinessViewModel { Rows.Count: 0 } or UpdateViewModel { Versions.Count: 0 } && role == "host"; wait++) await Task.Delay(250);
             await Task.Delay(400);
             if (page is UpdateViewModel update && role == "host") { update.Selected = update.Versions.FirstOrDefault(v => v != "5.0.0"); await update.PlanCommand.ExecuteAsync(null); }
             if (role == "leer" && page is HostViewModel setup) { for (var wait = 0; wait < 60 && setup.SelectedVersion is null; wait++) await Task.Delay(250); if (setup.SelectedVersion is not { Playable: true }) throw new InvalidOperationException("Keine spielbare SPT-Version vorgewählt"); }
@@ -64,6 +68,16 @@ await session.Dispatch<int>(async () =>
             var rows = page switch { ConfigViewModel config => config.Rows, GameSettingsViewModel game => game.Rows, _ => null };
             if (rows?.FirstOrDefault(row => row.IsChanged) is { } touched) throw new InvalidOperationException($"{touched.Title} änderte sich beim Anzeigen von {touched.Entry.Value} auf {touched.Value}");
             Shot(window, $"{role}-{page.Title.TrimEnd('?')}");
+            if (page is ArchiveViewModel archive && role == "host")
+            {
+                archive.SelectShownCommand.Execute(null);
+                if (archive.Folders.Count != 2 || archive.Groups.Single(group => group.Section.Title == "Quellcode").Section.Items.Count != 1) throw new InvalidOperationException("Zweiter Archivordner fehlt");
+                if (!archive.HasSelection || archive.Rows.Count != 50) throw new InvalidOperationException("Auswahl im Mod-Archiv fehlt");
+                Shot(window, $"{role}-{page.Title}-auswahl");
+                archive.SelectNoneCommand.Execute(null);
+                archive.Filter = "Im Archiv";
+                if (archive.HasSelection || archive.Rows.Count != 1 || archive.Rows[0].Mod.Id != 902) throw new InvalidOperationException("Vorhandene Mod wird im Archiv nicht erkannt");
+            }
             if (page is RulesViewModel && role == "host") { window.Height = 3600; Shot(window, $"{role}-{page.Title}-ganz"); window.Height = 900; }
             if (page is EffectsViewModel effects && role == "host" && (effects.Groups.Count < 2 || effects.Groups.Sum(group => group.Rows.Count) < 9)) throw new InvalidOperationException("„Was gilt?“ ist leer");
             if (page is ModsViewModel mods && mods.Installed.FirstOrDefault(row => row.HasMore) is { } many) { many.ToggleAddonsCommand.Execute(null); Shot(window, $"{role}-{page.Title}-addons"); }

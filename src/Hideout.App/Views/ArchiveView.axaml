@@ -1,0 +1,36 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="using:Hideout.App" xmlns:vm="using:Hideout.App.ViewModels" xmlns:core="using:Hideout.Core" x:Class="Hideout.App.Views.ArchiveView" x:DataType="vm:ArchiveViewModel">
+  <ScrollViewer Classes="page"><StackPanel Spacing="16">
+    <StackPanel><local:Caps Classes="h1" Text="Mod-Archiv"/><TextBlock Classes="muted" TextWrapping="Wrap" Text="Alles, was ihr ohne die SPT-Seiten noch braucht. Nur für euch, nicht zum Weitergeben."/></StackPanel>
+    <StackPanel Spacing="6">
+      <ItemsControl ItemsSource="{Binding Folders}"><ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:ArchiveFolder"><Border Classes="row"><Grid ColumnDefinitions="*,Auto,Auto,Auto"><StackPanel><TextBlock FontWeight="SemiBold" Text="{Binding Path}"/><TextBlock Classes="muted small" Text="{Binding Info}"/></StackPanel>
+        <Button Grid.Column="1" Classes="link" IsVisible="{Binding CanTarget}" Command="{Binding $parent[UserControl].((vm:ArchiveViewModel)DataContext).UseFolderCommand}" CommandParameter="{Binding}" Content="Neues hierhin"/><Button Grid.Column="2" Classes="link" Command="{Binding $parent[UserControl].((vm:ArchiveViewModel)DataContext).OpenFolderCommand}" CommandParameter="{Binding}" Content="Öffnen"/><Button Grid.Column="3" Classes="link" IsVisible="{Binding CanRemove}" ToolTip.Tip="Die Dateien bleiben liegen" Command="{Binding $parent[UserControl].((vm:ArchiveViewModel)DataContext).RemoveFolderCommand}" CommandParameter="{Binding}" Content="Aus der Liste nehmen"/></Grid></Border></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+      <StackPanel Orientation="Horizontal" Spacing="10"><Button Command="{Binding AddFolderCommand}" Content="Ordner hinzufügen"/><TextBlock Classes="muted small" VerticalAlignment="Center" Text="Gelesen wird aus allen. Unterordner wie „Quellcode“ kannst du von Hand auf eine andere Platte verschieben."/></StackPanel>
+    </StackPanel>
+    <StackPanel Spacing="16" IsVisible="{Binding Available}">
+      <TextBlock Foreground="{StaticResource Accent}" IsVisible="{Binding Notice, Converter={x:Static ObjectConverters.IsNotNull}}" Text="{Binding Notice}" TextWrapping="Wrap"/>
+      <WrapPanel><Button Margin="0,0,10,0" Command="{Binding CheckCommand}" Content="Auf Updates prüfen"/><Button Classes="primary" Margin="0,0,10,0" Command="{Binding LoadAllUpdatesCommand}" IsVisible="{Binding HasUpdates}" Content="Alle aktualisieren"/><TextBlock Classes="muted" Text="{Binding CheckText}" TextWrapping="Wrap" VerticalAlignment="Center"/></WrapPanel>
+      <ItemsControl ItemsSource="{Binding Updates}" IsVisible="{Binding HasUpdates}"><ItemsControl.ItemTemplate><DataTemplate x:DataType="core:ArchiveUpdate"><Border Classes="row"><Grid ColumnDefinitions="110,*,Auto"><TextBlock Classes="muted" Text="{Binding Kind}" VerticalAlignment="Center"/><StackPanel Grid.Column="1"><TextBlock FontWeight="SemiBold" Text="{Binding Name}"/><TextBlock Classes="muted small" Text="{Binding Reason}"/></StackPanel><Button Grid.Column="2" Command="{Binding $parent[UserControl].((vm:ArchiveViewModel)DataContext).LoadUpdateCommand}" CommandParameter="{Binding}" Content="Laden"/></Grid></Border></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+      <ItemsControl ItemsSource="{Binding Groups}"><ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:ArchiveGroup">
+        <Expander Header="{Binding Header}" HorizontalAlignment="Stretch" Margin="0,0,0,6"><StackPanel Spacing="8">
+          <TextBlock Classes="muted small" Text="{Binding Section.Hint}"/>
+          <ListBox ItemsSource="{Binding Section.Items}" MaxHeight="280" Background="Transparent"><ListBox.ItemTemplate><DataTemplate x:DataType="core:ArchiveItem"><Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/><TextBlock Grid.Column="1" Classes="muted small" Margin="12,0,0,0" Text="{Binding Detail}"/></Grid></DataTemplate></ListBox.ItemTemplate></ListBox>
+        </StackPanel></Expander>
+      </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+
+      <Grid ColumnDefinitions="*,Auto"><StackPanel><local:Caps Classes="h2" Text="Mods nach Beliebtheit"/><TextBlock Classes="muted" Text="{Binding Summary}"/></StackPanel><Button Grid.Column="1" Command="{Binding ReloadCommand}" Content="Liste neu laden" VerticalAlignment="Center"/></Grid>
+      <Grid ColumnDefinitions="Auto,8,Auto,8,*"><ComboBox ItemsSource="{Binding Versions}" SelectedItem="{Binding Version}" MinWidth="100"/><ComboBox Grid.Column="2" ItemsSource="{Binding Filters}" SelectedItem="{Binding Filter}" MinWidth="130"/><TextBox Grid.Column="4" Text="{Binding Query}" PlaceholderText="Name, Autor oder Stichwort"/></Grid>
+      <WrapPanel><Button Classes="primary" Margin="0,0,8,0" Command="{Binding SaveSelectedCommand}" IsEnabled="{Binding HasSelection}" Content="Auswahl archivieren"/><TextBlock Classes="muted" Margin="0,0,12,0" Text="{Binding SelectionText}" VerticalAlignment="Center"/>
+        <Button Classes="link" Command="{Binding SelectShownCommand}" Content="Angezeigte auswählen"/><Button Classes="link" Command="{Binding SelectAllCommand}" Content="Alle Treffer auswählen"/><Button Classes="link" Command="{Binding SelectNoneCommand}" IsVisible="{Binding HasSelection}" Content="Auswahl aufheben"/></WrapPanel>
+      <ItemsControl ItemsSource="{Binding Rows}"><ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:ArchiveRow">
+        <Border Classes="row"><Grid ColumnDefinitions="36,*,Auto,Auto,Auto">
+          <CheckBox IsChecked="{Binding Selected}" IsVisible="{Binding CanSave}" VerticalAlignment="Center"/>
+          <StackPanel Grid.Column="1" Margin="0,0,12,0"><TextBlock FontWeight="SemiBold" Text="{Binding Mod.Name}"/><TextBlock Classes="small" Text="{Binding Mod.Teaser}" TextWrapping="Wrap"/><TextBlock Classes="muted small" Text="{Binding Info}"/></StackPanel>
+          <Button Grid.Column="2" Classes="link" Command="{Binding $parent[UserControl].((vm:ArchiveViewModel)DataContext).DetailsCommand}" CommandParameter="{Binding}" Content="Details"/>
+          <Button Grid.Column="3" Margin="0,0,8,0" Classes="primary" VerticalAlignment="Center" IsVisible="{Binding CanInstall}" Command="{Binding $parent[UserControl].((vm:ArchiveViewModel)DataContext).InstallCommand}" CommandParameter="{Binding}" Content="Installieren"/>
+          <Panel Grid.Column="4" VerticalAlignment="Center"><Button IsVisible="{Binding CanSave}" Command="{Binding $parent[UserControl].((vm:ArchiveViewModel)DataContext).SaveCommand}" CommandParameter="{Binding}" Content="{Binding SaveText}"/><TextBlock Classes="small" Foreground="{StaticResource Good}" IsVisible="{Binding Current}" Text="{Binding State}"/></Panel>
+        </Grid></Border>
+      </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+      <Button Command="{Binding MoreCommand}" IsVisible="{Binding MoreText, Converter={x:Static ObjectConverters.IsNotNull}}" Content="{Binding MoreText}"/>
+    </StackPanel>
+  </StackPanel></ScrollViewer>
+</UserControl>

@@ -9,6 +9,12 @@ namespace Hideout.Core;
 /// <summary>Fehler mit einer Meldung, die der Nutzer direkt lesen soll.</summary>
 public class HideoutException(string message, Exception? inner = null) : Exception(message, inner);
 
+/// <summary>Der Anbieter bremst. Weitere Versuche vor Ablauf der Pause wären unhöflich und zwecklos.</summary>
+public sealed class RateLimitException(string host, TimeSpan wait) : HideoutException($"{host} begrenzt gerade die Abfragen, ab {DateTime.Now + wait:HH:mm} Uhr geht es weiter")
+{
+    public TimeSpan Wait { get; } = wait;
+}
+
 public readonly record struct StepProgress(string Step, double? Percent = null, string? Detail = null);
 
 public static class CoreJson
@@ -56,6 +62,8 @@ public sealed record AppSettings
     public string? BackupRoot { get; init; }
     /// <summary>Ziel der Vollsicherung, null heißt beim ersten Mal fragen.</summary>
     public string? FullBackupRoot { get; init; }
+    /// <summary>Ordner des Mod-Archivs, auch auf mehreren Platten. Neues landet im ersten.</summary>
+    public List<string> ArchiveRoots { get; init; } = [];
     public string? Invite { get; init; }
     /// <summary>Adresse, unter der Mitspieler den Server erreichen, etwa die ZeroTier-IP.</summary>
     public string? PublicAddress { get; init; }
@@ -64,6 +72,9 @@ public sealed record AppSettings
     public int KeepBackups { get; init; } = 20;
     /// <summary>Anmeldungen dieses PCs an geschützten Profilen, nach Profilkennung.</summary>
     public Dictionary<string, string> ProfileTokens { get; init; } = [];
+
+    /// <summary>Alle Ordner des Archivs. Der Ordner der Vollsicherungen gehört immer dazu.</summary>
+    public List<string> ArchiveFolders() => [.. ArchiveRoots.Concat(FullBackupRoot is { } full ? [full] : []).Distinct(StringComparer.OrdinalIgnoreCase)];
 
     public static AppSettings Load()
     {
@@ -86,16 +97,36 @@ public static class Net
         return client;
     }
 
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, DateTime> Limits = new();
+
+    /// <summary>Solange ein Anbieter um Pause bittet, geht keine Anfrage mehr an ihn raus.</summary>
+    internal static void ThrowIfLimited(string url)
+    {
+        var host = new Uri(url).Host;
+        if (Limits.TryGetValue(host, out var until) && until - DateTime.UtcNow is var wait && wait > TimeSpan.Zero) throw new RateLimitException(host, wait);
+    }
+
+    private static TimeSpan Limited(HttpResponseMessage response, TimeSpan fallback)
+    {
+        var wait = response.Headers.RetryAfter is { } retry ? retry.Delta ?? (retry.Date - DateTimeOffset.UtcNow) ?? fallback : fallback;
+        if (response.RequestMessage?.RequestUri?.Host is { } host && wait > TimeSpan.FromSeconds(30)) Limits[host] = DateTime.UtcNow + wait;
+        return wait;
+    }
+
     public static async Task<T> GetJson<T>(string url, CancellationToken token = default)
     {
         for (var attempt = 0; ; attempt++)
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
             timeout.CancelAfter(TimeSpan.FromSeconds(30));
+            ThrowIfLimited(url);
             using var response = await Client.GetAsync(url, timeout.Token);
-            if (response.StatusCode == HttpStatusCode.TooManyRequests && attempt < 4)
+            if (response.StatusCode == HttpStatusCode.TooManyRequests)
             {
-                await Task.Delay(response.Headers.RetryAfter?.Delta ?? TimeSpan.FromSeconds(5 * (attempt + 1)), token);
+                var wait = Limited(response, TimeSpan.FromSeconds(5 * (attempt + 1)));
+                // Kurze Pausen fallen nicht auf, bei langen soll niemand vor einer stehenden Anzeige sitzen
+                if (attempt >= 4 || wait > TimeSpan.FromSeconds(30)) throw new RateLimitException(new Uri(url).Host, wait);
+                await Task.Delay(wait, token);
                 continue;
             }
             response.EnsureSuccessStatusCode();
@@ -111,6 +142,12 @@ public static class Net
         if (File.Exists(target) && (verify is null || verify(target))) return;
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
         var part = target + ".part";
+        // Liegt die Datei geprüft im eigenen Archiv, braucht es keinen Server
+        if (verify is not null && ModArchive.Current?.FindPackage(Path.GetFileName(target)) is { } local && !Path.GetFullPath(local).Equals(Path.GetFullPath(target), StringComparison.OrdinalIgnoreCase))
+        {
+            progress?.Report(new StepProgress(label, null, "aus dem Archiv"));
+            if (await Task.Run(() => verify(local), token)) { await Task.Run(() => File.Copy(local, part, true), token); File.Move(part, target, true); return; }
+        }
         Exception? last = null;
         foreach (var url in mirrors.SelectMany(mirror => new[] { mirror, mirror }))
         {
@@ -128,11 +165,14 @@ public static class Net
 
     private static async Task DownloadOnce(string url, string part, IProgress<StepProgress>? progress, string label, CancellationToken token)
     {
+        ThrowIfLimited(url);
         var have = File.Exists(part) ? new FileInfo(part).Length : 0;
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
         if (have > 0) request.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(have, null);
         using var response = await Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
         if (response.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable) { File.Delete(part); throw new IOException("Teildatei passt nicht mehr"); }
+        if (response.StatusCode == HttpStatusCode.TooManyRequests)
+            throw new RateLimitException(response.RequestMessage?.RequestUri?.Host ?? "Der Anbieter", Limited(response, TimeSpan.FromMinutes(1)));
         response.EnsureSuccessStatusCode();
         if (response.StatusCode != HttpStatusCode.PartialContent) have = 0;
 
@@ -161,10 +201,12 @@ public static class Net
 
 public static class Hashes
 {
-    public static string Sha256(string path) { using var stream = File.OpenRead(path); return Convert.ToHexString(SHA256.HashData(stream)); }
+    public static string Sha256(string path) { using var stream = Open(path); return Convert.ToHexString(SHA256.HashData(stream)); }
     public static bool IsSha256(string path, string hex) => Sha256(path).Equals(hex, StringComparison.OrdinalIgnoreCase);
     // SPT veröffentlicht für seine Pakete nur MD5
-    public static bool IsMd5(string path, string base64) { using var stream = File.OpenRead(path); return Convert.ToBase64String(MD5.HashData(stream)) == base64; }
+    public static bool IsMd5(string path, string base64) { using var stream = Open(path); return Convert.ToBase64String(MD5.HashData(stream)) == base64; }
+    // Große Blöcke, sonst bremst eine beschäftigte Festplatte auf ein Zehntel
+    private static BufferedStream Open(string path) => new(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1, FileOptions.SequentialScan), 4 << 20);
 }
 
 public static class Text

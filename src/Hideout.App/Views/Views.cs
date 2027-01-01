@@ -70,5 +70,6 @@ public partial class RulesView : UserControl { public RulesView() => AvaloniaXam
 public partial class EffectsView : UserControl { public EffectsView() => AvaloniaXamlLoader.Load(this); }
 public partial class KeysView : UserControl { public KeysView() => AvaloniaXamlLoader.Load(this); }
 public partial class UpdateView : UserControl { public UpdateView() => AvaloniaXamlLoader.Load(this); }
+public partial class ArchiveView : UserControl { public ArchiveView() => AvaloniaXamlLoader.Load(this); }
 public partial class BackupView : UserControl { public BackupView() => AvaloniaXamlLoader.Load(this); }
 public partial class SystemView : UserControl { public SystemView() => AvaloniaXamlLoader.Load(this); }

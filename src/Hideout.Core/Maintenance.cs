@@ -67,6 +67,7 @@ public sealed class BackupService(SptInstall install, string folder, int keep)
             .Concat(All(Path.Combine(install.ModRoot, "data")))
             .Concat(All(install.ServerMods).Where(file => !file.StartsWith(install.ModRoot) && Config(file)))
             .Concat(All(Path.Combine(install.SyncRoot, "BepInEx", "config")).Where(Config))
+            .Concat(All(Path.Combine(install.Root, "BepInEx", "config")).Where(Config)).Concat(All(Path.Combine(install.User, "sptSettings")).Where(Config))
             .Concat(All(Path.Combine(install.Runtime, "SPT_Data", "configs")).Where(Config))
             .Concat(new[] { Path.Combine(install.State, "mods.json") }.Where(File.Exists))
             .Distinct();

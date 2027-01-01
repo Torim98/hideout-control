@@ -51,17 +51,60 @@ public static class Forge
         return value;
     }
 
+    private static DateTime _offlineUntil;
+    private static RateLimitException? _limit;
+    /// <summary>Die Mod-Seite antwortet nicht oder bremst, Angaben kommen aus dem Archiv.</summary>
+    public static bool IsOffline => DateTime.UtcNow < _offlineUntil;
+    public static string? Notice => !IsOffline ? null : (_limit?.Message ?? "Die Mod-Seite ist nicht erreichbar") + ". Bis dahin arbeitet Hideout Control mit deinem Archiv.";
+
+    private static readonly AsyncLocal<bool> Only = new();
+    /// <summary>Dieser Ablauf soll bewusst nur das Archiv nutzen, auch wenn die Mod-Seite erreichbar ist.</summary>
+    internal static bool OnlyArchive => Only.Value;
+    internal static async Task<T> FromArchive<T>(Func<Task<T>> action)
+    {
+        Only.Value = true;
+        try { return await action(); } finally { Only.Value = false; }
+    }
+
+    /// <summary>Fragt die Mod-Seite und sonst das eigene Archiv. Ohne Archiv bleibt der Fehler, wie er ist.</summary>
+    internal static async Task<T> Ask<T>(Func<Task<T>> online, Func<ModArchive, T> archive, CancellationToken token)
+    {
+        var own = ModArchive.Current is { HasCatalog: true } current ? current : null;
+        if (own is not null && (IsOffline || OnlyArchive)) return archive(own);
+        try { return await online(); }
+        catch (Exception ex) when (own is not null && ex is HttpRequestException or JsonException or RateLimitException || (own is not null && ex is OperationCanceledException && !token.IsCancellationRequested))
+        {
+            // Ein einzelnes 404 heißt nur, dass es diese Mod nicht mehr gibt
+            if (ex is not HttpRequestException { StatusCode: System.Net.HttpStatusCode.NotFound }) (_limit, _offlineUntil) = (ex as RateLimitException, DateTime.UtcNow + (ex is RateLimitException limit ? limit.Wait : TimeSpan.FromMinutes(2)));
+            return archive(own!);
+        }
+    }
+
     private static string Q(string text) => Uri.EscapeDataString(text);
 
-    public static async Task<List<ForgeMod>> Search(string text, string? spt, CancellationToken token = default)
+    public static Task<List<ForgeMod>> Search(string text, string? spt, CancellationToken token = default) => Ask(async () =>
     {
         var filter = spt is null ? "" : $"&{Q("filter[spt_version]")}={Q(spt)}";
         var query = string.IsNullOrWhiteSpace(text) ? "&sort=-downloads" : $"&query={Q(text)}";
         return (await Get<ForgePage<ForgeMod>>($"{Base}/mods?per_page=30&include=versions{filter}{query}", token)).Data;
+    }, archive => archive.Search(text, spt), token);
+
+    /// <summary>Alle Mods für eine SPT-Version, die beliebtesten zuerst.</summary>
+    public static async Task<List<ForgeMod>> Popular(string spt, CancellationToken token = default)
+    {
+        const int size = 50;
+        var result = new List<ForgeMod>();
+        for (var page = 1; ; page++)
+        {
+            var found = (await Net.GetJson<ForgePage<ForgeMod>>($"{Base}/mods?per_page={size}&page={page}&sort=-downloads&include=versions&{Q("filter[spt_version]")}={Q(spt)}", token)).Data;
+            result.AddRange(found);
+            // Verschiebt sich die Reihenfolge während des Ladens, käme eine Mod doppelt
+            if (found.Count < size) return result.DistinctBy(mod => mod.Id).ToList();
+        }
     }
 
     /// <summary>Mods nach ID. Mit <paramref name="spt"/> nur jene, die es für diese Version gibt.</summary>
-    public static async Task<List<ForgeMod>> ByIds(IEnumerable<int> ids, string? spt, CancellationToken token = default)
+    public static Task<List<ForgeMod>> ByIds(IEnumerable<int> ids, string? spt, CancellationToken token = default) => Ask(async () =>
     {
         var result = new List<ForgeMod>();
         foreach (var chunk in ids.Distinct().Chunk(40))
@@ -70,13 +113,13 @@ public static class Forge
             result.AddRange((await Get<ForgePage<ForgeMod>>($"{Base}/mods?per_page=50&include=versions&{Q("filter[id]")}={string.Join(',', chunk)}{filter}", token)).Data);
         }
         return result;
-    }
+    }, archive => archive.ByIds(ids, spt), token);
 
-    public static async Task<ForgeVersion?> BestVersion(int modId, string spt, CancellationToken token = default) =>
-        (await Get<ForgePage<ForgeVersion>>($"{Base}/mod/{modId}/versions?per_page=1&sort=-version&{Q("filter[spt_version]")}={Q(spt)}", token)).Data.FirstOrDefault();
+    public static Task<ForgeVersion?> BestVersion(int modId, string spt, CancellationToken token = default) => Ask(async () =>
+        (await Get<ForgePage<ForgeVersion>>($"{Base}/mod/{modId}/versions?per_page=1&sort=-version&{Q("filter[spt_version]")}={Q(spt)}", token)).Data.FirstOrDefault(), archive => archive.Best(modId, spt), token);
 
     /// <summary>Alle Abhängigkeiten je Mod, auch mittelbare. Gemeinsam abgefragt, damit die Mod-Seite Konflikte untereinander erkennt.</summary>
-    public static async Task<Dictionary<int, List<ForgeDependency>>> Dependencies(IEnumerable<(int Id, string Version)> mods, string spt, CancellationToken token = default)
+    public static Task<Dictionary<int, List<ForgeDependency>>> Dependencies(IEnumerable<(int Id, string Version)> mods, string spt, CancellationToken token = default) => Ask(async () =>
     {
         var result = new Dictionary<int, List<ForgeDependency>>();
         foreach (var chunk in mods.Chunk(40))
@@ -85,7 +128,7 @@ public static class Forge
             foreach (var (id, needs) in ReadDependencies((await Get<ForgeDependencies>($"{Base}/mods/dependencies?mods={list}&spt_version={Q(spt)}", token)).Data)) result[id] = needs;
         }
         return result;
-    }
+    }, archive => archive.Dependencies(mods.Select(mod => mod.Id), spt), token);
 
     internal static Dictionary<int, List<ForgeDependency>> ReadDependencies(JsonElement data)
     {
@@ -110,7 +153,7 @@ public static class Forge
     public static Task<List<ForgeAddon>> AddonsOf(IEnumerable<int> mods, CancellationToken token = default) => Addons("mod_id", mods, token);
     public static async Task<ForgeAddon?> Addon(int id, CancellationToken token = default) => (await Addons("id", [id], token)).FirstOrDefault();
 
-    private static async Task<List<ForgeAddon>> Addons(string filter, IEnumerable<int> ids, CancellationToken token)
+    private static Task<List<ForgeAddon>> Addons(string filter, IEnumerable<int> ids, CancellationToken token) => Ask(async () =>
     {
         const int size = 50;
         var result = new List<ForgeAddon>();
@@ -122,10 +165,10 @@ public static class Forge
                 if (found.Count < size) break;
             }
         return result;
-    }
+    }, archive => archive.Addons(filter == "id", ids), token);
 
     /// <summary>Neuere Versionen und die Mods, die laut Mod-Seite aktuell sind.</summary>
-    internal static async Task<(List<ForgeUpdate> Updates, List<ForgeUpdateCurrent> Current)> Updates(IEnumerable<(int Id, string Version)> mods, string spt, CancellationToken token = default)
+    internal static Task<(List<ForgeUpdate> Updates, List<ForgeUpdateCurrent> Current)> Updates(IEnumerable<(int Id, string Version)> mods, string spt, CancellationToken token = default) => Ask(async () =>
     {
         var (updates, current) = (new List<ForgeUpdate>(), new List<ForgeUpdateCurrent>());
         foreach (var chunk in mods.Chunk(40))
@@ -136,7 +179,7 @@ public static class Forge
             current.AddRange(data.UpToDate ?? []);
         }
         return (updates, current);
-    }
+    }, archive => (archive.Updates(mods, spt), new List<ForgeUpdateCurrent>()), token);
 
     /// <summary>Fragt nur die Kopfdaten ab. Null, wenn der Anbieter keine brauchbaren liefert.</summary>
     internal static async Task<RemoteFile?> Probe(string link, DateTimeOffset? updated, CancellationToken token)
@@ -147,6 +190,7 @@ public static class Forge
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
             timeout.CancelAfter(TimeSpan.FromSeconds(15));
+            Net.ThrowIfLimited(link);
             using var request = new HttpRequestMessage(HttpMethod.Head, link);
             using var response = await Net.Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
             if (!response.IsSuccessStatusCode || response.Content.Headers.ContentType?.MediaType == "text/html") return null;
@@ -154,7 +198,7 @@ public static class Forge
             Cache[key] = (DateTime.UtcNow, file);
             return file;
         }
-        catch (Exception ex) when (ex is HttpRequestException || (ex is OperationCanceledException && !token.IsCancellationRequested)) { return null; }
+        catch (Exception ex) when (ex is HttpRequestException or RateLimitException || (ex is OperationCanceledException && !token.IsCancellationRequested)) { return null; }
     }
 }
 

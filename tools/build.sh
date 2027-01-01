@@ -15,6 +15,14 @@ if [ ! -f lib/fika/Fika.Core.dll ]; then
   unzip -qoj lib/fika/fika.zip 'BepInEx/plugins/Fika/Fika.Core.dll' -d lib/fika
 fi
 
+# Ohne den NuGet-Server von SPT kommen dessen Pakete aus einem eigenen Ordner
+if [ -n "${SPT_NUGET:-}" ]; then
+  mkdir -p artifacts
+  sed "s#https://nuget.sp-tushonka.com/v3/index.json#$SPT_NUGET#" nuget.config > artifacts/nuget.config
+  export RestoreConfigFile="$PWD/artifacts/nuget.config"
+  command -v cygpath > /dev/null && RestoreConfigFile=$(cygpath -m "$RestoreConfigFile")
+fi
+
 dotnet build mods/Hideout.ServerMod -c Release --nologo -v q
 dotnet build mods/Hideout.ClientMod -c Release --nologo -v q
 mkdir -p artifacts/mods

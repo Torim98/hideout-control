@@ -35,7 +35,8 @@ Der SPT-Launcher prüft vor jedem Spielstart nur die Existenz eines lokalen EFT-
 | Rangliste | Leistungswert oder Elo, Punkte, Kampf- und Teamstatistiken, beste Duos, letzte Raids |
 | Regeln | Punktetabelle, Art der Rangliste, Raid-Würfel (Gegnerdichte, Bosse, Airdrops, Wetter, Uhrzeit, seltene Ereignisse), zufällige Quests, wechselnde Händlerbestände und Preise, schwächerer Fence, Bot-Gruppen, eigene Namen für KI-PMCs, Stash-Größe, Fika-Optionen |
 | Updates | Prüft einen Versionswechsel vorab und führt ihn mit Backup durch |
-| Backups | Profile und Einstellungen sichern und zurückspielen. Die Vollsicherung packt den ganzen Spielordner samt Programm als ZIP in Teile zu 4 GB, auch mit `full-backup <ordner> <ziel>` |
+| Mod-Archiv | Was schon gesichert ist: Vollsicherungen, SPT-Pakete, Patches, Quellcode, NuGet-Pakete und Mods. Dazu alle Mods für SPT 5.0.1 und 4.1.7 nach Beliebtheit, einzeln oder gesammelt ins Archiv ladbar. Es darf auf mehrere Ordner und Platten verteilt sein und prüft auf Wunsch, ob es Neueres gibt. Sind die SPT-Seiten nicht erreichbar, installiert Hideout Control SPT, Patches und Mods samt Abhängigkeiten von dort |
+| Backups | Profile und Einstellungen sichern und zurückspielen. Die Vollsicherung packt den ganzen Spielordner als ZIP in Teile zu 4 GB, auch mit `full-backup <ordner> <ziel>` |
 
 ### Scav-Runs und gemischte Raids
 Wer als Scav hineingeht, startet ab Werk allein. Unter „Server“ lassen sich auch Teams oder ein gemeinsamer Start einstellen, getrennt von den PMCs. Scavs und PMCs können in denselben Raid: Jeder wählt im Spiel seine Seite, dieselbe Karte und dieselbe Tageszeit und tritt dem Raid des Hosts bei. Beide Seiten sind dabei nie im selben Team.
@@ -76,7 +77,7 @@ Eine vollständige Liste zeigt `--help`. Offen sein müssen TCP 6969 (Server) un
 Welche Spielerfahrung das Setup schaffen soll, steht in [docs/SPIELERLEBNIS.md](docs/SPIELERLEBNIS.md).
 
 ## Bauen
-.NET 10 SDK, dann `bash tools/build.sh` (mit `publish` für fertige Programme). Der Servertest `tests/integration/server-test.mjs` braucht einen Wegwerf-SPT-Ordner, er löscht dort die Profile. Mit einem Suchwort dahinter (etwa `Händler`) laufen nur die passenden Prüfungen.
+.NET 10 SDK, dann `SPT_NUGET=<Ordner mit den NuGet-Paketen> bash tools/build.sh`, ohne die Variable kommen die SPT-Pakete vom NuGet-Server des Projekts (mit `publish` für fertige Programme). Der Servertest `tests/integration/server-test.mjs` braucht einen Wegwerf-SPT-Ordner, er löscht dort die Profile. Mit einem Suchwort dahinter (etwa `Händler`) laufen nur die passenden Prüfungen.
 
 ## Lizenz
 MIT. Fika steht unter CC BY-NC-SA 4.0 und wird beim Bauen nur geladen, nicht mitgeliefert. Die Schrift Chakra Petch steht unter der SIL Open Font License (`src/Hideout.App/Assets/Fonts/OFL.txt`). Logo und Hintergrundbilder sind eigene, teils KI-erzeugte Motive, keine Spielinhalte.

@@ -6,7 +6,7 @@ namespace Hideout.Core;
 
 public sealed record FullBackupResult(string FirstPart, int Parts, int Files, long SourceSize, long Size);
 
-/// <summary>Sichert den ganzen Spielordner samt Hideout Control als ZIP in Teilen. Gedacht für den Fall, dass SPT und die Mods nicht mehr zu laden sind.</summary>
+/// <summary>Sichert den ganzen Spielordner als ZIP in Teilen. Gedacht für den Fall, dass SPT und die Mods nicht mehr zu laden sind.</summary>
 public static class FullBackup
 {
     /// <summary>Knapp unter 4 GiB, damit die Teile auch auf FAT32 passen.</summary>
@@ -23,25 +23,19 @@ public static class FullBackup
         }
     }
 
-    public static Task<FullBackupResult> Create(SptInstall install, string folder, string? program, IProgress<StepProgress>? progress = null, CancellationToken token = default, long partSize = PartSize) =>
-        Task.Run(() => Run(install, Path.GetFullPath(folder), program, progress, partSize, token), token);
+    public static Task<FullBackupResult> Create(SptInstall install, string folder, IProgress<StepProgress>? progress = null, CancellationToken token = default, long partSize = PartSize) =>
+        Task.Run(() => Run(install, Path.GetFullPath(folder), progress, partSize, token), token);
 
-    private static FullBackupResult Run(SptInstall install, string folder, string? program, IProgress<StepProgress>? progress, long partSize, CancellationToken token)
+    private static FullBackupResult Run(SptInstall install, string folder, IProgress<StepProgress>? progress, long partSize, CancellationToken token)
     {
         var root = Path.GetFullPath(install.Root).TrimEnd(Path.DirectorySeparatorChar);
         if ((folder.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar).StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
             throw new HideoutException("Die Vollsicherung darf nicht im Spielordner selbst liegen");
         Directory.CreateDirectory(folder);
 
-        var files = new DirectoryInfo(root).EnumerateFiles("*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint }).Where(file => file.FullName != program)
+        var files = new DirectoryInfo(root).EnumerateFiles("*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint })
             .Select(file => (Source: file.FullName, Entry: Path.GetRelativePath(root, file.FullName).Replace('\\', '/'), file.Length)).ToList();
         if (files.Count == 0) throw new HideoutException($"In {root} liegt nichts zum Sichern");
-        if (program is not null)
-        {
-            var name = Path.GetFileName(program);
-            files.RemoveAll(file => file.Entry.Equals(name, StringComparison.OrdinalIgnoreCase));
-            files.Add((program, name, new FileInfo(program).Length));
-        }
         var total = files.Sum(file => file.Length);
         var free = new DriveInfo(folder).AvailableFreeSpace;
         if (free < total) throw new HideoutException($"In {folder} sind nur {Text.Size(free)} frei, sicher reichen {Text.Size(total)}");

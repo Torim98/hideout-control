@@ -1,0 +1,136 @@
+using Hideout.Core;
+using Xunit;
+
+namespace Hideout.Tests;
+
+public class ModArchiveTests
+{
+    private static ForgeVersion V(string version, string? spt) => new(1, version, "https://x/y", spt, 10, null, null);
+
+    [Fact]
+    public void Waehlt_je_SPT_Version_die_passende_Datei()
+    {
+        var mod = new ForgeMod(902, "BigBrain", null, null, 5, null, null, [V("2.0.0", "~5.0.0"), V("1.5.0", "~4.1.0"), V("1.4.0", "")]);
+        Assert.Equal("2.0.0", ModArchive.Fit(mod, "5.0.1")!.Version);
+        Assert.Equal("1.5.0", ModArchive.Fit(mod, "4.1.7")!.Version);
+        Assert.Null(ModArchive.Fit(mod, "3.9.8"));
+    }
+
+    [Fact]
+    public void Erkennt_vorhandene_Mods_am_Dateinamen()
+    {
+        using var temp = new TempFolder();
+        temp.File("Mods/" + ModArchive.FileStem("902", "BigBrain: A/B*", "1.5.0") + ".zip");
+        temp.File("Mods/" + ModArchive.FileStem("1055", "That's Lit", "1.0.0-beta 2") + ".7z");
+        temp.File("Mods/77-Halb-1.0.0.laden.part");
+        var index = new ModArchive([temp.Path]).Index();
+        Assert.True(ModArchive.Has(index, "902", "1.5.0"));
+        Assert.False(ModArchive.Has(index, "902", "2.0.0"));
+        Assert.False(ModArchive.Has(index, "90", "1.5.0"));
+        Assert.True(ModArchive.Has(index, "1055", "1.0.0-beta 2"));
+        Assert.False(ModArchive.Has(index, "77", null));
+    }
+
+    [Fact]
+    public void Listet_den_Bestand_und_erkennt_halbe_Patches()
+    {
+        using var temp = new TempFolder();
+        temp.File("SPT-5.0.1-20270101-1.zip.001"); temp.File("SPT-5.0.1-20270101-1.zip.002"); temp.File("SPT-5.0.1-20270102-1.zip.001.part");
+        temp.File("Quellcode/Chazut__ORBIT.bundle");
+        temp.File("SPT-Pakete/patches/aa"); 
+        temp.File("SPT-Pakete/patches/2-1.json", """{"SourceClientVersion":2,"TargetClientVersion":1,"Entries":[{"Kind":"new","Blob":"aa"},{"Kind":"new","Blob":"bb"}]}""");
+        var sections = new ModArchive([temp.Path]).Sections().ToDictionary(section => section.Title, section => section.Items);
+        Assert.StartsWith("2 Teile", Assert.Single(sections["Vollsicherungen"]).Detail);
+        Assert.Equal("Chazut/ORBIT", Assert.Single(sections["Quellcode"]).Name);
+        Assert.Equal("unvollständig, 1 von 2 Teilen", Assert.Single(sections["Patches"]).Detail);
+        Assert.Empty(sections["Mods"]);
+    }
+
+    [Fact]
+    public void Liest_aus_allen_Ordnern_und_ersetzt_die_Mod_Seite()
+    {
+        using var temp = new TempFolder();
+        var (first, second) = (Path.Combine(temp.Path, "a"), Path.Combine(temp.Path, "b"));
+        Directory.CreateDirectory(first);
+        var archive = new ModArchive([first, second]);
+        Assert.False(archive.HasCatalog);
+        List<ForgeMod> mods = [new(1, "Basis", null, null, 9, null, null, [V("2.0.0", "~5.0.0"), V("1.9.0", "~5.0.0")]), new(2, "Aufsatz", null, null, 5, null, null, [V("1.0.0", "~5.0.0")]), new(3, "Nicht geladen", null, null, 1, null, null, [V("1.0.0", "~5.0.0")])];
+        CoreJson.Save(Path.Combine(first, "Verzeichnis", "mods-5.0.1.json"), new ArchiveCatalog("5.0.1", DateTimeOffset.Now, mods)
+        {
+            Needs = new() { [2] = [new ForgeDependency(1, "Basis", V("2.0.0", "~5.0.0"), false, null), new ForgeDependency(3, "Nicht geladen", V("1.0.0", "~5.0.0"), false, null)] },
+            Addons = [new ForgeAddon(7, "Fika Sync", null, null, null, 1, false, [new ForgeAddonVersion(1, "1.1.0", "https://x/z", 1, null), new ForgeAddonVersion(1, "1.0.0", "https://x/z", 1, null)])],
+        });
+        temp.File("a/Mods/2-Aufsatz-1.0.0.zip"); temp.File("b/Mods/1-Basis-1.9.0.zip"); temp.File("b/Mods/addon7-Fika Sync-1.0.0.zip");
+
+        Assert.Equal([1, 2], archive.Search("", "5.0.1").Select(mod => mod.Id));
+        // Die Liste kennt 2.0.0, im Archiv liegt aber nur 1.9.0
+        Assert.Equal("1.9.0", archive.Best(1, "5.0.1")!.Version);
+        Assert.Equal("1.9.0", archive.Best(1, "5.0.0")!.Version);
+        Assert.Null(archive.Best(3, "5.0.1"));
+        var needs = archive.Dependencies([2], "5.0.1")[2];
+        Assert.Equal("1.9.0", needs[0].Latest!.Version); Assert.Null(needs[1].Latest);
+        Assert.Equal("1.0.0", Assert.Single(Assert.Single(archive.Addons(false, [1])).Versions!).Version);
+        Assert.Equal("1.9.0", Assert.Single(archive.Updates([(1, "1.5.0"), (2, "1.0.0")], "5.0.1")).Recommended.Version);
+        Assert.EndsWith("1-Basis-1.9.0.zip", archive.Locate("1", "1.9.0"));
+    }
+
+    [Fact]
+    public void Vollstaendige_Patches_lassen_sich_ohne_Server_nutzen()
+    {
+        using var temp = new TempFolder();
+        temp.File("SPT-Pakete/patches/aa");
+        temp.File("SPT-Pakete/patches/3-2.json", """{"SourceClientVersion":3,"TargetClientVersion":2,"Entries":[{"Kind":"new","Blob":"aa"}]}""");
+        temp.File("SPT-Pakete/patches/2-1.json", """{"SourceClientVersion":2,"TargetClientVersion":1,"Entries":[{"Kind":"new","Blob":"bb"}]}""");
+        var patch = Assert.Single(new ModArchive([temp.Path]).Patches());
+        Assert.Equal((3, 2), (patch.SourceClientVersion, patch.TargetClientVersion));
+        Assert.True(Hashes.IsSha256(Path.Combine(temp.Path, "SPT-Pakete/patches/3-2.json"), patch.Document));
+    }
+
+    [Fact]
+    public void Erkennt_neue_Staende_im_Quellcode()
+    {
+        var own = ArchiveUpdates.Refs("aaa refs/heads/main\nbbb refs/pull/1/head\nccc refs/tags/1\n");
+        Assert.True(ArchiveUpdates.Refs("aaa\trefs/heads/main\nccc\trefs/tags/1\nddd\trefs/tags/1^{}\n").IsSubsetOf(own));
+        Assert.False(ArchiveUpdates.Refs("eee\trefs/heads/main\n").IsSubsetOf(own));
+    }
+
+    [Fact]
+    public async Task Mod_wandert_ins_Archiv_und_kommt_mit_ihren_Einstellungen_zurueck()
+    {
+        using var temp = new TempFolder();
+        var install = new SptInstall(Path.Combine(temp.Path, "spt"));
+        var manager = new ModManager(install);
+        var file = temp.Zip("mod.zip", ("user/mods/Probe/probe.dll", "x"), ("user/mods/Probe/config.json", "{\"wert\":1}"), ("BepInEx/plugins/probe.dll", "..de.test.probe.."));
+        await manager.InstallArchive(file, new InstalledMod { Key = "forge:990001", ForgeId = 990001, Name = "Probe", Version = "1.0.0" }, default);
+        var config = Path.Combine(install.ServerMods, "Probe", "config.json");
+        File.WriteAllText(config, "{\"wert\":2}");
+        // Selbst angelegt, dazu eine eigene und eine fremde Client-Einstellung
+        var made = temp.File("spt/SPT_Runtime/user/mods/Probe/eigene/preset.json", "{}");
+        var client = temp.File("spt/BepInEx/config/de.test.probe.cfg", "Wert = 5");
+        temp.File("spt/BepInEx/config/de.test.fremd.cfg", "Wert = 1");
+
+        var root = Path.Combine(temp.Path, "archiv");
+        Directory.CreateDirectory(Path.Combine(root, "Mods"));
+        File.Copy(file, Path.Combine(root, "Mods", "990001-Probe-1.0.0.zip"));
+        CoreJson.Save(Path.Combine(root, "Verzeichnis", "mods-5.0.1.json"), new ArchiveCatalog("5.0.1", DateTimeOffset.Now, [new(990001, "Probe", null, null, 1, null, null, [V("1.0.0", "~5.0.0")])]));
+        var archive = new ModArchive([root]);
+        await manager.MoveToArchive("forge:990001", archive);
+        Assert.Empty(manager.List());
+        Assert.False(File.Exists(config));
+        Assert.Equal(["BepInEx/config/de.test.probe.cfg", "Probe/config.json", "Probe/eigene/preset.json"], archive.Settings("990001").Select(file => file.Path).Order(StringComparer.Ordinal));
+        // Wie nach einer kompletten Neuinstallation: Nur das Archiv weiß noch davon
+        Directory.Delete(install.Root, true);
+
+        ModArchive.Current = archive;
+        try
+        {
+            var result = await manager.InstallFromArchive(990001, "5.0.1");
+            Assert.Equal("1.0.0", result.Mod.Version);
+            Assert.Equal("{\"wert\":2}", File.ReadAllText(config));
+            Assert.True(File.Exists(made));
+            Assert.Equal("Wert = 5", File.ReadAllText(client));
+            await Assert.ThrowsAsync<HideoutException>(() => manager.InstallFromArchive(990002, "5.0.1"));
+        }
+        finally { ModArchive.Current = null; }
+    }
+}

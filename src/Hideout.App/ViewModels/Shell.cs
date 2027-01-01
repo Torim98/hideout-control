@@ -18,7 +18,7 @@ public abstract partial class PageViewModel(ShellViewModel shell, string title, 
     {
         "Server" => "Generatorraum", "Spielen" => "Ausgang zum Raid", "Mods" => "Werkbank", "Mod-Ampel" => "Nachrichtenzentrale", "Mod-Einstellungen" => "Werkbank",
         "Spieleinstellungen" => "Schießstand", "Profile" => "Spinde", "Netzwerk" => "Funkraum", "Rangliste" => "Ruhmeshalle", "Regeln" => "Planungstisch",
-        "Tasten" => "Merkzettel", "Updates" => "Versorgung", "Backups" => "Lager", _ => "Technikraum",
+        "Tasten" => "Merkzettel", "Updates" => "Versorgung", "Backups" => "Lager", "Mod-Archiv" => "Lager", _ => "Technikraum",
     };
     [ObservableProperty] public partial bool IsSelected { get; set; }
     public virtual Task Load() => Task.CompletedTask;
@@ -43,6 +43,7 @@ public sealed partial class ShellViewModel : ObservableObject
     {
         Desktop = desktop;
         Settings = settings;
+        ModArchive.Current = ModArchive.From(settings);
         Rebuild();
     }
 
@@ -73,6 +74,7 @@ public sealed partial class ShellViewModel : ObservableObject
         var before = Settings;
         Settings = change(Settings);
         Settings.Save();
+        ModArchive.Current = ModArchive.From(Settings);
         // Ein laufender Server behält seinen Controller, sonst ließe er sich nicht mehr beenden
         if ((before.HostRoot != Settings.HostRoot || before.Port != Settings.Port) && Server is not { IsRunning: true }) CreateServer();
         OnPropertyChanged(nameof(Settings));
@@ -95,7 +97,7 @@ public sealed partial class ShellViewModel : ObservableObject
         if (NeedsRole) return;
         if (Server is null) CreateServer();
         if (IsHost)
-            foreach (var page in new PageViewModel[] { new HostViewModel(this), new ModsViewModel(this), new ReadinessViewModel(this), new ConfigViewModel(this), new EffectsViewModel(this), new GameSettingsViewModel(this), new KeysViewModel(this), new ProfilesViewModel(this), new NetworkViewModel(this), new LeaderboardViewModel(this), new RulesViewModel(this), new UpdateViewModel(this), new BackupViewModel(this), new SystemViewModel(this) }) Pages.Add(page);
+            foreach (var page in new PageViewModel[] { new HostViewModel(this), new ModsViewModel(this), new ReadinessViewModel(this), new ArchiveViewModel(this), new ConfigViewModel(this), new EffectsViewModel(this), new GameSettingsViewModel(this), new KeysViewModel(this), new ProfilesViewModel(this), new NetworkViewModel(this), new LeaderboardViewModel(this), new RulesViewModel(this), new UpdateViewModel(this), new BackupViewModel(this), new SystemViewModel(this) }) Pages.Add(page);
         Pages.Insert(IsHost ? 1 : 0, new PlayerViewModel(this));
         if (!IsHost) { Pages.Add(new GameSettingsViewModel(this)); Pages.Add(new KeysViewModel(this)); Pages.Add(new ConfigViewModel(this)); Pages.Add(new NetworkViewModel(this)); Pages.Add(new LeaderboardViewModel(this)); Pages.Add(new SystemViewModel(this)); }
         OnPropertyChanged(nameof(IsHost));
@@ -197,6 +199,7 @@ public static class Icons
     public const string Eye = "M2 12c3-5 6-7 10-7s7 2 10 7c-3 5-6 7-10 7s-7-2-10-7zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z";
     public const string Rules = "M4 7h10M18 7h2M4 17h2M10 17h10M14 5v4M6 15v4";
     public const string Update = "M20 11a8 8 0 0 0-14-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14 4l2-2M20 20v-5h-5";
+    public const string Archive = "M3 6h18v14H3zM3 11h18M9 6v5M15 6v5M10 15h4";
     public const string Backup = "M4 5h16v4H4zM6 9v10h12V9M10 13h4";
     public const string System = "M4 5h16v11H4zM9 20h6M12 16v4";
 }
