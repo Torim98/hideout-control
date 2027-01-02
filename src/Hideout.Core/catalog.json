@@ -722,6 +722,16 @@
   "alternatives": []
  },
  {
+  "name": "Better Flea",
+  "forgeId": 3177,
+  "old": null,
+  "required": false,
+  "optional": false,
+  "obsolete": null,
+  "alternatives": [],
+  "hint": "Gebrauchte Ware, knappe Angebote. Flohmarkt in SVM dafür aus"
+ },
+ {
   "name": "Trader Search",
   "forgeId": 2824,
   "old": null,

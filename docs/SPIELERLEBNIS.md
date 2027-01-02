@@ -133,6 +133,7 @@ Das aktive SVM-Preset „Hideout“ auf 5.0 bildet das alte noch nicht ab. Gelds
 - **Scav-Runs (31.12.2026):** Als Scav startet ab Werk jeder für sich, Teams und gemeinsamer Start sind einstellbar. Scavs und PMCs dürfen in denselben Raid (`MixedRaidService`): Fika sperrt nur den Beitritt in der Raidliste, dazu ergänzt der Server die Scav-Ausgänge und bietet nach einem Absturz den richtigen Charakter zur Rückkehr an. Reine Scav-Startpunkte haben kein Startgebiet, die Client-Mod verwarf sie bisher. Am Server geprüft, im Spiel noch nicht.
 - **Profile mit Kennwort (31.12.2026):** freiwillig, je Spieler (`ProfileGuard`). Am Server geprüft, im Spiel noch nicht.
 - **Tasten (31.12.2026):** F1 zeigt im Menü und im Inventar alle wichtigen Tasten, im Raid nur, solange man sie hält, damit dort nichts dauerhaft steht (`KeyHelp`, `KeyOverview`). Dieselbe Liste steht in Hideout Control unter „Tasten“. Im Spiel noch nicht getestet.
+- **Flohmarkt (02.01.2027):** Better Flea im Standardstil: gebrauchte Ware, weniger Angebote, Preise reagieren auf Käufe. Freischaltlevel einzelner Waren bleiben an, Händlerware lässt sich dort nicht weiterverkaufen (`purchaseLock`). Händler bleiben unberührt (`liveTraderPrices` aus), der Flohmarkt-Bereich in SVM ist aus. Am Server geprüft, Koop steht aus.
 - **Vorerst nicht:** Foldables.
 - **Offen:** Bekämpfen sich KI-PMCs unter SPT 5 wirklich? Laut Server-Einstellung ja (100 % gegen die andere Fraktion, 85 % gegen die eigene), die Mod No Pmc Truce behauptet das Gegenteil. Im Testraid prüfen.
 - **Spawnorte der KI-PMCs:** Der Raid-Würfel gibt jedem Trupp ein zufälliges Gebiet (`ZoneBag`), möglichst jedem ein eigenes. Tarkov schickt sie auf Customs, Reserve, Shoreline, Interchange, Lighthouse und Labs sonst teilweise immer an dieselben Orte. Am Server geprüft, im Spiel noch nicht.
@@ -186,4 +187,4 @@ Messbar über Satellite (Raid-Aufzeichnung) und die Rangliste von Hideout Contro
 
 1. Soll der Zusatzboss Legion wiederkommen?
 2. Welcher Rechner ist der schwächste, und welche Bildrate ist das Ziel?
-3. Bleibt der Flohmarkt ab Level 15, oder passt später oder gar nicht besser zum kargen Start?
+3. Entschieden (A): Der Flohmarkt bleibt ab Level 15, siehe Better Flea oben.
