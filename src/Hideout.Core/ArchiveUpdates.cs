@@ -55,7 +55,8 @@ public static class ArchiveUpdates
         foreach (var spt in versions) await archive.Catalog(spt, token: token);
         progress.Report(new StepProgress("Mods prüfen"));
         // Nur nach den archivierten Mods fragen, die ganze Liste wären Dutzende Abfragen
-        var mods = (await Forge.ByIds(ids, null, token)).DistinctBy(mod => mod.Id).ToList();
+        await archive.RefreshPreviews(true, token);
+        var mods = GitHubMods.Merge((await Forge.ByIds(ids, null, token)).DistinctBy(mod => mod.Id).ToList(), archive.Previews(), versions[0]);
         if (Forge.Notice is { } notice) throw new HideoutException(notice);
         // Jede Mod zählt nur für die neueste SPT-Version, die es von ihr gibt
         var targets = mods.Select(mod => (Mod: mod, Spt: versions.Find(spt => ModArchive.Fit(mod, spt) is not null))).Where(entry => entry.Spt is not null).ToList();

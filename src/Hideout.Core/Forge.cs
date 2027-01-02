@@ -266,7 +266,8 @@ public static class ReadinessService
         var ids = catalog.Where(mod => mod.Obsolete is null).SelectMany(mod => mod.Alternatives.Select(a => a.ForgeId).Concat(mod.ForgeId is { } id ? [id] : [])).ToList();
         var all = Forge.ByIds(ids, null, token);
         var compatible = Forge.ByIds(ids, spt, token);
-        return Evaluate(spt, catalog, await all, (await compatible).Select(mod => mod.Id).ToHashSet());
+        var previews = ids.Select(id => ModArchive.Current?.Preview(id, spt)).OfType<ModPreview>().ToList();
+        return Evaluate(spt, catalog, GitHubMods.Merge(await all, previews, spt), (await compatible).Select(mod => mod.Id).Concat(previews.Select(preview => preview.Id)).ToHashSet());
     }
 
     internal static Readiness Evaluate(string spt, List<CatalogMod> catalog, List<ForgeMod> known, HashSet<int> compatible)
@@ -276,7 +277,7 @@ public static class ReadinessService
         return new Readiness(spt, catalog.Select(mod =>
         {
             if (mod.Obsolete is { } reason) return new ReadinessItem(mod, ReadyState.Obsolete, null, null, null, reason);
-            if (mod.ForgeId is { } id && compatible.Contains(id)) return new ReadinessItem(mod, ReadyState.Ready, id, mod.Name, byId.GetValueOrDefault(id)?.Latest?.Version, "verfügbar");
+            if (mod.ForgeId is { } id && compatible.Contains(id)) return new ReadinessItem(mod, ReadyState.Ready, id, mod.Name, byId.GetValueOrDefault(id)?.Latest?.Version, byId.GetValueOrDefault(id)?.Latest is { Id: 0 } early ? $"Vorabversion {early.Version} von GitHub" : "verfügbar");
             var alternative = mod.Alternatives.Find(a => compatible.Contains(a.ForgeId));
             if (alternative is not null) return new ReadinessItem(mod, ReadyState.Alternative, alternative.ForgeId, alternative.Name, null, $"Ersatz: {alternative.Name}{(alternative.Note is null ? "" : $" ({alternative.Note})")}");
             var detail = mod.ForgeId is { } own ? Last(own) : "kein Eintrag";

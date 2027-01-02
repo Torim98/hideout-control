@@ -136,6 +136,7 @@ public sealed class ModArchive(IReadOnlyList<string> roots)
     /// <summary>Alle Mods für eine SPT-Version. Die Liste liegt im Archiv und bleibt damit auch ohne Mod-Seite lesbar.</summary>
     public async Task<ArchiveCatalog> Catalog(string spt, bool reload = false, CancellationToken token = default)
     {
+        if (spt.StartsWith(GitHubMods.Line + ".")) await RefreshPreviews(reload, token);
         var saved = Saved(spt);
         if (saved?.Spt == spt && !reload && DateTimeOffset.Now - saved.Loaded < Fresh) return saved;
         try
@@ -143,10 +144,10 @@ public sealed class ModArchive(IReadOnlyList<string> roots)
             var mods = await Forge.Popular(spt, token);
             if (mods.Count == 0 && saved is not null) return saved;
             // Was über archivierte Mods schon bekannt ist, bleibt erhalten
-            var old = Catalogs().Find(known => known.Spt == spt);
+            var old = Stored().Find(known => known.Spt == spt);
             var catalog = new ArchiveCatalog(spt, DateTimeOffset.Now, mods) { Needs = old?.Needs ?? [], Addons = old?.Addons ?? [] };
             CoreJson.Save(Path.Combine(Target, "Verzeichnis", $"mods-{spt}.json"), catalog);
-            return catalog;
+            return Saved(spt) ?? catalog;
         }
         catch (Exception ex) when (saved is not null && (ex is HttpRequestException or JsonException or RateLimitException || (ex is OperationCanceledException && !token.IsCancellationRequested))) { return saved; }
     }
@@ -155,20 +156,50 @@ public sealed class ModArchive(IReadOnlyList<string> roots)
     internal async Task<(Dictionary<int, List<ForgeDependency>> Needs, List<ForgeAddon> Addons)> Learn(IReadOnlyList<(int Id, string Version)> mods, string spt, CancellationToken token)
     {
         if (mods.Count == 0) return ([], []);
-        var needs = await Forge.Dependencies(mods, spt, token);
+        // Vorabversionen kennt die Mod-Seite nicht, was sie brauchen, steht bei uns
+        var previews = Previews().Where(preview => mods.Any(mod => mod.Id == preview.Id && mod.Version == preview.Version.Version)).ToList();
+        var listed = mods.Where(mod => !previews.Exists(preview => preview.Id == mod.Id)).ToList();
+        var needs = listed.Count == 0 ? [] : await Forge.Dependencies(listed, spt, token);
+        foreach (var preview in previews) needs[preview.Id] = Needs(preview);
         var addons = await Forge.AddonsOf(needs.Values.SelectMany(list => list.Select(need => need.Id)).Concat(mods.Select(mod => mod.Id)), token);
-        if (!Forge.IsOffline && Catalogs().Find(known => known.Spt == spt) is { } catalog)
+        if (!Forge.IsOffline && Stored().Find(known => known.Spt == spt) is { } catalog)
         {
             var all = new Dictionary<int, List<ForgeDependency>>(catalog.Needs);
             // Konflikte gelten nur zwischen den gemeinsam abgefragten Mods und sagen hier nichts aus
-            foreach (var mod in mods) all[mod.Id] = (needs.GetValueOrDefault(mod.Id) ?? []).Select(need => need with { Dependencies = null, Conflict = false }).ToList();
+            foreach (var mod in listed) all[mod.Id] = (needs.GetValueOrDefault(mod.Id) ?? []).Select(need => need with { Dependencies = null, Conflict = false }).ToList();
             CoreJson.Save(Path.Combine(Target, "Verzeichnis", $"mods-{spt}.json"), catalog with { Needs = all, Addons = addons.Concat(catalog.Addons).DistinctBy(addon => addon.Id).ToList() });
         }
         return (needs, addons);
     }
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime Written, ArchiveCatalog? Catalog)> Read = new();
-    private List<ArchiveCatalog> Catalogs() => Folders("Verzeichnis").SelectMany(folder => Directory.GetFiles(folder, "mods-*.json")).Select(file =>
+    private List<ArchiveCatalog> Catalogs()
+    {
+        var (stored, previews) = (Stored(), Previews());
+        if (previews.Count == 0) return stored;
+        var details = stored.SelectMany(catalog => catalog.Mods).DistinctBy(mod => mod.Id).ToList();
+        return stored.Select(catalog => !catalog.Spt.StartsWith(GitHubMods.Line + ".") ? catalog : catalog with
+        {
+            Mods = GitHubMods.Merge(catalog.Mods, previews, catalog.Spt, details),
+            Needs = previews.Aggregate(new Dictionary<int, List<ForgeDependency>>(catalog.Needs), (all, preview) => { all.TryAdd(preview.Id, Needs(preview)); return all; }),
+        }).ToList();
+    }
+
+    private static List<ForgeDependency> Needs(ModPreview preview) => preview.Needs.Select(id => new ForgeDependency(id, GitHubMods.NameOf(id), null, false, null)).ToList();
+    private string? PreviewFile => Folders("Verzeichnis").Select(folder => Path.Combine(folder, "vorab.json")).FirstOrDefault(File.Exists);
+    private PreviewList? LoadPreviews() { try { return PreviewFile is { } file ? CoreJson.Load<PreviewList>(file) : null; } catch (JsonException) { return null; } }
+    internal List<ModPreview> Previews() => LoadPreviews()?.Mods ?? [];
+    internal ModPreview? Preview(int id, string spt) => spt.StartsWith(GitHubMods.Line + ".") ? Previews().Find(preview => preview.Id == id) : null;
+
+    internal async Task RefreshPreviews(bool force, CancellationToken token)
+    {
+        var known = LoadPreviews();
+        if (!force && known is not null && DateTimeOffset.Now - known.Loaded < TimeSpan.FromHours(6)) return;
+        var mods = await GitHubMods.Load(known?.Mods ?? [], token);
+        if (mods.Count > 0) CoreJson.Save(Path.Combine(Target, "Verzeichnis", "vorab.json"), new PreviewList(DateTimeOffset.Now, mods));
+    }
+
+    private List<ArchiveCatalog> Stored() => Folders("Verzeichnis").SelectMany(folder => Directory.GetFiles(folder, "mods-*.json")).Select(file =>
     {
         var written = File.GetLastWriteTimeUtc(file);
         if (Read.TryGetValue(file, out var hit) && hit.Written == written) return hit.Catalog;

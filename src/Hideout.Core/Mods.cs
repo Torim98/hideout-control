@@ -75,10 +75,21 @@ public sealed class ModManager(SptInstall install)
     /// <param name="planned">Versionen, die im selben Durchgang noch kommen. Sonst meldet die Mod-Seite Konflikte mit dem alten Stand.</param>
     public async Task<ModInstallResult> InstallFromForge(int modId, string spt, IProgress<StepProgress>? progress = null, CancellationToken token = default, IReadOnlyDictionary<int, string>? planned = null)
     {
-        var version = await Forge.BestVersion(modId, spt, token) ?? throw new HideoutException($"Für SPT {spt} gibt es davon noch keine Version");
+        var preview = ModArchive.Current?.Preview(modId, spt);
+        var version = GitHubMods.Choose(await Forge.BestVersion(modId, spt, token), preview) ?? throw new HideoutException($"Für SPT {spt} gibt es davon noch keine Version");
         var mod = (await Forge.ByIds([modId], null, token)).FirstOrDefault() ?? throw new HideoutException("Mod nicht gefunden");
         var others = List().Where(known => known.Enabled && known.ForgeId is { } id && id != modId).ToList();
-        var needs = await Forge.Dependencies(others.Select(known => (known.ForgeId!.Value, planned?.GetValueOrDefault(known.ForgeId.Value) ?? known.Version)).Prepend((modId, version.Version)), spt, token);
+        // Vorabversionen von GitHub kennt die Mod-Seite nicht, ihre Abhängigkeiten stehen bei uns
+        var early = version.Id == 0 && preview is not null && !Forge.OnlyArchive && !Forge.IsOffline;
+        var asked = others.Select(known => (known.ForgeId!.Value, planned?.GetValueOrDefault(known.ForgeId.Value) ?? known.Version)).ToList();
+        if (!early) asked.Insert(0, (modId, version.Version));
+        var needs = asked.Count == 0 ? [] : await Forge.Dependencies(asked, spt, token);
+        if (early)
+        {
+            var names = (await Forge.ByIds(preview!.Needs, null, token)).ToDictionary(need => need.Id, need => need.Name);
+            needs[modId] = [];
+            foreach (var id in preview.Needs) needs[modId].Add(new ForgeDependency(id, names.GetValueOrDefault(id, GitHubMods.NameOf(id)), await Forge.BestVersion(id, spt, token), false, null));
+        }
         var own = needs.GetValueOrDefault(modId) ?? [];
         if (own.Find(dependency => dependency.Conflict) is { } conflict)
         {
@@ -394,6 +405,13 @@ public sealed class ModManager(SptInstall install)
         var mods = List().Where(mod => mod.ForgeId is not null).Select(mod => (mod.ForgeId!.Value, mod.Version)).ToList();
         if (mods.Count == 0) return [];
         var (updates, current) = await Forge.Updates(mods, spt, token);
+        // Installierte Vorabversionen kennt die Mod-Seite nicht. Für diese Mods zählt ihre neueste Version, sobald es dort eine gibt
+        foreach (var (id, version) in mods.Where(mod => GitHubMods.Watches(mod.Item1)))
+        {
+            updates.RemoveAll(update => update.Current.ModId == id);
+            if (GitHubMods.Next(version, await Forge.BestVersion(id, spt, token), ModArchive.Current?.Preview(id, spt)) is { } next)
+                updates.Add(new ForgeUpdate(new ForgeUpdateCurrent(id, List().Find(mod => mod.ForgeId == id)?.Name ?? GitHubMods.NameOf(id), version), next));
+        }
         return [.. updates, .. await Hotfixes(current, token)];
     }
 

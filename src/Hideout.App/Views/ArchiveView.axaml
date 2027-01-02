@@ -26,7 +26,7 @@
           <CheckBox IsChecked="{Binding Selected}" IsVisible="{Binding CanSave}" VerticalAlignment="Center"/>
           <StackPanel Grid.Column="1" Margin="0,0,12,0"><TextBlock FontWeight="SemiBold" Text="{Binding Mod.Name}"/><TextBlock Classes="small" Text="{Binding Mod.Teaser}" TextWrapping="Wrap"/><TextBlock Classes="muted small" Text="{Binding Info}"/></StackPanel>
           <Button Grid.Column="2" Classes="link" Command="{Binding $parent[UserControl].((vm:ArchiveViewModel)DataContext).DetailsCommand}" CommandParameter="{Binding}" Content="Details"/>
-          <Button Grid.Column="3" Margin="0,0,8,0" Classes="primary" VerticalAlignment="Center" IsVisible="{Binding CanInstall}" Command="{Binding $parent[UserControl].((vm:ArchiveViewModel)DataContext).InstallCommand}" CommandParameter="{Binding}" Content="Installieren"/>
+          <Button Grid.Column="3" Margin="0,0,8,0" Classes="primary" VerticalAlignment="Center" IsVisible="{Binding CanInstall}" Command="{Binding $parent[UserControl].((vm:ArchiveViewModel)DataContext).InstallCommand}" CommandParameter="{Binding}" Content="{Binding InstallText}"/>
           <Panel Grid.Column="4" VerticalAlignment="Center"><Button IsVisible="{Binding CanSave}" Command="{Binding $parent[UserControl].((vm:ArchiveViewModel)DataContext).SaveCommand}" CommandParameter="{Binding}" Content="{Binding SaveText}"/><TextBlock Classes="small" Foreground="{StaticResource Good}" IsVisible="{Binding Current}" Text="{Binding State}"/></Panel>
         </Grid></Border>
       </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>

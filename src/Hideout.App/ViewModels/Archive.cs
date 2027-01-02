@@ -17,7 +17,7 @@ public sealed record ArchiveFolder(string Path, bool IsTarget, bool CanRemove)
     public string Info => !Directory.Exists(Path) ? "nicht erreichbar" : $"{Text.Size(new DriveInfo(Path).AvailableFreeSpace)} frei{(IsTarget ? " · Neues kommt hierhin" : "")}{(CanRemove ? "" : " · auch für Vollsicherungen")}";
 }
 
-public sealed partial class ArchiveRow(ForgeMod mod, ForgeVersion? version, string? stored, bool canInstall, bool installed, Action changed) : ObservableObject
+public sealed partial class ArchiveRow(ForgeMod mod, ForgeVersion? version, string? stored, bool canInstall, string? installed, Action changed) : ObservableObject
 {
     public ForgeMod Mod { get; } = mod;
     public ForgeVersion? Version { get; } = version;
@@ -26,10 +26,11 @@ public sealed partial class ArchiveRow(ForgeMod mod, ForgeVersion? version, stri
     public bool Current => Archived && !Outdated;
     public bool CanSave => !Current;
     /// <summary>Archivierte Mod, die zur installierten SPT-Version passt und dort noch fehlt.</summary>
-    public bool CanInstall => canInstall && Archived && !installed;
-    public string State => installed ? "Installiert" : "Im Archiv";
+    public bool CanInstall => canInstall && Archived && installed != stored;
+    public string InstallText => installed is null ? "Installieren" : $"Auf {stored} bringen";
+    public string State => installed is not null && installed == stored ? "Installiert" : "Im Archiv";
     public string SaveText => Outdated ? "Aktualisieren" : "Archivieren";
-    public string Info => string.Join(" · ", new[] { Mod.Owner?.Name, Version?.Version, Version?.Size is > 0 and { } size ? Text.Size(size) : null, $"{Mod.Downloads ?? 0:N0} Downloads", Outdated ? $"im Archiv: {stored}" : null }.OfType<string>());
+    public string Info => string.Join(" · ", new[] { Mod.Owner?.Name, Version is { Id: 0 } ? $"{Version.Version} (Vorabversion von GitHub)" : Version?.Version, Version?.Size is > 0 and { } size ? Text.Size(size) : null, $"{Mod.Downloads ?? 0:N0} Downloads", Outdated ? $"im Archiv: {stored}" : null }.OfType<string>());
     [ObservableProperty] public partial bool Selected { get; set; }
     partial void OnSelectedChanged(bool value) => changed();
 }
@@ -103,10 +104,10 @@ public sealed partial class ArchiveViewModel(ShellViewModel shell) : PageViewMod
         CleanText = surplus.Count == 0 ? null : $"{surplus.Count} überholte {(surplus.Count == 1 ? "Datei" : "Dateien")} löschen ({Text.Size(surplus.Sum(file => file.Length))})";
         var index = archive.Index();
         var host = Shell.HostInstall is { HasServer: true } install && install.Version() is { } own && SptInstaller.SameLine(own.Spt, spt) ? install : null;
-        var installed = host is null ? [] : new ModManager(host).List().Select(mod => mod.ForgeId).ToHashSet();
+        var installed = host is null ? [] : new ModManager(host).List().Where(mod => mod.ForgeId is not null).ToDictionary(mod => mod.ForgeId!.Value, mod => mod.Version);
         // Nach einer Pause der Mod-Seite soll niemand die Auswahl neu zusammensuchen
         var chosen = Chosen.Select(row => row.Mod.Id).ToHashSet();
-        _all = mods.Select(mod => { var fit = ModArchive.Fit(mod, spt); return new ArchiveRow(mod, fit, ModArchive.Stored(index, mod, spt)?.Version ?? (fit is null && index.Contains(mod.Id.ToString()) ? "" : null), host is not null, installed.Contains(mod.Id), Count); }).ToList();
+        _all = mods.Select(mod => { var fit = ModArchive.Fit(mod, spt); return new ArchiveRow(mod, fit, ModArchive.Stored(index, mod, spt)?.Version ?? (fit is null && index.Contains(mod.Id.ToString()) ? "" : null), host is not null, installed.GetValueOrDefault(mod.Id), Count); }).ToList();
         Mark(_all.Where(row => chosen.Contains(row.Mod.Id)), true);
         Notice = Forge.Notice;
         Summary = $"{_all.Count(row => row.Archived)} von {_all.Count} Mods für SPT {spt} im Archiv{(ported > 0 ? $" · {ported} weitere gibt es schon für SPT {main}" : "")} · Liste vom {catalog.Loaded.LocalDateTime:dd.MM.yyyy HH:mm}";

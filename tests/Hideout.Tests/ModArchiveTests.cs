@@ -179,4 +179,53 @@ public class ModArchiveTests
         Assert.False(SptBuild.IsOutdated("5.0.1", 20261228, "5.0.2", 20270106));
         Assert.False(SptBuild.IsOutdated("5.0.1", null, "5.0.1", 20261228));
     }
+
+    [Fact]
+    public void Vorabversionen_von_GitHub_gelten_bis_die_Mod_Seite_nachzieht()
+    {
+        static GitHubModRelease R(string tag, int day, params string[] files) => new(tag, false, new DateTimeOffset(2026, 12, day, 0, 0, 0, TimeSpan.Zero), "https://x", files.Select(file => new GitHubModFile(file, "https://x/" + file, 5)).ToList());
+        var sain = GitHubMods.Sources.Single(source => source.Id == 791);
+        var preview = GitHubMods.Pick(sain, [R("v4.5.1", 1, "SAIN.4.5.1.zip"), R("v5.0.0-rc4", 27, "SAIN.5.0.0-rc4-SPT-5.0.zip"), R("v5.0.0-rc5", 30, "SAIN.5.0.0-rc5-SPT-5.0.zip", "SAIN.5.0.0-rc5.2-SPT-4.1.zip", "SAIN.5.0.0-rc5.10-SPT-5.0.zip", "SAIN.5.0.0-rc5.2-SPT-5.0.zip")])!;
+        Assert.Equal("5.0.0-rc5.10", preview.Version.Version);
+        Assert.Null(GitHubMods.Pick(sain, [R("v4.5.1", 1, "SAIN.4.5.1.zip")]));
+        Assert.Null(GitHubMods.Pick(GitHubMods.Sources.Single(source => source.Id == 2097), [R("2.1.1", 27, "abps.zip")]));
+
+        ForgeMod M(params ForgeVersion[] versions) => new(791, "SAIN", null, null, 1, null, null, [.. versions]);
+        Assert.Equal("5.0.0-rc5.10", ModArchive.Fit(GitHubMods.Merge([], [preview], "5.0.1", [M(V("4.5.1", "~4.1.3"))]).Single(), "5.0.1")!.Version);
+        Assert.Equal("5.0.0", ModArchive.Fit(GitHubMods.Merge([M(V("5.0.0", "~5.0.0"))], [preview], "5.0.1").Single(), "5.0.1")!.Version);
+        Assert.Empty(GitHubMods.Merge([], [preview], "4.1.7", [M(V("4.5.1", "~4.1.3"))]));
+    }
+
+    [Fact]
+    public void Archivierte_Vorabversion_ist_mit_Abhaengigkeiten_installierbar()
+    {
+        using var temp = new TempFolder();
+        CoreJson.Save(Path.Combine(temp.Path, "Verzeichnis", "mods-5.0.1.json"), new ArchiveCatalog("5.0.1", DateTimeOffset.Now, [new(902, "BigBrain", null, null, 9, null, null, [V("2.0.0", "~5.0.0")])]));
+        CoreJson.Save(Path.Combine(temp.Path, "Verzeichnis", "mods-4.1.7.json"), new ArchiveCatalog("4.1.7", DateTimeOffset.Now, [new(791, "SAIN", null, null, 5, null, null, [V("4.5.1", "~4.1.3")])]));
+        CoreJson.Save(Path.Combine(temp.Path, "Verzeichnis", "vorab.json"), new PreviewList(DateTimeOffset.Now, [new(791, "SAIN", new ForgeVersion(0, "5.0.0-rc5.2", "https://x/y", "~5.0.0", 5, null, null), [902], "https://x")]));
+        temp.File("Mods/791-SAIN-5.0.0-rc5.2.zip"); temp.File("Mods/791-SAIN-4.5.1.zip"); temp.File("Mods/902-BigBrain-2.0.0.7z");
+        var archive = new ModArchive([temp.Path]);
+        Assert.Equal("5.0.0-rc5.2", archive.Best(791, "5.0.1")!.Version);
+        Assert.Equal("2.0.0", Assert.Single(archive.Dependencies([791], "5.0.1")[791]).Latest!.Version);
+        Assert.Equal(["791-SAIN-4.5.1.zip"], archive.Superseded("5.0.1").Select(file => file.Name));
+    }
+
+    [Theory]
+    // installiert, Mod-Seite, GitHub, erwartetes Update
+    [InlineData("5.0.0-rc5.2", null, "5.0.0-rc6", "5.0.0-rc6")]
+    [InlineData("5.0.0-rc5.2", null, "5.0.0-rc5.2", null)]
+    [InlineData("5.0.0-rc5.2", "5.0.0", "5.0.0-rc6", "5.0.0")]
+    [InlineData("5.0.0-rc5.2", "5.0.1", "5.0.0-rc6", "5.0.1")]
+    [InlineData("5.0.0-rc5.2", "5.0.0-rc6", "5.0.0-rc7", "5.0.0-rc6")]
+    [InlineData("5.0.0-rc5.2", "5.0.0-rc5", "5.0.0-rc5.2", null)]
+    [InlineData("5.0.0-rc9", null, "5.0.0-rc10", "5.0.0-rc10")]
+    [InlineData("5.0.0", "5.0.0", "5.0.0-rc6", null)]
+    [InlineData("5.0.0", "5.0.0", "5.1.0-rc1", null)]
+    [InlineData("4.0.1", "4.0.1", "4.0.1", null)]
+    [InlineData("4.0.1", null, null, null)]
+    public void Wechselt_von_GitHub_zur_Mod_Seite(string installed, string? official, string? github, string? expected)
+    {
+        var preview = github is null ? null : new ModPreview(791, "SAIN", new ForgeVersion(0, github, "https://x/y", "~5.0.0", 5, null, null), [], "https://x");
+        Assert.Equal(expected, GitHubMods.Next(installed, official is null ? null : V(official, "~5.0.0"), preview)?.Version);
+    }
 }
