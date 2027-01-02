@@ -58,7 +58,7 @@ public static class Effects
         var folder = Directory.Exists(install.ServerMods) ? Directory.GetDirectories(install.ServerMods) : [];
         var svm = folder.FirstOrDefault(Svm.IsSvm) is { } path ? Preset(path) : null;
         var mods = new ModManager(install).List().Where(mod => mod.Enabled).ToList();
-        var report = Build(settings, svm?.Values, svm?.Name, mods, folder.Select(Path.GetFileName).OfType<string>().ToList(), ApbsLevels(folder), world);
+        var report = Build(settings, svm?.Values, svm?.Name, mods, folder.Select(Path.GetFileName).OfType<string>().ToList(), ApbsLevels(folder), world, AbpsWaves(folder));
         var changed = world is null ? [] : new[] { svm?.Path, svm?.Loader, install.FikaConfig }.OfType<string>().Where(File.Exists).Where(file => File.GetLastWriteTimeUtc(file) > world.Started.UtcDateTime)
             .Select(file => file == install.FikaConfig ? "Fika" : "SVM").Distinct().ToList();
         return report with
@@ -82,7 +82,19 @@ public static class Effects
         catch (Exception ex) when (ex is JsonException or IOException or InvalidOperationException) { return true; }
     }
 
-    public static EffectReport Build(RoundSettings settings, JsonNode? svm, string? preset, IReadOnlyList<InstalledMod> mods, IReadOnlyList<string> folders, bool apbs, WorldReport? world)
+    /// <summary>Ob ABPS auf allen normalen Karten KI-PMCs nachschickt. Ab Werk tut es das nicht. Null ohne ABPS.</summary>
+    internal static bool? AbpsWaves(string[] folders)
+    {
+        if (folders.FirstOrDefault(folder => Path.GetFileName(folder).Contains("botplacement", StringComparison.OrdinalIgnoreCase)) is not { } folder) return null;
+        try
+        {
+            var maps = JsonNode.Parse(File.ReadAllText(Path.Combine(folder, "config.json")), documentOptions: new() { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true })?["PmcConfig"]?["WavesByMap"];
+            return RaidDice.Maps.All(map => maps?[map]?["Enable"]?.GetValue<bool>() == true);
+        }
+        catch (Exception ex) when (ex is JsonException or IOException or InvalidOperationException) { return false; }
+    }
+
+    public static EffectReport Build(RoundSettings settings, JsonNode? svm, string? preset, IReadOnlyList<InstalledMod> mods, IReadOnlyList<string> folders, bool apbs, WorldReport? world, bool? abpsWaves = null)
     {
         bool Flag(params string[] path) => path.Aggregate(svm, (node, key) => (node as JsonObject)?[key]) is JsonValue value && value.TryGetValue(out bool on) && on;
         double Number(params string[] path) => path.Aggregate(svm, (node, key) => (node as JsonObject)?[key]) is JsonValue value && double.TryParse(value.ToJsonString(), System.Globalization.CultureInfo.InvariantCulture, out var number) ? number : 1;
@@ -101,28 +113,33 @@ public static class Effects
         if (svmChances) losers.Add(new("SVM", "Boss-Chancen je Karte", BossChances));
         losers.AddRange(svmEvents.Select(boss => new Overruled("SVM", boss.Name, ["Raids/RaidEvents/" + boss.Key])));
         var spawner = Has(2097) || Folder("botplacement") ? "ABPS" : Has(644) || Folder("SWAG") || Folder("donuts") ? "SWAG + Donuts" : null;
+        // ABPS liefert Plätze und Zeiten, der Würfel die Mengen. Jede andere Spawn-Mod arbeitet gegen ihn
+        var abps = spawner == "ABPS";
+        var rivals = spawner is not null && !abps;
+        var spawns = rivals ? EffectState.Conflict : abps ? EffectState.Together : EffectState.Fine;
+        var count = abps ? $"ABPS und {Dice}" : Dice;
         if (dice.Enabled)
         {
             Mark(BossChances.Concat(BossEvents.SelectMany(boss => boss.More.Append(boss.Key)).Append("IncludeStreetBosses").Select(key => key.Contains('/') ? key : "Raids/RaidEvents/" + key)), "Wirkt nicht: Der Raid-Würfel bestimmt die Bosse.");
             effects.Add(new("bosses", Enemies, "Bosse", Dice, $"Alle Bosse auf allen Karten. Je Raid: {Shares(dice.Bosses, ["keiner", "einer", "zwei", "drei", "vier"])}")
             {
-                State = spawner is not null ? EffectState.Conflict : losers.Count > 0 ? EffectState.Overrules : EffectState.Fine, Overruled = losers,
-                Note = spawner is not null ? $"{spawner} verteilt ebenfalls Gegner. Lass nur eins von beiden an, sonst mischen sich beide unvorhersehbar." : "Zryachiy und Partisan behalten ihre eigenen Regeln.",
+                State = rivals ? EffectState.Conflict : losers.Count > 0 ? EffectState.Overrules : EffectState.Fine, Overruled = losers,
+                Note = rivals ? $"{spawner} verteilt ebenfalls Gegner. Lass nur eins von beiden an, sonst mischen sich beide unvorhersehbar." : "Zryachiy und Partisan behalten ihre eigenen Regeln.",
             });
         }
         else effects.Add(new("bosses", Enemies, "Bosse", spawner ?? (svmChances || svmEvents.Count > 0 ? svmName : Original), "Der Raid-Würfel ist aus." + (svmEvents.Count > 0 ? $" Aktiv in SVM: {string.Join(", ", svmEvents.Select(boss => boss.Name))}." : "")));
 
         // Menge
         effects.Add(dice.Enabled
-            ? new("pmcs", Enemies, "Anzahl KI-PMCs", Dice, $"Je Raid: {Shares(dice.Pmcs, ["ruhig", "normal", "voll", "eskaliert"])}. {(dice.FreePmcs ? "Jeder Trupp startet an einem zufälligen Ort." : "Die Startgebiete kommen von Tarkov.")}") { State = spawner is null ? EffectState.Fine : EffectState.Conflict }
+            ? new("pmcs", Enemies, "Anzahl KI-PMCs", count, $"Je Raid: {Shares(dice.Pmcs, ["ruhig", "normal", "voll", "eskaliert"])}. {(abps ? "ABPS sucht die Startplätze mit Abstand zu euch und schickt Trupps über den Raid verteilt nach." : dice.FreePmcs ? "Jeder Trupp startet an einem zufälligen Ort." : "Die Startgebiete kommen von Tarkov.")}") { State = spawns, Note = abps && abpsWaves == false ? "In ABPS sind die PMC-Wellen nicht auf allen Karten an. Dort starten fast alle KI-PMCs gleich zu Beginn, und es sind deutlich weniger." : null }
             : new("pmcs", Enemies, "Anzahl KI-PMCs", spawner ?? Original, "Jeder Raid einer Karte ist ähnlich voll."));
         effects.Add(dice.Enabled
-            ? new("scavs", Enemies, "Anzahl Scavs", Dice, $"Je Raid: {Shares(dice.Scavs, ["ruhig", "normal", "voll", "eskaliert"])}. Zusammen höchstens etwa {dice.MaxBots} Bots gleichzeitig.") { State = spawner is null ? EffectState.Fine : EffectState.Conflict }
+            ? new("scavs", Enemies, "Anzahl Scavs", count, $"Je Raid: {Shares(dice.Scavs, ["ruhig", "normal", "voll", "eskaliert"])}. Zusammen höchstens etwa {dice.MaxBots} Bots gleichzeitig.") { State = spawns }
             : new("scavs", Enemies, "Anzahl Scavs", spawner ?? Original, "Grenzen der jeweiligen Karte."));
         effects.Add(new("groups", Enemies, "Raider, Rogues, Kultisten", dice.Enabled ? svmChances ? $"SVM und {Dice}" : Dice : svmChances ? svmName : Original,
             dice.Enabled ? $"{(svmChances ? "Die Chancen auf den Heimatkarten kommen aus SVM" : "Auf ihren Heimatkarten leben sie wie im Original")}. Dazu würfelt Hideout Control: {Shares(dice.Groups, ["keine", "eine", "zwei", "drei"])} zusätzliche Gruppen." : "Nur auf ihren Heimatkarten.")
             { State = dice.Enabled && svmChances ? EffectState.Together : EffectState.Fine });
-        effects.Add(new("squads", Enemies, "Gruppengröße der KI-PMCs", settings.ScaleBotGroups ? Own : Original, settings.ScaleBotGroups ? "Richtet sich nach eurer Teamgröße, Tabelle unter „Regeln“." : "Anpassung ist unter „Regeln“ ausgeschaltet."));
+        effects.Add(new("squads", Enemies, "Gruppengröße der KI-PMCs", abps && !(dice.Enabled && settings.ScaleBotGroups) ? "ABPS" : settings.ScaleBotGroups ? Own : Original, abps && !dice.Enabled ? "Ohne den Raid-Würfel gelten die Gruppen aus ABPS." : settings.ScaleBotGroups ? "Richtet sich nach eurer Teamgröße, Tabelle unter „Regeln“." : "Anpassung ist unter „Regeln“ ausgeschaltet."));
 
         // Airdrops, Wetter, Uhrzeit und Ereignisse
         var conditions = ConditionSettings.Clean(settings.Conditions);
@@ -167,7 +184,7 @@ public static class Effects
         effects.Add(new("levels", Enemies, "Level der KI-PMCs", apbs ? Apbs : svmPmc ? svmName : Original, apbs ? "Richtet sich nach eurem Level, einstellbar in APBS." : svmPmc ? "Abstand zu eurem Level aus SVM." : "Abstand zu eurem Level wie im Original.")
             { State = apbs && svmPmc ? EffectState.Overrules : EffectState.Fine, Overruled = apbs && svmPmc ? [new("SVM", "Abstand zu eurem Level", margins)] : [] });
         effects.Add(new("gear", Enemies, "Ausrüstung der Bots", apbs ? Apbs : Original, apbs ? "Waffen, Rüstung und Munition steigen in Stufen mit dem Level." : "Zufällig wie im Original.")
-            { Note = apbs ? "Nicht verwechseln: APBS rüstet Bots aus. ABPS ist eine andere Mod und bestimmt, wo und wie viele spawnen." : null });
+            { Note = apbs ? "Nicht verwechseln: APBS rüstet Bots aus. ABPS ist eine andere Mod und bestimmt, wo und wann sie spawnen." : null });
         var brains = BotBrains.Where(brain => Has(brain.Id)).ToList();
         effects.Add(new("brains", Enemies, "Verhalten der Bots", brains.Count > 0 ? string.Join(", ", brains.Select(brain => brain.Name)) : Original,
             (brains.Count > 0 ? $"Geändert: {string.Join(", ", brains.Select(brain => brain.Does))}. " : "") + (Has(791) ? "Das Kampfverhalten kommt von SAIN." : "Das Kampfverhalten ist noch das von Tarkov, SAIN ist nicht installiert.")));

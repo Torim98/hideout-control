@@ -15,7 +15,7 @@ namespace Hideout.ServerMod;
 /// Würfelt Gegner für genau einen Raid. Verändert nur die Kopie der Karte, die SPT für diesen Raid anlegt, die Datenbank bleibt unberührt.
 /// </summary>
 [Injectable(InjectionType.Singleton)]
-public sealed class RaidDiceService(RoundService rounds, LocationTable locations, Storage storage, ISptLogger<RaidDiceService> logger)
+public sealed class RaidDiceService(RoundService rounds, LocationTable locations, Storage storage, AbpsBridge abps, ISptLogger<RaidDiceService> logger)
 {
     public void Apply(string name, LocationBase location)
     {
@@ -30,9 +30,24 @@ public sealed class RaidDiceService(RoundService rounds, LocationTable locations
         var spawns = new List<BossLocationSpawn>();
         var places = new ZoneBag(SquadZones(location), random);
 
+        // ABPS hat hier schon Starttrupps und Wellen eingetragen und sucht ihre Plätze im Spiel selbst
+        var planned = abps.Active ? location.BossLocationSpawn.Where(IsPmcSquad).ToList() : [];
+        var opening = planned.Where(IsOpening).Sum(Size);
+        if (abps.Active)
+        {
+            var sizes = rounds.State.Settings.ScaleBotGroups ? BotGroups.EscortAmount(rounds.State.Settings, rounds.ExpectedPlayers()).Split(',').Select(escorts => int.Parse(escorts) + 1).ToList() : null;
+            foreach (var squad in SquadPlan.Draw(planned.Select(spawn => (spawn.Time ?? 0, (int)Math.Round(Size(spawn)))).ToList(), roll.Pmcs, sizes, raidSeconds, random))
+            {
+                var spawn = planned[squad.Source] with { BossChance = 100, BossEscortAmount = $"{squad.Size - 1}", Time = squad.Time };
+                // Sonst bekäme ein später Trupp einen Startplatz und dürfte die Obergrenze sprengen
+                spawns.Add(squad.Extra ? spawn with { SptId = null, IgnoreMaxBots = false } : spawn);
+            }
+        }
+
         foreach (var spawn in location.BossLocationSpawn)
         {
             if (IsTriggered(spawn)) spawns.Add(spawn);
+            else if (abps.Active && IsPmcSquad(spawn)) continue;
             else if (IsPmcSquad(spawn))
             {
                 var copies = RaidDice.Round((spawn.BossChance ?? 0) / 100 * roll.Pmcs, random);
@@ -61,10 +76,12 @@ public sealed class RaidDiceService(RoundService rounds, LocationTable locations
         }
 
         double Others() => spawns.Where(spawn => !IsTriggered(spawn)).Sum(spawn => (spawn.BossChance ?? 0) / 100 * Size(spawn));
+        // Mit ABPS zählt, wer gleichzeitig lebt: Seine Wellen verteilen sich über den ganzen Raid
+        double Crowd() => !abps.Active ? Others() : SquadPlan.Peak(spawns.Where(IsPmcSquad).Select(spawn => (spawn.Time ?? 0, Size(spawn))).ToList(), spawns.Where(spawn => !IsTriggered(spawn) && !IsPmcSquad(spawn)).Sum(spawn => (spawn.BossChance ?? 0) / 100 * Size(spawn)));
         // PMC-Trupps beachten die Obergrenze des Spiels nicht, deshalb fallen überzählige hier weg
-        while (Others() > settings.MaxBots - RaidDice.FewestScavs && spawns.Where(IsPmcSquad).ToList() is { Count: > 0 } squads) spawns.Remove(squads[random.Next(squads.Count)]);
-        var others = Others();
-        var limit = RaidDice.BotLimit(location.BotMax, roll.Scavs, others, settings.MaxBots);
+        while (Crowd() > settings.MaxBots - RaidDice.FewestScavs && spawns.Where(IsPmcSquad).ToList() is { Count: > 0 } squads) spawns.Remove(squads[random.Next(squads.Count)]);
+        var others = Crowd();
+        var limit = abps.Active ? SquadPlan.BotLimit(abps.BotLimit(map) ?? location.BotMax, opening, roll.Scavs, others, settings.MaxBots) : RaidDice.BotLimit(location.BotMax, roll.Scavs, others, settings.MaxBots);
         var waves = (location.Waves ?? []).Select(wave =>
         {
             if (wave.WildSpawnType != WildSpawnType.assault) return wave;
@@ -108,14 +125,27 @@ public sealed class RaidDiceService(RoundService rounds, LocationTable locations
         return BossZones(location).Concat(location.BossLocationSpawn.Where(IsPmcSquad).SelectMany(spawn => (spawn.BossZone ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)).Where(known.Contains)).Distinct().ToList();
     }
 
+    private readonly Dictionary<string, BossLocationSpawn> _originals = [];
+
+    /// <summary>Merkt sich Tarkovs eigene Vorlagen. ABPS ersetzt die Listen kurz danach, und dort fehlen etwa die Rogues.</summary>
+    public void Remember()
+    {
+        foreach (var (role, map) in RaidDice.Bosses.Select(boss => (boss.Key, boss.Value[0])).Concat(RaidDice.Groups.Select(group => (group.Key, group.Value))))
+            if (Current(role, map) is { } spawn) _originals[role] = spawn with { };
+    }
+
+    private BossLocationSpawn? Current(string role, string map) => locations.GetLocation(map)?.Base?.BossLocationSpawn?.Find(spawn => spawn.BossName == role && !IsTriggered(spawn));
+
     private BossLocationSpawn? Template(string role, string map)
     {
-        var template = locations.GetLocation(map)?.Base?.BossLocationSpawn?.Find(spawn => spawn.BossName == role && !IsTriggered(spawn));
+        var template = Current(role, map) ?? _originals.GetValueOrDefault(role);
         if (template is null) logger.Warning($"[Hideout] Keine Spawn-Vorlage für {role} auf {map} gefunden");
         return template;
     }
 
     private static bool IsTriggered(BossLocationSpawn spawn) => !string.IsNullOrEmpty(spawn.TriggerId) || !string.IsNullOrEmpty(spawn.TriggerName);
+
+    private static bool IsOpening(BossLocationSpawn spawn) => spawn.SptId?.StartsWith(AbpsBridge.OpeningPrefix, StringComparison.Ordinal) == true;
 
     private static bool IsPmcSquad(BossLocationSpawn spawn) => !IsTriggered(spawn) && RoleClassifier.Classify(spawn.BossName) == VictimKind.PmcBot;
 
@@ -126,7 +156,7 @@ public sealed class RaidDiceService(RoundService rounds, LocationTable locations
     private void Record(string map, RaidRoll roll, List<BossLocationSpawn> spawns, double others, int limit) => storage.Roll(new
     {
         dice = "enemies", time = DateTimeOffset.UtcNow, map, pmcFactor = Math.Round(roll.Pmcs, 2), scavFactor = Math.Round(roll.Scavs, 2), roll.Bosses, roll.Groups,
-        pmcs = spawns.Where(IsPmcSquad).Sum(Size), special = Math.Round(others, 1), botLimit = limit,
+        pmcs = spawns.Where(IsPmcSquad).Sum(Size), abps = abps.Active, late = spawns.Where(spawn => IsPmcSquad(spawn) && spawn.Time > 300).Sum(Size), special = Math.Round(others, 1), botLimit = limit,
         pmcZones = spawns.Where(IsPmcSquad).Select(spawn => spawn.BossZone ?? ""),
         zones = spawns.Where(spawn => roll.Bosses.Contains(spawn.BossName ?? "") && !IsTriggered(spawn)).Select(spawn => $"{spawn.BossName}:{spawn.BossZone}"),
     });

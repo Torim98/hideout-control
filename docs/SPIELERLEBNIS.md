@@ -150,13 +150,21 @@ Das aktive SVM-Preset „Hideout“ auf 5.0 bildet das alte noch nicht ab. Gelds
 | ABPS und Würfel, ABPS mit Standardwerten | 4 / 8 / 12 | 4 / 10 / 18 |
 | ABPS mit PMC-Wellen und Würfel | 9 / 19 / 32 | 11 / 24 / 32 |
 
-Der Würfel allein erfüllt V1 bei den PMCs also nicht, und fast alle Trupps starten sofort. **Vorschlag, noch nicht entschieden:** ABPS übernimmt Plätze, Abstände und Wellen, der Würfel nur noch Menge, Bosse und Sondergruppen. Offen dafür: die Obergrenzen gleichzeitiger Bots (ABPS setzt im Spiel eigene, der Würfel zählt spätere Wellen voll gegen die Scavs) und `FreePmcs`.
+Der Würfel allein erfüllt V1 bei den PMCs also nicht, und fast alle Trupps starten sofort.
+
+**Entschieden (A) und gebaut:** ABPS und der Raid-Würfel arbeiten zusammen (`SquadPlan`, `AbpsBridge`), am Server geprüft, im Spiel noch nicht.
+
+- **ABPS** bestimmt Startplätze, Abstände und Zeiten. Seine PMC-Wellen sind auf allen zwölf normalen Karten an.
+- **Der Würfel** bestimmt Mengen, Bosse, Sondergruppen und die Gruppengröße nach Spielerzahl. Zusätzliche Trupps kommen erst im Lauf des Raids.
+- **Obergrenze gleichzeitiger Bots:** Der Würfel gibt sie ABPS je Raid vor. Im Median 16 (Factory) bis 29 (Lighthouse), früher lebten höchstens 16 bis 26.
+- **KI-PMCs je Raid** über zehn Karten: im Median 9 (Factory) bis 24 (Shoreline), ruhige Raids 4 bis 14, volle 15 bis 36.
+- SWAG + Donuts wird damit nicht gebraucht und darf nicht zusätzlich laufen.
 
 ## Vorschlag für die Umsetzung
 
 Reihenfolge nach Nutzen und danach, was ohne fremde Mods geht. Punkt 1 bis 3 und 5 sind umgesetzt.
 
-1. **Raid-Würfel (V1, V2, V3):** Keine festen Szenarien: Der Server würfelt vor jedem Raid KI-PMCs, Scavs, Bosse und Sondergruppen unabhängig voneinander, dadurch entstehen beliebige Mischungen. Alles ist in Hideout Control einstellbar. **Stand:** Gegner, Bosse, Airdrops, Wetter, Uhrzeit und alle fünf seltenen Ereignisse (gesperrte Ausgänge, geplünderte Karte, Stromausfall, Artillerie, Zombies) sind fertig, der Testraid steht aus. Jeder Wurf steht zum Nachmessen in `data/rolls.jsonl` der Server-Mod. Niemand erfährt das Ergebnis. Startwert je Gegnerart: ruhig 25 %, normal 40 %, voll 25 %, Eskalation 10 %. Abschaltbar, falls ABPS oder SWAG erscheinen, denn zwei Spawnsysteme dürfen nie gleichzeitig laufen.
+1. **Raid-Würfel (V1, V2, V3):** Keine festen Szenarien: Der Server würfelt vor jedem Raid KI-PMCs, Scavs, Bosse und Sondergruppen unabhängig voneinander, dadurch entstehen beliebige Mischungen. Alles ist in Hideout Control einstellbar. **Stand:** Gegner, Bosse, Airdrops, Wetter, Uhrzeit und alle fünf seltenen Ereignisse (gesperrte Ausgänge, geplünderte Karte, Stromausfall, Artillerie, Zombies) sind fertig, der Testraid steht aus. Jeder Wurf steht zum Nachmessen in `data/rolls.jsonl` der Server-Mod. Niemand erfährt das Ergebnis. Startwert je Gegnerart: ruhig 25 %, normal 40 %, voll 25 %, Eskalation 10 %. Mit ABPS arbeitet er zusammen, mit SWAG + Donuts nicht.
 2. **Feiner Stash (F2):** Beschlossen: Die vier Ausbaustufen bleiben bei 10, 20, 30 und 40 Zeilen und kosten Material. Dazu gibt jedes Level von 2 bis 45 zwei Zeilen, zusammen 128. Das Level wächst mit allem, was man tut, und gilt in jedem Spielmodus gleich. **Stand:** fertig.
 3. **Zufällige Quests (Q1)** mit den alten Wahrscheinlichkeiten als Startwert. **Stand:** fertig. Anders als früher bekommen alle Spieler dieselben Aufgaben, damit man sie zusammen spielen kann. Quest-Erfahrung bleibt voll (A), die alte Halbierung ist bewusst weg. Abgaben sind auf 12 Stück begrenzt, begonnene Quests ändern sich nie. Die 60 frei erfundenen Zusatzquests bei Prapor gibt es noch nicht.
 4. **SVM-Werte** übernehmen, soweit sie nicht F1 und F2 widersprechen.

@@ -43,7 +43,24 @@ public class EffectsTests
         Assert.Null(Build(new RoundSettings(), null)["svm"]);
     }
 
-    [Theory, InlineData(2097), InlineData(644)]
+    [Fact]
+    public void Mit_ABPS_arbeitet_der_Wuerfel_zusammen()
+    {
+        EffectReport With(bool dice, bool? waves) => Effects.Build(new RoundSettings { Dice = new DiceSettings { Enabled = dice } }, null, null, [new InstalledMod { ForgeId = 2097 }], [], true, null, waves);
+        Assert.Equal((EffectState.Fine, EffectState.Together, EffectState.Together), (With(true, true)["bosses"]!.State, With(true, true)["pmcs"]!.State, With(true, true)["scavs"]!.State));
+        Assert.Null(With(true, true)["pmcs"]!.Note);
+        Assert.Contains("PMC-Wellen", With(true, false)["pmcs"]!.Note);
+        Assert.Equal(("Hideout Control", "ABPS"), (With(true, true)["squads"]!.Winner, With(false, true)["squads"]!.Winner));
+
+        using var temp = new TempFolder();
+        var mod = Path.Combine(temp.Path, "acidphantasm-botplacementsystem");
+        Assert.Null(Effects.AbpsWaves([temp.Path]));
+        Assert.False(Effects.AbpsWaves([mod]));
+        temp.File("acidphantasm-botplacementsystem/config.json", $$"""{ "PmcConfig": { "WavesByMap": { {{string.Join(',', RaidDice.Maps.Select(map => $"\"{map}\": {{ \"Enable\": true }}"))}} } } }""");
+        Assert.True(Effects.AbpsWaves([mod]));
+    }
+
+    [Theory, InlineData(644)]
     public void Zwei_Spawnsysteme_sind_ein_Konflikt(int mod)
     {
         Assert.Equal(EffectState.Conflict, Build(new RoundSettings(), null, true, mod)["bosses"]!.State);

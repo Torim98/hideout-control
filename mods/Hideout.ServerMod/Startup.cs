@@ -12,12 +12,14 @@ using SPTarkov.Server.Core.Services.InRaid;
 namespace Hideout.ServerMod;
 
 [Injectable(TypePriority = OnLoadOrder.PostLoad + 100)]
-public sealed class Startup(RoundService rounds, Storage storage, RaidEndPatch patch, RaidDicePatch dice, RaidWeatherPatch weather, RaidTimePatch time, MenuTimePatch menuTime, RaidStartPatch start, GameStartPatch gameStart, StashPatch stashPatch, RaidListPatch raidList, ReconnectPatch reconnect, SocketGatePatch sockets, LauncherLoginPatch login, LauncherRemovePatch remove, LauncherWipePatch wipe, StashService stash, QuestDiceService quests, OutbreakService outbreaks, BotNameService names, ISptLogger<Startup> logger) : IOnLoad
+public sealed class Startup(RoundService rounds, Storage storage, RaidEndPatch patch, RaidDicePatch dice, RaidDiceService diceRolls, AbpsBridge abps, AbpsLimitPatch abpsLimit, RaidWeatherPatch weather, RaidTimePatch time, MenuTimePatch menuTime, RaidStartPatch start, GameStartPatch gameStart, StashPatch stashPatch, RaidListPatch raidList, ReconnectPatch reconnect, SocketGatePatch sockets, LauncherLoginPatch login, LauncherRemovePatch remove, LauncherWipePatch wipe, StashService stash, QuestDiceService quests, OutbreakService outbreaks, BotNameService names, ISptLogger<Startup> logger) : IOnLoad
 {
     public Task OnLoadAsync(CancellationToken cancellationToken)
     {
         patch.Enable();
+        diceRolls.Remember();
         dice.Enable();
+        if (abps.Active) abpsLimit.Enable();
         weather.Enable();
         time.Enable();
         menuTime.Enable();

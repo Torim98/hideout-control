@@ -67,6 +67,37 @@ public class RaidDiceTests
     }
 
     [Fact]
+    public void Trupps_aus_ABPS_behalten_Zeiten_und_Gesamtzahl()
+    {
+        var random = new Random(5);
+        // Neun PMCs zu Beginn, danach vier Wellen
+        List<(double Time, int Size)> source = [.. Enumerable.Repeat((1.5, 1), 7), (1.5, 2), (500, 2), (860, 1), (1220, 2), (1580, 1)];
+        var total = source.Sum(squad => squad.Size);
+        foreach (var sizes in new List<int>?[] { null, [1, 2, 2, 3, 4] })
+        {
+            foreach (var factor in new[] { 0.35, 1, 2.4 })
+            {
+                var draws = Enumerable.Range(0, 2000).Select(_ => SquadPlan.Draw(source, factor, sizes, 2400, random)).ToList();
+                Assert.Equal(total * factor, draws.Average(squads => squads.Sum(squad => squad.Size)), 0.2);
+                Assert.All(draws.SelectMany(squads => squads), squad => Assert.True(squad.Size > 0 && (squad.Extra ? squad.Time is >= 120 and <= 1320 : squad.Time == source[squad.Source].Time)));
+                Assert.Contains(draws, squads => squads.Exists(squad => squad.Time > 400));
+            }
+            Assert.Contains(SquadPlan.Draw(source, 2.4, sizes, 2400, random), squad => squad.Extra);
+        }
+        Assert.Empty(SquadPlan.Draw([], 2, null, 2400, random));
+    }
+
+    [Fact]
+    public void Obergrenze_mit_ABPS_zaehlt_nur_gleichzeitige_Bots()
+    {
+        Assert.Equal(11, SquadPlan.Peak([(1.5, 5), (500, 3), (1000, 4), (3000, 2)], 3));
+        Assert.Equal(3, SquadPlan.Peak([], 3));
+        Assert.Equal(20, SquadPlan.BotLimit(23, 9, 1, 12, 45));
+        Assert.Equal(11, SquadPlan.BotLimit(23, 9, 0.35, 12, 45));
+        Assert.Equal(45, SquadPlan.BotLimit(23, 9, 2.4, 30, 45));
+    }
+
+    [Fact]
     public void Runden_und_Begleiter()
     {
         var random = new Random(3);

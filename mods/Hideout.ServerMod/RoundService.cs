@@ -55,10 +55,11 @@ public sealed class RoundService(Storage storage, SaveServer saveServer, Profile
 
     public void ApplyWorld()
     {
-        var state = State;
-        var players = state.NextTeams?.Sum(team => team.Members.Count) ?? Players().Count(player => player.Online);
-        world.Apply(state.Settings, Math.Max(1, players));
+        world.Apply(State.Settings, ExpectedPlayers());
     }
+
+    /// <summary>So viele Spieler, wie im nächsten Raid zu erwarten sind.</summary>
+    public int ExpectedPlayers() => Math.Max(1, State.NextTeams?.Sum(team => team.Members.Count) ?? Players().Count(player => player.Online));
 
     public List<PlayerInfo> Players() => saveServer.GetProfiles()
         .Where(entry => entry.Value.CharacterData?.PmcData?.Info?.Nickname is { Length: > 0 } name && !name.StartsWith("headless_", StringComparison.OrdinalIgnoreCase))

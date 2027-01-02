@@ -177,7 +177,28 @@ try {
   // Zombies ändern Gegner, Ausgänge und Strom. Damit sie den übrigen Prüfungen nicht zufällig dazwischenkommen, sind sie nur in ihrer eigenen an
   { const { settings: s } = (await api("GET", "round")).body; assert.deepEqual([s.conditions.zombies, s.conditions.zombieSpread], [4, true]); await api("POST", "round", { ...s, conditions: { ...s.conditions, zombies: 0 } }); }
   const rolled = dice => existsSync(rollFile) ? readFileSync(rollFile, "utf8").trim().split("\n").map(JSON.parse).filter(r => r.dice === dice) : [];
-  await check("Raid-Würfel besetzt jeden Raid neu, ohne die Datenbank zu verändern", async () => {
+  const abps = existsSync(join(runtime, "user/mods/acidphantasm-botplacementsystem"));
+  if (abps) await check("Raid-Würfel und ABPS teilen sich die Arbeit", async () => {
+    const maps = ["bigmap", "factory4_day", "interchange", "laboratory", "lighthouse", "rezervbase", "shoreline", "tarkovstreets", "woods", "sandbox_high"], q = (a, p) => [...a].sort((x, y) => x - y)[Math.floor((a.length - 1) * p)];
+    const { settings } = (await api("GET", "round")).body, count = +(process.env.HIDEOUT_RAIDS ?? 15), isPmc = s => /^pmc(BEAR|USEC)$/i.test(s.BossName);
+    const start = async map => { const l = (await load("/client/match/local/start", { serverId: "x", location: map, timeVariant: "CURR", mode: "PVE_OFFLINE", playerSide: "Pmc", sptSkipLootGeneration: !existsSync(join(runtime, "user/mods/fika-server")), transitionType: 0 }, ids[0])).data.locationLoot;
+      const caps = (await load("/botplacementsystem/raidLimits", {}, ids[0])).Limits.ClientSettings; return { l, caps: Object.entries(caps).filter(([k]) => /MapLimit$/.test(k)) }; };
+    const own = (await api("POST", "round", { ...settings, dice: { ...settings.dice, enabled: false } }), await start("bigmap")).caps;
+    await api("POST", "round", settings); rmSync(rollFile, { force: true });
+    for (const map of maps) {
+      const groups = [];
+      for (let i = 0; i < count; i++) {
+        const { l, caps } = await start(map), squads = l.BossLocationSpawn.filter(isPmc);
+        // Genau die Grenze dieser Karte ist ersetzt, die übrigen sind unberührt
+        const changed = caps.filter(([k, v]) => v !== own.find(([o]) => o === k)[1]); assert.ok(changed.length <= 1 && (changed.length === 0 || changed[0][1] === l.BotMax), `${map}: ${JSON.stringify(changed)} statt ${l.BotMax}`);
+        assert.ok(l.BotMax >= 5 && l.BotMax <= settings.dice.maxBots, `${map}: ${l.BotMax}`);
+        for (const s of squads) { const first = /^abps-opening/.test(s.sptId ?? s.SptId ?? ""); assert.ok(!first || s.Time < 5, `${map}: Starttrupp bei ${s.Time}`); groups.push(1 + +s.BossEscortAmount); }
+      }
+      const r = rolled("enemies").filter(r => r.map === map), s = (k, p) => q(r.map(x => x[k]), p); assert.ok(r.every(x => x.abps));
+      console.log(`      ${map.padEnd(14)} PMCs ${s("pmcs", .1)}/${s("pmcs", .5)}/${s("pmcs", .9)}, davon später ${s("late", .5)} | zugleich besonders ${s("special", .5)} | Bots max. ${s("botLimit", .1)}/${s("botLimit", .5)}/${s("botLimit", .9)} | Trupp Ø ${(groups.reduce((a, b) => a + b, 0) / Math.max(1, groups.length)).toFixed(2)} | Bosse ${r.map(x => x.bosses.length).join("")}`);
+    }
+  });
+  if (!abps) await check("Raid-Würfel besetzt jeden Raid neu, ohne die Datenbank zu verändern", async () => {
     const maps = ["bigmap", "factory4_day", "factory4_night", "interchange", "laboratory", "lighthouse", "rezervbase", "shoreline", "tarkovstreets", "woods", "sandbox", "sandbox_high"];
     const fika = existsSync(join(runtime, "user/mods/fika-server")); // Fika versteht den Loot-Schalter umgekehrt
     const current = (await api("GET", "round")).body.settings;
@@ -397,7 +418,7 @@ try {
     for (let i = 0; i < 2; i++) for (const map of all) {
       const l = await raid(map), r = roll(), base = JSON.parse(readFileSync(join(db, `locations/${map}/base.json`))); assert.equal(r.stage, "Outbreak"); if (r.blackout) dark++;
       assert.ok(infected(l).every(s => s.Time >= r.silence) && l.BotStart >= r.silence, map);
-      const scavs = l.waves.filter(w => w.WildSpawnType === "assault"); assert.ok(scavs.every(w => w.time_min >= r.silence && w.time_max >= w.time_min), map); assert.equal(l.waves.length, base.waves.length, "gleich viele Scav-Wellen");
+      const scavs = l.waves.filter(w => w.WildSpawnType === "assault"); assert.ok(scavs.every(w => w.time_min >= r.silence && w.time_max >= w.time_min), map); if (!abps) assert.equal(l.waves.length, base.waves.length, "gleich viele Scav-Wellen");
       assert.equal(rolled("exits").length, 0, "Ausgänge bleiben offen"); assert.equal(rolled("blackout").filter(b => b.map === map).length > 0 || !r.blackout || map === "woods", true);
       for (const role of ["infectedAssault", "infectedPmc", "infectedCivil", "infectedLaborant", "infectedTagilla"]) assert.equal(l.BotLocationModifier.AdditionalHostilitySettings.filter(s => s.BotRole === role).length, 1, role);
       const pmc = l.BotLocationModifier.AdditionalHostilitySettings.find(s => s.BotRole === "pmcBEAR"); if (pmc) assert.ok(pmc.AlwaysEnemies.includes("infectedAssault") && !(pmc.Neutral ?? []).includes("infectedAssault"), map);
@@ -418,7 +439,7 @@ try {
     writeFileSync(trail, JSON.stringify([{ place: "factory4", left: 2 }])); await conditions({ zombies: 100 }); await raid("woods"); assert.deepEqual(JSON.parse(readFileSync(trail)), [{ place: "factory4", left: 1 }, { place: "woods", left: 5 }]);
     // Aus heißt aus, auch nach einem Ausbruch
     await conditions({ zombies: 0 }); const count = rolled("zombies").length;
-    for (const map of all) { const l = await raid(map), base = JSON.parse(readFileSync(join(db, `locations/${map}/base.json`))); assert.equal(infected(l).length, 0, map); assert.ok(!l.Events.Halloween2024.InfectionPercentage); assert.equal(l.BotStart, base.BotStart); assert.deepEqual(l.Events.Halloween2024.CrowdAttackSpawnParams, base.Events.Halloween2024.CrowdAttackSpawnParams); }
+    for (const map of all) { const l = await raid(map), base = JSON.parse(readFileSync(join(db, `locations/${map}/base.json`))); assert.equal(infected(l).length, 0, map); assert.ok(!l.Events.Halloween2024.InfectionPercentage); assert.equal(l.BotStart, abps ? 100 : base.BotStart); assert.deepEqual(l.Events.Halloween2024.CrowdAttackSpawnParams, base.Events.Halloween2024.CrowdAttackSpawnParams); }
     assert.equal(rolled("zombies").length, count); const plain = await effects(); assert.equal(plain.thirst, -0.5); assert.ok(plain.buffs.some(b => b.BuffType === "HealthRate" && b.Value === -1));
     assert.doesNotMatch(log.slice(known).split("\n").filter(l => l.includes("[Hideout]")).join(), /zombie|infizier|ausbruch|seuche|ansteckung/i, "steht im Log"); rmSync(trail, { force: true }); await conditions(before);
   });
