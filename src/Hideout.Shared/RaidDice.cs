@@ -3,12 +3,14 @@ namespace Hideout.Shared;
 /// <summary>Wie stark die Raids schwanken. Jede Gegnerart wird für sich gewürfelt, dadurch entstehen beliebige Mischungen.</summary>
 public sealed record DiceSettings
 {
-    public const int Moods = 4, BossColumns = 5, GroupColumns = 4;
+    public const int Moods = 4, Forms = 4, BossColumns = 5, GroupColumns = 4;
 
     public bool Enabled { get; init; } = true;
     /// <summary>Anteile für ruhig, normal, voll und Eskalation.</summary>
     public int[] Pmcs { get; init; } = [25, 40, 25, 10];
     public int[] Scavs { get; init; } = [25, 40, 25, 10];
+    /// <summary>Tagesform der KI-PMCs: Anteile für Anfänger, gemischt, erfahren und Profis. Mit der Vorgabe bleibt der Durchschnitt über viele Raids wie ohne sie.</summary>
+    public int[] Skills { get; init; } = [30, 50, 15, 5];
     /// <summary>Anteile für 0 bis 4 Bosse gleichzeitig.</summary>
     public int[] Bosses { get; init; } = [25, 40, 22, 10, 3];
     /// <summary>Anteile für 0 bis 3 zusätzliche Gruppen Raider, Rogues oder Kultisten.</summary>
@@ -26,7 +28,7 @@ public sealed record DiceSettings
         if (own is null) return standard;
         return own with
         {
-            Pmcs = Row(own.Pmcs, standard.Pmcs), Scavs = Row(own.Scavs, standard.Scavs), Bosses = Row(own.Bosses, standard.Bosses), Groups = Row(own.Groups, standard.Groups),
+            Pmcs = Row(own.Pmcs, standard.Pmcs), Scavs = Row(own.Scavs, standard.Scavs), Skills = Row(own.Skills, standard.Skills), Bosses = Row(own.Bosses, standard.Bosses), Groups = Row(own.Groups, standard.Groups),
             HomeBoss = Math.Clamp(own.HomeBoss, 1, 20), MaxBots = Math.Clamp(own.MaxBots, 15, 80),
         };
     }
@@ -57,7 +59,7 @@ public sealed class ZoneBag(IEnumerable<string> zones, Random random)
     }
 }
 
-public sealed record RaidRoll(double Pmcs, double Scavs, List<string> Bosses, List<string> Groups);
+public sealed record RaidRoll(double Pmcs, double Scavs, List<string> Bosses, List<string> Groups, int Form = 1);
 
 public static class RaidDice
 {
@@ -80,11 +82,18 @@ public static class RaidDice
 
     private static readonly (double From, double To)[] Factors = [(0.35, 0.7), (0.8, 1.2), (1.3, 1.7), (1.8, 2.4)];
 
+    public static readonly IReadOnlyList<string> FormNames = ["Anfänger", "gemischt", "erfahren", "Profis"];
+    private static readonly string[] Difficulties = ["easy", "normal", "hard", "impossible"];
+    /// <summary>Anteile der vier Schwierigkeiten je Tagesform. Auch ein Raid voller Anfänger hat Könner und umgekehrt, sonst wäre er nach dem ersten Kampf durchschaut.</summary>
+    private static readonly int[][] FormShares = [[30, 55, 15, 0], [10, 50, 30, 10], [3, 27, 50, 20], [0, 10, 45, 45]];
+
+    public static string Difficulty(int form, Random random) => Difficulties[Index(FormShares[form], random)];
+
     public static RaidRoll Draw(DiceSettings settings, string map, Random random)
     {
         settings = DiceSettings.Clean(settings);
         var bosses = Pick(Bosses.Keys, boss => Bosses[boss].Contains(map, StringComparer.OrdinalIgnoreCase) ? settings.HomeBoss : 1, Index(settings.Bosses, random), random);
-        return new RaidRoll(Factor(settings.Pmcs, random), Factor(settings.Scavs, random), bosses, Pick(Groups.Keys, _ => 1, Index(settings.Groups, random), random));
+        return new RaidRoll(Factor(settings.Pmcs, random), Factor(settings.Scavs, random), bosses, Pick(Groups.Keys, _ => 1, Index(settings.Groups, random), random), Index(settings.Skills, random));
     }
 
     public const int FewestScavs = 5;

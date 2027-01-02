@@ -136,6 +136,8 @@ public static class Effects
         effects.Add(dice.Enabled
             ? new("scavs", Enemies, "Anzahl Scavs", count, $"Je Raid: {Shares(dice.Scavs, ["ruhig", "normal", "voll", "eskaliert"])}. Zusammen höchstens etwa {dice.MaxBots} Bots gleichzeitig.") { State = spawns }
             : new("scavs", Enemies, "Anzahl Scavs", spawner ?? Original, "Grenzen der jeweiligen Karte."));
+        effects.Add(new("skills", Enemies, "Können der KI-PMCs", dice.Enabled ? Dice : spawner ?? Original, dice.Enabled ? $"Tagesform je Raid: {Shares(dice.Skills, [.. RaidDice.FormNames])}." : "In jedem Raid gleich gemischt.")
+            { State = dice.Enabled && abps ? EffectState.Overrules : EffectState.Fine, Overruled = dice.Enabled && abps ? [new("ABPS", "Anteile der Schwierigkeit von KI-PMCs", [])] : [], Note = dice.Enabled && Has(791) ? "Wie stark eine Stufe wirkt, bestimmt das Preset in SAIN. Leicht und normal sind dort für KI-PMCs gleich." : null });
         effects.Add(new("groups", Enemies, "Raider, Rogues, Kultisten", dice.Enabled ? svmChances ? $"SVM und {Dice}" : Dice : svmChances ? svmName : Original,
             dice.Enabled ? $"{(svmChances ? "Die Chancen auf den Heimatkarten kommen aus SVM" : "Auf ihren Heimatkarten leben sie wie im Original")}. Dazu würfelt Hideout Control: {Shares(dice.Groups, ["keine", "eine", "zwei", "drei"])} zusätzliche Gruppen." : "Nur auf ihren Heimatkarten.")
             { State = dice.Enabled && svmChances ? EffectState.Together : EffectState.Fine });

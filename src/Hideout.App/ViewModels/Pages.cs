@@ -479,10 +479,10 @@ public sealed partial class ReadinessViewModel(ShellViewModel shell) : PageViewM
     private async Task Check()
     {
         if (Selected?.Version is not { } spt) return;
-        var result = await ReadinessService.Check(spt);
-        if (spt != Selected?.Version) return;
         var own = Own;
         var manager = own == spt ? new ModManager(Shell.HostInstall!) : null;
+        var result = await ReadinessService.Check(spt, manager?.List().Select(mod => mod.ForgeId).OfType<int>().ToList());
+        if (spt != Selected?.Version) return;
         InstallHint = own is null ? "Installieren geht, sobald der Server eingerichtet ist." : own != spt ? $"Installieren geht nur für deine Version, also SPT {own}." : null;
         IsCustom = !CatalogChanges.Load().IsEmpty;
         Fill(result, manager, []);
@@ -662,6 +662,8 @@ public sealed partial class RulesViewModel(ShellViewModel shell) : PageViewModel
     [ObservableProperty] public partial decimal MaxBots { get; set; }
     public ObservableCollection<ShareRow> Moods { get; } = [];
     public ObservableCollection<ShareRow> Counts { get; } = [];
+    public ObservableCollection<ShareRow> Forms { get; } = [];
+    public static IReadOnlyList<string> FormNames => RaidDice.FormNames;
     public static IReadOnlyList<string> MoodNames { get; } = ["ruhig", "normal", "voll", "eskaliert"];
     public static IReadOnlyList<int> CountNames { get; } = Enumerable.Range(0, DiceSettings.BossColumns).ToList();
     private void ShowDice(DiceSettings dice)
@@ -669,6 +671,8 @@ public sealed partial class RulesViewModel(ShellViewModel shell) : PageViewModel
         dice = DiceSettings.Clean(dice);
         (Dice, HomeBoss, MaxBots, FreePmcs) = (dice.Enabled, dice.HomeBoss, dice.MaxBots, dice.FreePmcs);
         Moods.Clear();
+        Forms.Clear();
+        Forms.Add(new ShareRow("KI-PMCs", dice.Skills));
         Counts.Clear();
         Moods.Add(new ShareRow("KI-PMCs", dice.Pmcs));
         Moods.Add(new ShareRow("Scavs", dice.Scavs));
@@ -807,7 +811,7 @@ public sealed partial class RulesViewModel(ShellViewModel shell) : PageViewModel
     [RelayCommand] private Task Save() => Shell.Guard(async () =>
     {
         if (Shares.Any(row => row.Cells.Any(cell => cell.Value is null))) throw new HideoutException("Bei den KI-PMC-Gruppen sind nur ganze Zahlen von 0 bis 100 erlaubt");
-        if (Moods.Concat(Counts).Concat(Drops).Concat(ZombieStages).Any(row => row.Cells.Any(cell => cell.Value is null))) throw new HideoutException("Beim Raid-Würfel sind nur ganze Zahlen von 0 bis 100 erlaubt");
+        if (Moods.Concat(Forms).Concat(Counts).Concat(Drops).Concat(ZombieStages).Any(row => row.Cells.Any(cell => cell.Value is null))) throw new HideoutException("Beim Raid-Würfel sind nur ganze Zahlen von 0 bis 100 erlaubt");
         var install = Shell.HostInstall!;
         var control = new RoundControl(install, Shell.Settings.Port);
         var settings = (await control.Load()).Settings;
@@ -823,7 +827,7 @@ public sealed partial class RulesViewModel(ShellViewModel shell) : PageViewModel
                 Enabled = TradersOn, SoldOut = (int)TraderSoldOut, StockMin = (int)TraderStockMin, StockMax = (int)TraderStockMax, Price = (int)TraderPrice, PriceRare = (int)TraderPriceRare,
                 MinutesMin = (int)TraderMinutesMin, MinutesMax = (int)TraderMinutesMax, Protect = TraderProtect, Draw = _delivery,
             },
-            Dice = new DiceSettings { Enabled = Dice, Pmcs = Values(Moods[0]), Scavs = Values(Moods[1]), Bosses = Values(Counts[0]), Groups = Values(Counts[1]), HomeBoss = (int)HomeBoss, MaxBots = (int)MaxBots, FreePmcs = FreePmcs },
+            Dice = new DiceSettings { Enabled = Dice, Pmcs = Values(Moods[0]), Scavs = Values(Moods[1]), Skills = Values(Forms[0]), Bosses = Values(Counts[0]), Groups = Values(Counts[1]), HomeBoss = (int)HomeBoss, MaxBots = (int)MaxBots, FreePmcs = FreePmcs },
             Conditions = new ConditionSettings { Airdrops = Airdrops, AirdropShares = Values(Drops[0]), Weather = Weather, Fog = (int)Fog, Time = Clock, ClosedExits = (int)ClosedExits, Looted = (int)Looted, Blackout = (int)Blackout, Artillery = (int)Artillery, Zombies = (int)Zombies, ZombieShares = Values(ZombieStages[0]), ZombieSpread = ZombieSpread },
             StashRows = [(int)Stash1, (int)Stash2, (int)Stash3, (int)Stash4], StashRowsPerLevel = (int)StashPerLevel, StashMaxLevel = (int)StashLevel,
         });

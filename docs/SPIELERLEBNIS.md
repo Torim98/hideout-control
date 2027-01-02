@@ -158,6 +158,7 @@ Der Würfel allein erfüllt V1 bei den PMCs also nicht, und fast alle Trupps sta
 - **Der Würfel** bestimmt Mengen, Bosse, Sondergruppen und die Gruppengröße nach Spielerzahl. Zusätzliche Trupps kommen erst im Lauf des Raids.
 - **Obergrenze gleichzeitiger Bots:** Der Würfel gibt sie ABPS je Raid vor. Im Median 16 (Factory) bis 29 (Lighthouse), früher lebten höchstens 16 bis 26.
 - **KI-PMCs je Raid** über zehn Karten: im Median 9 (Factory) bis 24 (Shoreline), ruhige Raids 4 bis 14, volle 15 bis 36.
+- **Tagesform der KI-PMCs (A):** Jeder Raid würfelt, ob Anfänger (30 %), eine Mischung (50 %), Erfahrene (15 %) oder fast nur Profis (5 %) unterwegs sind (`DiceSettings.Skills`). Über viele Raids bleibt der Durchschnitt bei 30 % schwer und 10 % sehr schwer. Niemand erfährt es vorher.
 - SWAG + Donuts wird damit nicht gebraucht und darf nicht zusätzlich laufen.
 
 ## Vorschlag für die Umsetzung

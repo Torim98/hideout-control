@@ -133,6 +133,10 @@ public sealed class ModArchive(IReadOnlyList<string> roots)
         CoreJson.Save(Path.Combine(folder, "mirrors.json"), new PatchList(patches));
     }
 
+    /// <summary>Blendet die Mod-Seite eine Mod aus, bliebe ihre archivierte Datei ohne Eintrag unbenutzbar. Solche Einträge ziehen mit um.</summary>
+    internal static List<ForgeMod> WithVanished(List<ForgeMod> fresh, List<ForgeMod> old, ILookup<string, string> index) =>
+        [.. fresh, .. old.Where(mod => index.Contains(mod.Id.ToString()) && !fresh.Exists(known => known.Id == mod.Id))];
+
     /// <summary>Alle Mods für eine SPT-Version. Die Liste liegt im Archiv und bleibt damit auch ohne Mod-Seite lesbar.</summary>
     public async Task<ArchiveCatalog> Catalog(string spt, bool reload = false, CancellationToken token = default)
     {
@@ -145,7 +149,7 @@ public sealed class ModArchive(IReadOnlyList<string> roots)
             if (mods.Count == 0 && saved is not null) return saved;
             // Was über archivierte Mods schon bekannt ist, bleibt erhalten
             var old = Stored().Find(known => known.Spt == spt);
-            var catalog = new ArchiveCatalog(spt, DateTimeOffset.Now, mods) { Needs = old?.Needs ?? [], Addons = old?.Addons ?? [] };
+            var catalog = new ArchiveCatalog(spt, DateTimeOffset.Now, WithVanished(mods, old?.Mods ?? [], Index())) { Needs = old?.Needs ?? [], Addons = old?.Addons ?? [] };
             CoreJson.Save(Path.Combine(Target, "Verzeichnis", $"mods-{spt}.json"), catalog);
             return Saved(spt) ?? catalog;
         }

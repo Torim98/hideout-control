@@ -23,7 +23,7 @@ public sealed partial class OwnMod(ShellViewModel shell, string version, bool se
 
     public List<OwnFeature> Features { get; } =
     [
-        new("Raid-Würfel", "Gegnerdichte, Bosse und Sondergruppen je Raid", settings.Dice.Enabled),
+        new("Raid-Würfel", "Gegnerdichte, Können, Bosse und Sondergruppen je Raid", settings.Dice.Enabled),
         new("Raid-Bedingungen", "Airdrops, Wetter, Uhrzeit und seltene Ereignisse", settings.Conditions is var raid && (raid.Airdrops || raid.Weather || raid.Time || raid.ClosedExits + raid.Looted + raid.Blackout + raid.Artillery + raid.Zombies > 0)),
         new("Zufällige Quests", "Waffen, Karten und Abgaben wechseln", settings.Quests.Enabled),
         new("Händler-Würfel", "Bestände und Preise wechseln mit jeder Lieferung", settings.Traders.Enabled),

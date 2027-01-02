@@ -63,6 +63,10 @@ public sealed class RaidDiceService(RoundService rounds, LocationTable locations
             else if (!RaidDice.Bosses.ContainsKey(spawn.BossName ?? "")) spawns.Add(spawn);
         }
 
+        // Anführer und Begleiter einzeln: Auch im Trupp eines Profis läuft mal ein Anfänger mit
+        for (var i = 0; i < spawns.Count; i++)
+            if (IsPmcSquad(spawns[i])) spawns[i] = spawns[i] with { BossDifficulty = RaidDice.Difficulty(roll.Form, random), BossEscortDifficulty = RaidDice.Difficulty(roll.Form, random) };
+
         foreach (var boss in roll.Bosses)
         {
             // Von anderen Mods hinzugefügte Bosse zählen nicht als heimisch, sonst stünden sie immer am selben Ort
@@ -155,7 +159,7 @@ public sealed class RaidDiceService(RoundService rounds, LocationTable locations
 
     private void Record(string map, RaidRoll roll, List<BossLocationSpawn> spawns, double others, int limit) => storage.Roll(new
     {
-        dice = "enemies", time = DateTimeOffset.UtcNow, map, pmcFactor = Math.Round(roll.Pmcs, 2), scavFactor = Math.Round(roll.Scavs, 2), roll.Bosses, roll.Groups,
+        dice = "enemies", time = DateTimeOffset.UtcNow, map, pmcFactor = Math.Round(roll.Pmcs, 2), scavFactor = Math.Round(roll.Scavs, 2), roll.Bosses, roll.Groups, form = RaidDice.FormNames[roll.Form],
         pmcs = spawns.Where(IsPmcSquad).Sum(Size), abps = abps.Active, late = spawns.Where(spawn => IsPmcSquad(spawn) && spawn.Time > 300).Sum(Size), special = Math.Round(others, 1), botLimit = limit,
         pmcZones = spawns.Where(IsPmcSquad).Select(spawn => spawn.BossZone ?? ""),
         zones = spawns.Where(spawn => roll.Bosses.Contains(spawn.BossName ?? "") && !IsTriggered(spawn)).Select(spawn => $"{spawn.BossName}:{spawn.BossZone}"),

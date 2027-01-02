@@ -180,7 +180,7 @@ try {
   const abps = existsSync(join(runtime, "user/mods/acidphantasm-botplacementsystem"));
   if (abps) await check("Raid-Würfel und ABPS teilen sich die Arbeit", async () => {
     const maps = ["bigmap", "factory4_day", "interchange", "laboratory", "lighthouse", "rezervbase", "shoreline", "tarkovstreets", "woods", "sandbox_high"], q = (a, p) => [...a].sort((x, y) => x - y)[Math.floor((a.length - 1) * p)];
-    const { settings } = (await api("GET", "round")).body, count = +(process.env.HIDEOUT_RAIDS ?? 15), isPmc = s => /^pmc(BEAR|USEC)$/i.test(s.BossName);
+    const forms = {}, { settings } = (await api("GET", "round")).body, count = +(process.env.HIDEOUT_RAIDS ?? 15), isPmc = s => /^pmc(BEAR|USEC)$/i.test(s.BossName);
     const start = async map => { const l = (await load("/client/match/local/start", { serverId: "x", location: map, timeVariant: "CURR", mode: "PVE_OFFLINE", playerSide: "Pmc", sptSkipLootGeneration: !existsSync(join(runtime, "user/mods/fika-server")), transitionType: 0 }, ids[0])).data.locationLoot;
       const caps = (await load("/botplacementsystem/raidLimits", {}, ids[0])).Limits.ClientSettings; return { l, caps: Object.entries(caps).filter(([k]) => /MapLimit$/.test(k)) }; };
     const own = (await api("POST", "round", { ...settings, dice: { ...settings.dice, enabled: false } }), await start("bigmap")).caps;
@@ -188,7 +188,8 @@ try {
     for (const map of maps) {
       const groups = [];
       for (let i = 0; i < count; i++) {
-        const { l, caps } = await start(map), squads = l.BossLocationSpawn.filter(isPmc);
+        const { l, caps } = await start(map), squads = l.BossLocationSpawn.filter(isPmc), form = rolled("enemies").at(-1).form;
+        for (const d of squads.flatMap(s => [s.BossDifficult, s.BossEscortDifficult])) { ((forms[form] ??= {})[d] ??= 0); forms[form][d]++; }
         // Genau die Grenze dieser Karte ist ersetzt, die übrigen sind unberührt
         const changed = caps.filter(([k, v]) => v !== own.find(([o]) => o === k)[1]); assert.ok(changed.length <= 1 && (changed.length === 0 || changed[0][1] === l.BotMax), `${map}: ${JSON.stringify(changed)} statt ${l.BotMax}`);
         assert.ok(l.BotMax >= 5 && l.BotMax <= settings.dice.maxBots, `${map}: ${l.BotMax}`);
@@ -197,6 +198,8 @@ try {
       const r = rolled("enemies").filter(r => r.map === map), s = (k, p) => q(r.map(x => x[k]), p); assert.ok(r.every(x => x.abps));
       console.log(`      ${map.padEnd(14)} PMCs ${s("pmcs", .1)}/${s("pmcs", .5)}/${s("pmcs", .9)}, davon später ${s("late", .5)} | zugleich besonders ${s("special", .5)} | Bots max. ${s("botLimit", .1)}/${s("botLimit", .5)}/${s("botLimit", .9)} | Trupp Ø ${(groups.reduce((a, b) => a + b, 0) / Math.max(1, groups.length)).toFixed(2)} | Bosse ${r.map(x => x.bosses.length).join("")}`);
     }
+    for (const [form, n] of Object.entries(forms)) { const sum = Object.values(n).reduce((a, b) => a + b, 0); console.log(`      ${form.padEnd(14)} ${["easy", "normal", "hard", "impossible"].map(d => `${d} ${Math.round(100 * (n[d] ?? 0) / sum)} %`).join(", ")} (${sum})`); }
+    assert.equal(forms["Anfänger"]?.impossible ?? 0, 0); assert.equal(forms["Profis"]?.easy ?? 0, 0);
   });
   if (!abps) await check("Raid-Würfel besetzt jeden Raid neu, ohne die Datenbank zu verändern", async () => {
     const maps = ["bigmap", "factory4_day", "factory4_night", "interchange", "laboratory", "lighthouse", "rezervbase", "shoreline", "tarkovstreets", "woods", "sandbox", "sandbox_high"];

@@ -49,6 +49,7 @@ public class EffectsTests
         EffectReport With(bool dice, bool? waves) => Effects.Build(new RoundSettings { Dice = new DiceSettings { Enabled = dice } }, null, null, [new InstalledMod { ForgeId = 2097 }], [], true, null, waves);
         Assert.Equal((EffectState.Fine, EffectState.Together, EffectState.Together), (With(true, true)["bosses"]!.State, With(true, true)["pmcs"]!.State, With(true, true)["scavs"]!.State));
         Assert.Null(With(true, true)["pmcs"]!.Note);
+        Assert.Equal((EffectState.Overrules, EffectState.Fine), (With(true, true)["skills"]!.State, With(false, true)["skills"]!.State));
         Assert.Contains("PMC-Wellen", With(true, false)["pmcs"]!.Note);
         Assert.Equal(("Hideout Control", "ABPS"), (With(true, true)["squads"]!.Winner, With(false, true)["squads"]!.Winner));
 

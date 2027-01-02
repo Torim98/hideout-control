@@ -173,6 +173,16 @@ public class ModArchiveTests
     }
 
     [Fact]
+    public void Ausgeblendete_Mods_bleiben_im_Verzeichnis_wenn_ihre_Datei_da_ist()
+    {
+        ForgeMod M(int id, string version) => new(id, "M" + id, null, null, 1, null, null, [V(version, "~5.0.0")]);
+        var index = new[] { "2357", "5" }.ToLookup(id => id);
+        var merged = ModArchive.WithVanished([M(5, "2.0.0"), M(6, "1.0.0")], [M(5, "1.0.0"), M(2357, "3.0.0"), M(7, "1.0.0")], index);
+        Assert.Equal([5, 6, 2357], merged.Select(mod => mod.Id));
+        Assert.Equal("2.0.0", merged[0].Latest!.Version);
+    }
+
+    [Fact]
     public void Alte_Fassungen_zaehlen_nur_ohne_neue()
     {
         ForgeMod M(int id, params ForgeVersion[] versions) => new(id, "M" + id, null, null, 1, null, null, [.. versions]);

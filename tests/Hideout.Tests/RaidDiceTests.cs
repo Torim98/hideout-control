@@ -24,6 +24,20 @@ public class RaidDiceTests
     }
 
     [Fact]
+    public void Tagesform_schwankt_aber_der_Durchschnitt_bleibt()
+    {
+        var random = new Random(11);
+        var raids = Rolls(new DiceSettings(), "woods", 8000).Select(roll => (roll.Form, Squads: Enumerable.Range(0, 20).Select(_ => RaidDice.Difficulty(roll.Form, random)).ToList())).ToList();
+        double Share(string level, int? form = null) => raids.Where(raid => form is null || raid.Form == form).SelectMany(raid => raid.Squads).Average(squad => squad == level ? 1.0 : 0);
+        // Anteile von ABPS: 30 % schwer, 10 % sehr schwer
+        Assert.Equal(0.30, Share("hard"), 0.02); Assert.Equal(0.10, Share("impossible"), 0.015);
+        Assert.Equal(0, Share("impossible", 0)); Assert.Equal(0.45, Share("impossible", 3), 0.03); Assert.True(Share("hard", 0) > 0.1);
+        Assert.Equal(0.05, raids.Count(raid => raid.Form == 3) / 8000.0, 0.01);
+        // Alte Einstellungen ohne Tagesform bekommen die Vorgabe
+        Assert.Equal([30, 50, 15, 5], DiceSettings.Clean(new DiceSettings { Skills = null! }).Skills);
+    }
+
+    [Fact]
     public void Trupps_verteilen_sich_erst_ueber_alle_Gebiete()
     {
         var bag = new ZoneBag(["A", "B", "C", "A"], new Random(3));

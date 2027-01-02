@@ -113,18 +113,24 @@ public static class Forge
             var filter = spt is null ? "" : $"&{Q("filter[spt_version]")}={Q(spt)}";
             result.AddRange((await Get<ForgePage<ForgeMod>>($"{Base}/mods?per_page=50&include=versions&{Q("filter[id]")}={string.Join(',', chunk)}{filter}", token)).Data);
         }
+        // Ausgeblendete Mods wie Fikas Server-Teil fehlen in der Liste. Was wir davon haben, steht im Archiv, sonst gibt es wenigstens die Seite selbst
+        int[] Missing() => [.. ids.Distinct().Except(result.Select(mod => mod.Id))];
+        if (Missing() is { Length: > 0 } hidden && ModArchive.Current is { HasCatalog: true } own) result.AddRange(own.ByIds(hidden, spt));
+        if (spt is null) foreach (var id in Missing()) if (await Single(id, token) is { } mod) result.Add(mod);
         return result;
     }, archive => archive.ByIds(ids, spt), token);
 
-    /// <summary>Adressen der Mod-Seiten. Manche Mods fehlen in der Liste der Mod-Seite und sind nur einzeln abrufbar.</summary>
-    public static async Task<Dictionary<int, string?>> Pages(IReadOnlyCollection<int> ids, CancellationToken token = default)
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, DateTime> Gone = new();
+    private static async Task<ForgeMod?> Single(int id, CancellationToken token)
     {
-        var pages = (await ByIds(ids, null, token)).DistinctBy(mod => mod.Id).ToDictionary(mod => mod.Id, mod => mod.DetailUrl);
-        foreach (var id in ids.Where(id => !pages.ContainsKey(id)))
-            try { pages[id] = await Ask(async () => (await Get<ForgeEntry<ForgeMod>>($"{Base}/mod/{id}", token)).Data.DetailUrl, _ => null, token); }
-            catch (Exception ex) when (ex is HttpRequestException or JsonException or RateLimitException) { }
-        return pages;
+        if (Gone.TryGetValue(id, out var seen) && DateTime.UtcNow - seen < TimeSpan.FromMinutes(30)) return null;
+        try { return (await Get<ForgeEntry<ForgeMod>>($"{Base}/mod/{id}", token)).Data; }
+        catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound) { Gone[id] = DateTime.UtcNow; return null; }
     }
+
+    /// <summary>Adressen der Mod-Seiten.</summary>
+    public static async Task<Dictionary<int, string?>> Pages(IReadOnlyCollection<int> ids, CancellationToken token = default) =>
+        (await ByIds(ids, null, token)).DistinctBy(mod => mod.Id).ToDictionary(mod => mod.Id, mod => mod.DetailUrl);
 
     public static Task<ForgeVersion?> BestVersion(int modId, string spt, CancellationToken token = default) => Ask(async () =>
         (await Get<ForgePage<ForgeVersion>>($"{Base}/mod/{modId}/versions?per_page=1&sort=-version&{Q("filter[spt_version]")}={Q(spt)}", token)).Data.FirstOrDefault(), archive => archive.Best(modId, spt), token);
@@ -271,14 +277,15 @@ public static class ReadinessService
         return JsonSerializer.Deserialize<List<CatalogMod>>(stream, CoreJson.Options)!;
     }
 
-    public static async Task<Readiness> Check(string spt, CancellationToken token = default)
+    /// <param name="installed">Was für diese Version schon läuft, ist auch ohne Angebot der Mod-Seite bereit.</param>
+    public static async Task<Readiness> Check(string spt, IEnumerable<int>? installed = null, CancellationToken token = default)
     {
         var catalog = CatalogChanges.Load().Apply(Catalog());
         var ids = catalog.Where(mod => mod.Obsolete is null).SelectMany(mod => mod.Alternatives.Select(a => a.ForgeId).Concat(mod.ForgeId is { } id ? [id] : [])).ToList();
         var all = Forge.ByIds(ids, null, token);
         var compatible = Forge.ByIds(ids, spt, token);
         var previews = ids.Select(id => ModArchive.Current?.Preview(id, spt)).OfType<ModPreview>().ToList();
-        return Evaluate(spt, catalog, GitHubMods.Merge(await all, previews, spt), (await compatible).Select(mod => mod.Id).Concat(previews.Select(preview => preview.Id)).ToHashSet());
+        return Evaluate(spt, catalog, GitHubMods.Merge(await all, previews, spt), (await compatible).Select(mod => mod.Id).Concat(previews.Select(preview => preview.Id)).Concat(installed ?? []).ToHashSet());
     }
 
     internal static Readiness Evaluate(string spt, List<CatalogMod> catalog, List<ForgeMod> known, HashSet<int> compatible)
