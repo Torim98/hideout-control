@@ -43,7 +43,13 @@
   "required": false,
   "optional": false,
   "obsolete": null,
-  "alternatives": []
+  "alternatives": [
+   {
+    "forgeId": 3896,
+    "name": "Pathing Fixes",
+    "note": "ab SPT 5 brauchen SAIN und ORBIT kein Waypoints mehr"
+   }
+  ]
  },
  {
   "name": "Questing Bots",
@@ -606,6 +612,133 @@
   "obsolete": null,
   "alternatives": [],
   "hint": "Funkgeräte mit eigener Reichweite und Klangqualität, ergänzt Fikas Sprachchat"
+ },
+ {
+  "name": "Pathing Fixes",
+  "forgeId": 3896,
+  "old": null,
+  "required": false,
+  "optional": false,
+  "obsolete": null,
+  "alternatives": [],
+  "hint": "Wege und Türen für Bots, Pflicht für ORBIT"
+ },
+ {
+  "name": "Door Randomizer",
+  "forgeId": 820,
+  "old": null,
+  "required": false,
+  "optional": false,
+  "obsolete": null,
+  "alternatives": [],
+  "hint": "Türen stehen in jedem Raid anders, dazu gehört das Fika-Addon"
+ },
+ {
+  "name": "Seasons Restored",
+  "forgeId": 3669,
+  "old": null,
+  "required": false,
+  "optional": false,
+  "obsolete": null,
+  "alternatives": [],
+  "hint": "Jahreszeiten nach Datum, das Wetter würfelt Hideout Control"
+ },
+ {
+  "name": "Bring Back Concussion",
+  "forgeId": 2550,
+  "old": null,
+  "required": false,
+  "optional": false,
+  "obsolete": null,
+  "alternatives": [],
+  "hint": "Betäubung und Druck bei Schüssen und Explosionen"
+ },
+ {
+  "name": "Smooth Talker",
+  "forgeId": 2635,
+  "old": null,
+  "required": false,
+  "optional": false,
+  "obsolete": null,
+  "alternatives": [],
+  "hint": "Der eigene PMC spricht öfter"
+ },
+ {
+  "name": "Dynamic Item Weights",
+  "forgeId": 2344,
+  "old": null,
+  "required": false,
+  "optional": false,
+  "obsolete": null,
+  "alternatives": [],
+  "hint": "Angebrochenes wiegt weniger"
+ },
+ {
+  "name": "Chamber Ammo Info",
+  "forgeId": 2553,
+  "old": null,
+  "required": false,
+  "optional": false,
+  "obsolete": null,
+  "alternatives": [],
+  "hint": "Munition im Lauf beim Prüfen der Kammer"
+ },
+ {
+  "name": "Dynamic Backpacks",
+  "forgeId": 3640,
+  "old": null,
+  "required": false,
+  "optional": false,
+  "obsolete": null,
+  "alternatives": [],
+  "hint": "Rucksäcke füllen sich sichtbar"
+ },
+ {
+  "name": "Realistic Insurance",
+  "forgeId": 2949,
+  "old": null,
+  "required": false,
+  "optional": false,
+  "obsolete": null,
+  "alternatives": [],
+  "hint": "Wer euch tötet, bestimmt, was zurückkommt"
+ },
+ {
+  "name": "BALL - Better Ammo Loading List",
+  "forgeId": 2221,
+  "old": null,
+  "required": false,
+  "optional": false,
+  "obsolete": null,
+  "alternatives": []
+ },
+ {
+  "name": "Search Open Containers",
+  "forgeId": 934,
+  "old": null,
+  "required": false,
+  "optional": false,
+  "obsolete": null,
+  "alternatives": []
+ },
+ {
+  "name": "Trader Search",
+  "forgeId": 2824,
+  "old": null,
+  "required": false,
+  "optional": false,
+  "obsolete": null,
+  "alternatives": []
+ },
+ {
+  "name": "HandsAreNotBusy",
+  "forgeId": 1298,
+  "old": null,
+  "required": false,
+  "optional": false,
+  "obsolete": null,
+  "alternatives": [],
+  "hint": "Behebt „Hands are busy“"
  },
  {
   "name": "Kiki-BiggerStash",
