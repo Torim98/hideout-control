@@ -47,29 +47,32 @@ public static class ArchiveUpdates
 
     private static async Task<List<ArchiveUpdate>> Mods(ModArchive archive, IProgress<StepProgress> progress, CancellationToken token)
     {
-        var result = new Dictionary<(int, string), ArchiveUpdate>();
-        foreach (var spt in await ModArchive.Versions(token))
+        var result = new List<ArchiveUpdate>();
+        var index = archive.Index();
+        var ids = index.Select(group => int.TryParse(group.Key, out var id) ? id : 0).Where(id => id > 0).ToList();
+        if (ids.Count == 0) return result;
+        var versions = await ModArchive.Versions(token);
+        foreach (var spt in versions) await archive.Catalog(spt, token: token);
+        progress.Report(new StepProgress("Mods prüfen"));
+        // Nur nach den archivierten Mods fragen, die ganze Liste wären Dutzende Abfragen
+        var mods = (await Forge.ByIds(ids, null, token)).DistinctBy(mod => mod.Id).ToList();
+        if (Forge.Notice is { } notice) throw new HideoutException(notice);
+        // Jede Mod zählt nur für die neueste SPT-Version, die es von ihr gibt
+        var targets = mods.Select(mod => (Mod: mod, Spt: versions.Find(spt => ModArchive.Fit(mod, spt) is not null))).Where(entry => entry.Spt is not null).ToList();
+        foreach (var group in targets.GroupBy(entry => entry.Spt!))
+            await archive.Learn(group.Select(entry => (entry.Mod.Id, Own: ModArchive.Stored(index, entry.Mod, group.Key))).Where(entry => entry.Own is not null).Select(entry => (entry.Id, entry.Own!.Version)).ToList(), group.Key, token);
+        foreach (var (mod, target) in targets)
         {
-            progress.Report(new StepProgress($"Mods für SPT {spt} prüfen"));
-            // Nur nach den archivierten Mods fragen, die ganze Liste wären Dutzende Abfragen
-            var index = archive.Index();
-            var catalog = await archive.Catalog(spt, token: token);
-            var ids = catalog.Mods.Where(mod => index.Contains(mod.Id.ToString())).Select(mod => mod.Id).ToList();
-            var mods = (await Forge.ByIds(ids, null, token)).DistinctBy(mod => mod.Id).ToList();
-            if (Forge.Notice is { } notice) throw new HideoutException(notice);
-            await archive.Learn(mods.Select(mod => (mod.Id, Own: ModArchive.Stored(index, mod, spt))).Where(mod => mod.Own is not null).Select(mod => (mod.Id, mod.Own!.Version)).ToList(), spt, token);
-            foreach (var mod in mods)
+            var (spt, fit) = (target!, ModArchive.Fit(mod, target!)!);
+            var own = ModArchive.Stored(index, mod, spt);
+            var old = own?.Version != fit.Version;
+            if (!old && !await IsReplaced(archive.Locate(mod.Id.ToString(), fit.Version), fit, token)) continue;
+            result.Add(new("Mod", mod.Name, own is null ? $"jetzt für SPT {spt} erschienen: {fit.Version}" : old ? $"{own.Version} → {fit.Version} für SPT {spt}" : $"{fit.Version}: Datei wurde ausgetauscht", async (report, stop) =>
             {
-                if (ModArchive.Fit(mod, spt) is not { } fit || ModArchive.Stored(index, mod, spt) is not { } own) continue;
-                var old = own.Version != fit.Version;
-                if (!old && !await IsReplaced(archive.Locate(mod.Id.ToString(), own.Version), fit, token)) continue;
-                result[(mod.Id, fit.Version)] = new("Mod", mod.Name, old ? $"{own.Version} → {fit.Version} für SPT {spt}" : $"{fit.Version}: Datei wurde ausgetauscht", async (report, stop) =>
-                {
-                    if (await archive.Add([mod], spt, report, stop, replace: !old) is { Failed: { Count: > 0 } failed }) throw new HideoutException("Nicht geladen: " + string.Join(", ", failed));
-                });
-            }
+                if (await archive.Add([mod], spt, report, stop, replace: !old) is { Failed: { Count: > 0 } failed }) throw new HideoutException("Nicht geladen: " + string.Join(", ", failed));
+            }));
         }
-        return [.. result.Values];
+        return result;
     }
 
     /// <summary>Der Zeitstempel der Mod-Seite ist nur der Anlass, die Größe beim Anbieter entscheidet.</summary>

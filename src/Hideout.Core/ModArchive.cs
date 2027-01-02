@@ -228,6 +228,31 @@ public sealed class ModArchive(IReadOnlyList<string> roots)
         return $"{key}-{(clean.Length > 60 ? clean[..60].Trim() : clean)}-{Safe(version)}";
     }
 
+    /// <summary>Nur die Mods, die es für die neueste Linie noch nicht gibt. Ältere Fassungen dienen allein als Vorlage zum Portieren.</summary>
+    public static List<ForgeMod> OnlyUnported(ArchiveCatalog older, ArchiveCatalog newest)
+    {
+        var ported = newest.Mods.Select(mod => mod.Id).ToHashSet();
+        return older.Mods.Where(mod => !ported.Contains(mod.Id) && Fit(mod, newest.Spt) is null).ToList();
+    }
+
+    /// <summary>Ältere Fassungen von Mods, zu denen auch die für die neueste SPT-Linie oder eine neuere da ist.</summary>
+    public List<FileInfo> Superseded(string main)
+    {
+        var known = Catalogs().SelectMany(catalog => catalog.Mods.Select(mod => (mod, catalog.Spt))).ToLookup(entry => entry.mod.Id, entry => entry.mod);
+        var result = new List<FileInfo>();
+        // Addons bleiben außen vor, sie gehören zu einer bestimmten Version ihrer Mod
+        foreach (var files in Files("Mods", "*-*").GroupBy(file => Path.GetFileName(file).Split('-')[0]).Where(group => int.TryParse(group.Key, out _) && group.Count() > 1))
+        {
+            var versions = known[int.Parse(files.Key)].SelectMany(mod => mod.Versions ?? []).DistinctBy(version => version.Version).ToList();
+            var rated = files.Select(file => (File: file, Version: versions.Find(version => Path.GetFileNameWithoutExtension(file).EndsWith("-" + Safe(version.Version), StringComparison.OrdinalIgnoreCase)))).ToList();
+            // Was sich nicht zuordnen lässt, bleibt liegen
+            if (rated.Exists(entry => entry.Version is null)) continue;
+            var keep = rated.OrderByDescending(entry => Suits(entry.Version!, main)).ThenByDescending(entry => VersionRange.Parse(entry.Version!.Version)).First().Version!.Version;
+            result.AddRange(rated.Where(entry => entry.Version!.Version != keep).Select(entry => new FileInfo(entry.File)));
+        }
+        return result;
+    }
+
     /// <summary>Dateinamen im Mod-Ordner, einmal gelesen für viele Abfragen.</summary>
     public ILookup<string, string> Index() => Folders("Mods").SelectMany(Directory.GetFiles).Where(file => Finished(file) && Path.GetFileName(file).Contains('-'))
         .Select(file => Path.GetFileNameWithoutExtension(file)).ToLookup(stem => stem[..stem.IndexOf('-')]);
@@ -288,9 +313,13 @@ public sealed class ModArchive(IReadOnlyList<string> roots)
             if (version is null) failed.Add($"{mod.Name} (keine Datei für SPT {spt})"); else jobs[mod.Id.ToString()] = (mod.Name, version);
         }
         var (needs, addons) = await Learn(jobs.Select(job => (int.Parse(job.Key), job.Value.Version.Version)).ToList(), spt, token);
+        // Gibt es eine Abhängigkeit schon für die neueste Linie, gehört nur diese Fassung ins Archiv
+        var main = (await Versions(token))[0];
+        var newer = spt == main ? [] : (await Catalog(main, token: token)).Mods.ToDictionary(mod => mod.Id);
         foreach (var need in needs.Values.SelectMany(list => list))
             if (!jobs.ContainsKey(need.Id.ToString()))
             {
+                if (newer.TryGetValue(need.Id, out var ported) && (Fit(ported, main) ?? await Forge.BestVersion(need.Id, main, token)) is { } better) { jobs[need.Id.ToString()] = (ported.Name, better); continue; }
                 // Bei Konflikten nennt die Mod-Seite keine Version, fürs Archiv zählt dann die neueste
                 if ((need.Latest ?? await Forge.BestVersion(need.Id, spt, token)) is { } latest) jobs[need.Id.ToString()] = (need.Name, latest); else failed.Add($"{need.Name} (Abhängigkeit, keine Datei für SPT {spt})");
             }

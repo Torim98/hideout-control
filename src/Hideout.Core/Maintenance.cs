@@ -90,7 +90,7 @@ public static class UpdatePlanner
         var mods = new ModManager(install).List();
         var forge = mods.Where(mod => mod.ForgeId is not null).ToList();
         var compatible = forge.Count == 0 ? [] : (await Forge.ByIds(forge.Select(mod => mod.ForgeId!.Value), release.FullVersion, token)).Select(mod => mod.Id).ToHashSet();
-        var plan = Build(current, release, game, install.HasGame, mods, compatible, install.HasGame && game is not null ? await ReleaseService.Patches(token) : [], await ReadyAddons(mods, compatible, release.FullVersion, token));
+        var plan = Build(current, release, game, install.HasGame, mods, compatible, install.HasGame && game is not null ? await ReleaseService.Patches(token) : [], await ReadyAddons(mods, compatible, release.FullVersion, token), SptBuild.IsOutdated(install, offered: release));
         return SptVersions.Supported(release.FullVersion) ? plan
             : plan with { Steps = [new PlanStep(PlanState.Blocked, "Hideout Control", $"Diese Version unterstützt SPT {Hideout.Shared.SptSupport.Line}. Für SPT {release.FullVersion} bitte eine passende Version von Hideout Control verwenden."), .. plan.Steps] };
     }
@@ -106,12 +106,13 @@ public static class UpdatePlanner
         return ready;
     }
 
-    internal static UpdatePlan Build((string Spt, string Eft) current, SptRelease release, GameInstall? game, bool withGame, List<InstalledMod> mods, HashSet<int> compatible, List<SptPatch> patches, HashSet<int>? readyAddons = null)
+    internal static UpdatePlan Build((string Spt, string Eft) current, SptRelease release, GameInstall? game, bool withGame, List<InstalledMod> mods, HashSet<int> compatible, List<SptPatch> patches, HashSet<int>? readyAddons = null, bool outdated = false)
     {
         var to = release.FullVersion;
         var inPlace = SptInstaller.SameLine(current.Spt, to) && current.Eft.EndsWith("." + release.ClientVersion);
         var steps = new List<PlanStep>();
-        if (current.Spt == to) steps.Add(new PlanStep(PlanState.Blocked, "Schon aktuell", $"SPT {to} ist bereits installiert"));
+        if (current.Spt == to && outdated) steps.Add(new PlanStep(PlanState.Ok, "Neue Ausgabe", $"SPT hat {to} unter gleicher Nummer noch einmal veröffentlicht, du hast die ältere"));
+        else if (current.Spt == to) steps.Add(new PlanStep(PlanState.Blocked, "Schon aktuell", $"SPT {to} ist bereits installiert"));
         else if (Version.TryParse(current.Spt, out var have) && Version.TryParse(to, out var want) && want < have)
             steps.Add(new PlanStep(PlanState.Blocked, "Ältere Version", $"SPT {to} ist älter als {current.Spt}. Profile lassen sich nicht zurückstufen, dafür bitte getrennt neu installieren."));
         steps.Add(new PlanStep(PlanState.Ok, "Backup", "Profile, Rangliste und Einstellungen werden vorher gesichert"));

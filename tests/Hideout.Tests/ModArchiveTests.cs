@@ -133,4 +133,34 @@ public class ModArchiveTests
         }
         finally { ModArchive.Current = null; }
     }
+
+    [Fact]
+    public void Alte_Fassungen_zaehlen_nur_ohne_neue()
+    {
+        ForgeMod M(int id, params ForgeVersion[] versions) => new(id, "M" + id, null, null, 1, null, null, [.. versions]);
+        var newest = new ArchiveCatalog("5.0.1", DateTimeOffset.Now, [M(1, V("2.0.0", "~5.0.0"), V("1.5.0", "~4.1.0"))]);
+        // Mod 3 kam erst nach dem Laden der neuen Liste für 5.0 heraus
+        var older = new ArchiveCatalog("4.1.7", DateTimeOffset.Now, [M(1, V("2.0.0", "~5.0.0"), V("1.5.0", "~4.1.0")), M(2, V("1.0.0", "~4.1.0")), M(3, V("3.0.0", "~5.0.0"), V("2.9.0", "~4.1.0"))]);
+        Assert.Equal([2], ModArchive.OnlyUnported(older, newest).Select(mod => mod.Id));
+
+        using var temp = new TempFolder();
+        CoreJson.Save(Path.Combine(temp.Path, "Verzeichnis", "mods-5.0.1.json"), newest);
+        CoreJson.Save(Path.Combine(temp.Path, "Verzeichnis", "mods-4.1.7.json"), older);
+        foreach (var name in new[] { "1-M1-2.0.0", "1-M1-1.5.0", "2-M2-1.0.0", "3-M3-2.9.0", "9-Fremd-1.0.0", "9-Fremd-2.0.0", "addon5-X-1.0.0", "addon5-X-2.0.0" }) temp.File($"Mods/{name}.zip");
+        Assert.Equal(["1-M1-1.5.0.zip"], new ModArchive([temp.Path]).Superseded("5.0.1").Select(file => file.Name));
+    }
+
+    [Fact]
+    public void Erkennt_aeltere_Ausgaben_derselben_SPT_Version()
+    {
+        Assert.Equal(20261227, SptBuild.Read("5.0.1-RELEASE+e29211c.20261227.e29211caea9e0fca37bba4c7ae0faf9b56fb35a0"));
+        Assert.Null(SptBuild.Read("5.0.1")); Assert.Null(SptBuild.Read(null));
+        Assert.True(SptBuild.IsOutdated("5.0.1", 20261227, null, null));
+        Assert.False(SptBuild.IsOutdated("5.0.1", 20261228, null, null));
+        // Der Server kennt eine Nachlieferung, von der dieses Programm noch nichts weiß
+        Assert.True(SptBuild.IsOutdated("5.0.2", 20270105, "5.0.2", 20270106));
+        Assert.False(SptBuild.IsOutdated("5.0.2", 20270107, "5.0.2", 20270106));
+        Assert.False(SptBuild.IsOutdated("5.0.1", 20261228, "5.0.2", 20270106));
+        Assert.False(SptBuild.IsOutdated("5.0.1", null, "5.0.1", 20261228));
+    }
 }

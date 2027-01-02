@@ -77,6 +77,13 @@ await session.Dispatch<int>(async () =>
                 archive.SelectNoneCommand.Execute(null);
                 archive.Filter = "Im Archiv";
                 if (archive.HasSelection || archive.Rows.Count != 1 || archive.Rows[0].Mod.Id != 902) throw new InvalidOperationException("Vorhandene Mod wird im Archiv nicht erkannt");
+                // Die ältere Linie zeigt nur, was es für die neueste noch nicht gibt
+                archive.Filter = "Alle";
+                archive.Version = archive.Versions[1];
+                for (var wait = 0; wait < 60 && archive.Rows.Count == 0; wait++) await Task.Delay(250);
+                if (archive.Rows.Any(row => row.Mod.Id == 902) || !archive.Summary.Contains("weitere gibt es schon")) throw new InvalidOperationException("Portierte Mods stehen noch in der alten Liste");
+                Console.WriteLine("  " + archive.Summary);
+                Shot(window, $"{role}-{page.Title}-alt");
             }
             if (page is RulesViewModel && role == "host") { window.Height = 3600; Shot(window, $"{role}-{page.Title}-ganz"); window.Height = 900; }
             if (page is EffectsViewModel effects && role == "host" && (effects.Groups.Count < 2 || effects.Groups.Sum(group => group.Rows.Count) < 9)) throw new InvalidOperationException("„Was gilt?“ ist leer");

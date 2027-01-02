@@ -84,7 +84,11 @@ public sealed record RoundState
 
 public sealed record PlayerInfo(string Id, string Name, int Level, bool Online);
 
-public sealed record ServerStatus(string SptVersion, string ModVersion, int PlayersOnline, int ManifestFiles, RoundState Round, bool IsAdmin);
+public sealed record ServerStatus(string SptVersion, string ModVersion, int PlayersOnline, int ManifestFiles, RoundState Round, bool IsAdmin)
+{
+    /// <summary>Kennung der laufenden SPT-Ausgabe samt Baudatum. SPT tauscht Pakete auch ohne neue Versionsnummer aus.</summary>
+    public string? SptBuild { get; init; }
+}
 
 public sealed record SyncFile(string Path, long Size, string Sha256);
 

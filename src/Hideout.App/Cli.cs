@@ -16,6 +16,7 @@ internal static class Cli
           add <ordner> <forge-id|datei>  Mod installieren
           addon <ordner> <addon-id>      Addon zu einer installierten Mod installieren
           remove <ordner> <forge-id>     Mod samt Addons entfernen, einzelnes Addon mit addon:<id>
+          update-spt <ordner>            Neu veröffentlichte Ausgabe derselben SPT-Version einspielen
           update-mods <ordner>           Alle Mods aktualisieren
           round <ordner> <modus> [größe] ein-team, teams oder ffa; --ungewertet für ohne Wertung
                                          Scavs: --scavs=ffa (Vorgabe), --scavs=teams oder --scavs=ein-team
@@ -82,6 +83,12 @@ internal static class Cli
                     catch (HttpRequestException) { Console.WriteLine("Abhängigkeiten ließen sich ohne Verbindung nicht prüfen"); }
                     mods.Remove(gone.Key);
                     Console.WriteLine("Entfernt");
+                    break;
+                case "update-spt":
+                    if (!SptBuild.IsOutdated(install, offered: (await ReleaseService.Releases(stop.Token)).Find(offer => offer.FullVersion == spt))) { Console.WriteLine($"SPT {spt} ist aktuell{(SptBuild.Of(install) is { } built ? $", Ausgabe vom {SptBuild.Date(built)}" : "")}"); break; }
+                    if (Directory.Exists(install.Profiles)) await Backups(install).Create("SPT-Ausgabe", stop.Token);
+                    if (await SptBuild.Refresh(install, new ConsoleProgress(), stop.Token) is { } reason) throw new HideoutException(reason);
+                    Console.WriteLine($"\nSPT {spt} ist jetzt die Ausgabe vom {SptBuild.Date(SptBuild.Of(install) ?? 0)}");
                     break;
                 case "update-mods":
                     foreach (var note in await mods.UpdateAll(spt, new ConsoleProgress(), stop.Token)) Console.WriteLine("\n" + note);

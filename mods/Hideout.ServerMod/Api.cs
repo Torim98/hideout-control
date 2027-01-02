@@ -77,7 +77,8 @@ public sealed class Api(Storage storage, SyncService sync, RoundService rounds, 
         {
             case "GET /api/status":
                 await Send(context, new ServerStatus(ProgramStatics.SPT_VERSION().ToString(), ModMetadata.VersionText,
-                    rounds.Players().Count(player => player.Online), sync.Build().Files.Count, rounds.State, storage.IsAdmin(key)));
+                    rounds.Players().Count(player => player.Online), sync.Build().Files.Count, rounds.State, storage.IsAdmin(key))
+                    { SptBuild = System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(typeof(ProgramStatics).Assembly)?.InformationalVersion });
                 break;
             case "GET /api/manifest": await Send(context, sync.Build()); break;
             case "GET /api/file":

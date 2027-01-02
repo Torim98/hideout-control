@@ -51,6 +51,8 @@ public sealed partial class ArchiveViewModel(ShellViewModel shell) : PageViewMod
     [ObservableProperty] public partial string? Version { get; set; }
     [ObservableProperty] public partial bool HasUpdates { get; set; }
     [ObservableProperty] public partial string? CheckText { get; set; }
+    /// <summary>Überholte Dateien, null ohne welche.</summary>
+    [ObservableProperty] public partial string? CleanText { get; set; }
     [ObservableProperty] public partial string? Notice { get; set; }
     [ObservableProperty] public partial string Filter { get; set; } = "Fehlt noch";
     [ObservableProperty] public partial string Query { get; set; } = "";
@@ -89,15 +91,25 @@ public sealed partial class ArchiveViewModel(ShellViewModel shell) : PageViewMod
         try { catalog = await archive.Catalog(spt, reload); }
         catch { Summary = "Die Modliste ließ sich nicht laden"; throw; }
         if (spt != Version) return;
+        // Was es schon für die neueste SPT-Version gibt, muss niemand mehr portieren
+        var (mods, ported) = (catalog.Mods, 0);
+        if (Versions[0] is var main && spt != main)
+        {
+            mods = ModArchive.OnlyUnported(catalog, await archive.Catalog(main));
+            ported = catalog.Mods.Count - mods.Count;
+            if (spt != Version) return;
+        }
+        var surplus = await Task.Run(() => archive.Superseded(main));
+        CleanText = surplus.Count == 0 ? null : $"{surplus.Count} überholte {(surplus.Count == 1 ? "Datei" : "Dateien")} löschen ({Text.Size(surplus.Sum(file => file.Length))})";
         var index = archive.Index();
         var host = Shell.HostInstall is { HasServer: true } install && install.Version() is { } own && SptInstaller.SameLine(own.Spt, spt) ? install : null;
         var installed = host is null ? [] : new ModManager(host).List().Select(mod => mod.ForgeId).ToHashSet();
         // Nach einer Pause der Mod-Seite soll niemand die Auswahl neu zusammensuchen
         var chosen = Chosen.Select(row => row.Mod.Id).ToHashSet();
-        _all = catalog.Mods.Select(mod => { var fit = ModArchive.Fit(mod, spt); return new ArchiveRow(mod, fit, ModArchive.Stored(index, mod, spt)?.Version ?? (fit is null && index.Contains(mod.Id.ToString()) ? "" : null), host is not null, installed.Contains(mod.Id), Count); }).ToList();
+        _all = mods.Select(mod => { var fit = ModArchive.Fit(mod, spt); return new ArchiveRow(mod, fit, ModArchive.Stored(index, mod, spt)?.Version ?? (fit is null && index.Contains(mod.Id.ToString()) ? "" : null), host is not null, installed.Contains(mod.Id), Count); }).ToList();
         Mark(_all.Where(row => chosen.Contains(row.Mod.Id)), true);
         Notice = Forge.Notice;
-        Summary = $"{_all.Count(row => row.Archived)} von {_all.Count} Mods für SPT {spt} im Archiv · Liste vom {catalog.Loaded.LocalDateTime:dd.MM.yyyy HH:mm}";
+        Summary = $"{_all.Count(row => row.Archived)} von {_all.Count} Mods für SPT {spt} im Archiv{(ported > 0 ? $" · {ported} weitere gibt es schon für SPT {main}" : "")} · Liste vom {catalog.Loaded.LocalDateTime:dd.MM.yyyy HH:mm}";
         Show();
     }
 
@@ -172,6 +184,15 @@ public sealed partial class ArchiveViewModel(ShellViewModel shell) : PageViewMod
             var result = await new ModManager(install).InstallFromArchive(row.Mod.Id, install.Version()!.Value.Spt, progress, token);
             Shell.Show(string.Join(". ", [$"{result.Mod.Name} {result.Mod.Version} aus dem Archiv installiert", .. result.Notes, .. result.KeptConfigs.Count > 0 ? ["Deine Einstellungen gelten wieder"] : Array.Empty<string>()]));
         })) await Shell.Guard(() => Fill(false));
+    }
+
+    [RelayCommand] private async Task Clean()
+    {
+        var files = Archive.Superseded(Versions[0]);
+        if (files.Count == 0) return;
+        var names = string.Join("\n", files.Take(12).Select(file => $"{Path.GetFileNameWithoutExtension(file.Name)} ({Text.Size(file.Length)})")) + (files.Count > 12 ? $"\nund {files.Count - 12} weitere" : "");
+        if (!await Shell.Desktop.Confirm("Überholte Dateien löschen", $"Von diesen Mods liegt eine neuere Fassung oder die für SPT {Versions[0]} im Archiv:\n\n{names}", "Löschen")) return;
+        await Shell.Guard(() => { foreach (var file in files) file.Delete(); return Fill(false); });
     }
 
     [RelayCommand] private Task Reload() => Shell.Guard(() => Fill(true));

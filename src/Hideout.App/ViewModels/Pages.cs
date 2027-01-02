@@ -19,6 +19,8 @@ public sealed partial class PlayerViewModel : PageViewModel
 {
     private readonly PlayerStep _invite = new("Einladung"), _network = new("Netzwerk"), _system = new("System"), _game = new("Escape from Tarkov"), _spt = new("SPT"), _mods = new("Mods");
     private SyncPlan? _plan;
+    /// <summary>Gleiche SPT-Version wie der Server, aber eine ältere Ausgabe. Ein Fehlversuch sperrt das Spielen nicht.</summary>
+    private bool _outdated, _refreshed;
 
     public PlayerViewModel(ShellViewModel shell) : base(shell, "Spielen", Icons.Play)
     {
@@ -90,6 +92,7 @@ public sealed partial class PlayerViewModel : PageViewModel
         }
 
         _plan = null;
+        Outdated(install, null);
         (RoundText, ForeignText) = ("", null);
         if (_spt.Done && HasInvite) await CheckServer(install!);
         else { Set(_mods, false, "Folgt nach der Installation"); Login.Hide(); }
@@ -115,6 +118,7 @@ public sealed partial class PlayerViewModel : PageViewModel
             using var client = Connect();
             var status = await client.Status();
             if (install.Version() is { } mine && !SptInstaller.SameLine(mine.Spt, status.SptVersion)) { Set(_spt, false, $"Du hast SPT {mine.Spt}, der Server {status.SptVersion}. Bitte in einen neuen Ordner installieren."); NeedsFolder = true; }
+            Outdated(install, status);
             _plan = await new SyncClient(install, client).Plan();
             Set(_mods, _plan.UpToDate, _plan.UpToDate ? $"{_plan.Manifest.Files.Count} Dateien aktuell" : $"{_plan.Download.Count} neu ({Text.Size(_plan.Bytes)}), {_plan.Delete.Count} entfernen");
             ForeignText = _plan.Foreign.Count == 0 ? null : "Nicht vom Server: " + string.Join(", ", _plan.Foreign.Select(Path.GetFileName)) + ". Damit kann der Beitritt scheitern.";
@@ -123,6 +127,12 @@ public sealed partial class PlayerViewModel : PageViewModel
             RoundText = $"{(round.Settings.Ranked ? "Gewertete Runde" : "Runde ohne Wertung")} · {round.Settings.Mode switch { TeamMode.FreeForAll => "alle gegen alle", TeamMode.Teams => $"{round.Settings.TeamSize}er-Teams", _ => "ein Team" }} · Scavs {round.Settings.ScavMode switch { TeamMode.FreeForAll => "jeder für sich", TeamMode.Teams => $"in {round.Settings.ScavTeamSize}er-Teams", _ => "zusammen" }} · {(round.Settings.RandomMap ? "Karte: " + Maps.Display(round.NextMap) : "freie Kartenwahl")} · {status.PlayersOnline} online";
         }
         catch (HideoutException ex) { Set(_mods, false, ex.Message); Login.Hide(); }
+    }
+
+    private void Outdated(SptInstall? install, ServerStatus? status)
+    {
+        _outdated = _spt.Done && install is not null && SptBuild.IsOutdated(install, status?.SptVersion, SptBuild.Read(status?.SptBuild));
+        if (_outdated) _spt.Detail = $"SPT {install!.Version()?.Spt}{(SptBuild.Of(install) is { } build ? $" vom {SptBuild.Date(build)}" : "")} ist eine ältere Ausgabe, {(Shell.IsHost ? "die neue gibt es unter „Updates“" : _refreshed ? "die neue ließ sich nicht laden" : "die neue kommt beim Spielen mit (rund 700 MB)")}";
     }
 
     private HideoutClient Connect() => Shell.IsHost
@@ -138,7 +148,7 @@ public sealed partial class PlayerViewModel : PageViewModel
         // Ein fehlendes oder altes EFT sperrt nichts, das Einrichten kümmert sich darum
         var network = Shell.IsHost || _network.Done;
         CanAct = HasInvite && (!network || !_spt.Done || _game.Done && online);
-        ActionText = !_spt.Done ? "Alles einrichten" : !network ? "Netzwerk verbinden" : !online ? "Server offline" : ready ? "Spielen" : "Aktualisieren und spielen";
+        ActionText = !_spt.Done ? "Alles einrichten" : !network ? "Netzwerk verbinden" : !online ? "Server offline" : ready && !(_outdated && !_refreshed && !Shell.IsHost) ? "Spielen" : "Aktualisieren und spielen";
         Headline = !HasInvite ? "Einladungscode einfügen" : !_spt.Done ? "Bereit zum Einrichten" : !network ? "Noch nicht im Netzwerk" : !_game.Done ? "Dein EFT wurde nicht gefunden" : !online ? "Der Server ist gerade nicht erreichbar" : ready ? "Alles bereit" : "Es gibt Neues vom Server";
     }
 
@@ -189,6 +199,13 @@ public sealed partial class PlayerViewModel : PageViewModel
             await Load();
             if (_plan is null) return;
         }
+        string? refreshProblem = null;
+        // Beim Host läuft an dieser Stelle der Server, er aktualisiert unter „Updates“
+        if (_outdated && !_refreshed && !Shell.IsHost && Shell.PlayerInstall is { } old)
+        {
+            if (!await Shell.Run("SPT aktualisieren", async (progress, token) => refreshProblem = await SptBuild.Refresh(old, progress, token))) return;
+            _refreshed = true;
+        }
         await Shell.Run("Spiel starten", async (progress, token) =>
         {
             var install = Shell.PlayerInstall!;
@@ -207,7 +224,7 @@ public sealed partial class PlayerViewModel : PageViewModel
             var address = new Uri(client.Url).Authority;
             LauncherConfig.SetServer(install, Shell.IsHost ? "Mein Server" : Invite.Decode(Shell.Settings.Invite).Name, address, OperatingSystem.IsLinux());
             Process.Start(new ProcessStartInfo(install.LauncherExe) { WorkingDirectory = install.Runtime, UseShellExecute = false });
-            Shell.Show("Der SPT-Launcher öffnet sich. Dort dein Profil wählen und „Start Game“ klicken." + (settingsProblem is null ? "" : $" Spieleinstellungen nicht eingetragen: {settingsProblem}"));
+            Shell.Show("Der SPT-Launcher öffnet sich. Dort dein Profil wählen und „Start Game“ klicken." + (settingsProblem is null ? "" : $" Spieleinstellungen nicht eingetragen: {settingsProblem}") + (refreshProblem is null ? "" : $" Die neue SPT-Ausgabe ließ sich nicht laden: {refreshProblem}"));
         });
         await Shell.Guard(Load);
     }
@@ -830,6 +847,7 @@ public sealed partial class UpdateViewModel(ShellViewModel shell) : PageViewMode
         if (Shell.HostInstall is not { HasServer: true } install) return;
         CurrentText = $"Installiert: SPT {install.Version()?.Spt} für EFT {install.Version()?.Eft}";
         _releases = await ReleaseService.Releases();
+        if (SptBuild.IsOutdated(install, offered: _releases.Find(release => release.FullVersion == install.Version()?.Spt))) CurrentText += ". SPT hat diese Version noch einmal neu veröffentlicht, ein Plan dafür lohnt sich.";
         Versions.Clear();
         foreach (var version in _releases.Select(release => release.FullVersion).Distinct()) Versions.Add(version);
         Selected ??= Versions.FirstOrDefault();
@@ -850,7 +868,7 @@ public sealed partial class UpdateViewModel(ShellViewModel shell) : PageViewMode
     {
         if (_plan is not { } plan || Shell.HostInstall is not { } install) return;
         if (Shell.Server is { IsRunning: true }) { Shell.Show("Bitte erst den Server beenden", true); return; }
-        if (!await Shell.Desktop.Confirm($"Auf SPT {plan.To} wechseln", plan.InPlace ? "Die Installation wird direkt aktualisiert, vorher entsteht ein Backup." : $"Die neue Version kommt nach {NewFolder}. Die alte bleibt unverändert.", "Starten")) return;
+        if (!await Shell.Desktop.Confirm(plan.From == plan.To ? $"SPT {plan.To} auffrischen" : $"Auf SPT {plan.To} wechseln", plan.InPlace ? "Die Installation wird direkt aktualisiert, vorher entsteht ein Backup." : $"Die neue Version kommt nach {NewFolder}. Die alte bleibt unverändert.", "Starten")) return;
         var done = await Shell.Run($"Update auf {plan.To}", async (progress, token) =>
         {
             if (!plan.InPlace) SptInstaller.CheckTarget(new InstallRequest(NewFolder, plan.Release, install.HasGame ? GameLocator.Find(Shell.Settings.GamePath) : null), install.HasGame);

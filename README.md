@@ -34,8 +34,8 @@ Der SPT-Launcher prüft vor jedem Spielstart nur die Existenz eines lokalen EFT-
 | Netzwerk | ZeroTier installieren, starten, beenden, beitreten, Geräte freigeben, Verbindung testen |
 | Rangliste | Leistungswert oder Elo, Punkte, Kampf- und Teamstatistiken, beste Duos, letzte Raids |
 | Regeln | Punktetabelle, Art der Rangliste, Raid-Würfel (Gegnerdichte, Bosse, Airdrops, Wetter, Uhrzeit, seltene Ereignisse), zufällige Quests, wechselnde Händlerbestände und Preise, schwächerer Fence, Bot-Gruppen, eigene Namen für KI-PMCs, Stash-Größe, Fika-Optionen |
-| Updates | Prüft einen Versionswechsel vorab und führt ihn mit Backup durch |
-| Mod-Archiv | Was schon gesichert ist: Vollsicherungen, SPT-Pakete, Patches, Quellcode, NuGet-Pakete und Mods. Dazu alle Mods für SPT 5.0.1 und 4.1.7 nach Beliebtheit, einzeln oder gesammelt ins Archiv ladbar. Es darf auf mehrere Ordner und Platten verteilt sein und prüft auf Wunsch, ob es Neueres gibt. Sind die SPT-Seiten nicht erreichbar, installiert Hideout Control SPT, Patches und Mods samt Abhängigkeiten von dort |
+| Updates | Prüft einen Versionswechsel vorab und führt ihn mit Backup durch. Erkennt auch, wenn SPT dieselbe Version neu veröffentlicht hat. Mitspieler bekommen die neue Ausgabe beim nächsten „Spielen“ |
+| Mod-Archiv | Was schon gesichert ist: Vollsicherungen, SPT-Pakete, Patches, Quellcode, NuGet-Pakete und Mods. Dazu alle Mods für SPT 5.0.1 nach Beliebtheit und jene für 4.1.7, die es für 5.0.1 noch nicht gibt, einzeln oder gesammelt ins Archiv ladbar. Es darf auf mehrere Ordner und Platten verteilt sein und prüft auf Wunsch, ob es Neueres gibt. Sind die SPT-Seiten nicht erreichbar, installiert Hideout Control SPT, Patches und Mods samt Abhängigkeiten von dort |
 | Backups | Profile und Einstellungen sichern und zurückspielen. Die Vollsicherung packt den ganzen Spielordner als ZIP in Teile zu 4 GB, auch mit `full-backup <ordner> <ziel>` |
 
 ### Scav-Runs und gemischte Raids

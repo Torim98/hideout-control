@@ -186,6 +186,7 @@ public static class SptInstaller
             foreach (var (document, blob) in patches) await Task.Run(() => ApplyPatch(target, document, blob, progress, token), token);
         }
         await Unpack(package, target, progress, token);
+        SptBuild.Finish(new SptInstall(target), request.Release);
         File.Delete(marker);
         progress.Report(new StepProgress("Fertig", 100));
     }
@@ -197,7 +198,9 @@ public static class SptInstaller
         if (!current.Eft.EndsWith("." + release.ClientVersion) || !SameLine(current.Spt, release.FullVersion))
             throw new HideoutException($"Von {current.Spt} auf {release.FullVersion} ist eine neue Installation nötig");
         var package = await DownloadPackage(release, progress, token);
+        SptBuild.Begin(install);
         await Unpack(package, install.Root, progress, token, keepUser: true);
+        SptBuild.Finish(install, release);
     }
 
     public static bool SameLine(string a, string b) => string.Join('.', a.Split('.').Take(2)) == string.Join('.', b.Split('.').Take(2));

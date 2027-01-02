@@ -13,13 +13,13 @@ public static class FullBackup
     public const long PartSize = 4092L << 20;
     private static readonly string[] Programs = ["EscapeFromTarkov", "SPT.Server", "SPT.Server.Linux", "SPT.Launcher", "SPT.Launcher.Linux"];
 
-    public static void EnsureIdle()
+    public static void EnsureIdle(string reason = "sonst passen die gesicherten Dateien nicht zusammen")
     {
         foreach (var name in Programs)
         {
             var running = Process.GetProcessesByName(name);
             foreach (var process in running) process.Dispose();
-            if (running.Length > 0) throw new HideoutException($"Bitte erst {name} beenden, sonst passen die gesicherten Dateien nicht zusammen");
+            if (running.Length > 0) throw new HideoutException($"Bitte erst {name} beenden, {reason}");
         }
     }
 
