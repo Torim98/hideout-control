@@ -510,7 +510,7 @@
   "forgeId": 2003,
   "old": null,
   "required": false,
-  "optional": true,
+  "optional": false,
   "obsolete": null,
   "alternatives": [],
   "hint": "Rauch, Funken und Einschläge wie im Kino, 1 GB groß. Kein eigener Grafikteil mehr, läuft neben Amands's Graphics"

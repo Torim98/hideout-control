@@ -89,11 +89,34 @@ public sealed class HideoutClient : IDisposable
     public Task ResetProfile(string id) => Post<bool>("profiles/reset", id);
     public Task Shutdown() => Post<bool>("shutdown", null);
 
-    public async Task DownloadFile(SyncFile file, string target, CancellationToken token)
+    /// <param name="received">Meldet, wie viele Bytes da sind. Einzelne Mod-Dateien sind 1 GB groß, ohne Zwischenstand sähe das nach Stillstand aus.</param>
+    public async Task DownloadFile(SyncFile file, string target, CancellationToken token, Action<long>? received = null)
     {
         using var response = await Send(HttpMethod.Get, "file?path=" + Uri.EscapeDataString(file.Path), null, token, HttpCompletionOption.ResponseHeadersRead);
         await using var output = File.Create(target);
-        await response.Content.CopyToAsync(output, token);
+        await using var source = await response.Content.ReadAsStreamAsync(token);
+        await Copy(source, output, TimeSpan.FromSeconds(60), token, received);
+    }
+
+    /// <summary>Kopiert und gibt auf, wenn so lange gar nichts mehr kommt. Wie lange das Ganze dauert, spielt keine Rolle.</summary>
+    internal static async Task Copy(Stream source, Stream output, TimeSpan patience, CancellationToken token, Action<long>? received = null)
+    {
+        var buffer = new byte[1 << 18];
+        var (done, told) = (0L, 0L);
+        while (true)
+        {
+            using var stall = CancellationTokenSource.CreateLinkedTokenSource(token);
+            stall.CancelAfter(patience);
+            int count;
+            try { count = await source.ReadAsync(buffer, stall.Token); }
+            catch (Exception ex) when (ex is OperationCanceledException or IOException or HttpRequestException && !token.IsCancellationRequested) { throw new HideoutException("Die Verbindung zum Server ist beim Laden abgerissen. Bitte noch einmal versuchen.", ex); }
+            if (count == 0) return;
+            await output.WriteAsync(buffer.AsMemory(0, count), token);
+            done += count;
+            if (done - told < 4 << 20) continue;
+            told = done;
+            received?.Invoke(done);
+        }
     }
 
     private async Task<T> Get<T>(string path, CancellationToken token) => await Parse<T>(await Send(HttpMethod.Get, path, null, token), token);
@@ -179,7 +202,8 @@ public sealed class SyncClient(SptInstall install, HideoutClient server)
             {
                 var file = plan.Download[index];
                 var temp = Path.Combine(staging, index.ToString());
-                await server.DownloadFile(file, temp, token);
+                var before = done;
+                await server.DownloadFile(file, temp, token, bytes => progress?.Report(new StepProgress("Mods laden", (before + bytes) * 100.0 / Math.Max(1, plan.Bytes), $"{Path.GetFileName(file.Path)}, {Text.Size(before + bytes)} von {Text.Size(plan.Bytes)}")));
                 if (!Hashes.IsSha256(temp, file.Sha256)) throw new HideoutException($"{file.Path} kam beschädigt an, bitte noch einmal versuchen");
                 done += file.Size;
                 progress?.Report(new StepProgress("Mods laden", done * 100.0 / Math.Max(1, plan.Bytes), Path.GetFileName(file.Path)));
