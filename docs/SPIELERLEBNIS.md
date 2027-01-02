@@ -137,6 +137,21 @@ Das aktive SVM-Preset „Hideout“ auf 5.0 bildet das alte noch nicht ab. Gelds
 - **Offen:** Bekämpfen sich KI-PMCs unter SPT 5 wirklich? Laut Server-Einstellung ja (100 % gegen die andere Fraktion, 85 % gegen die eigene), die Mod No Pmc Truce behauptet das Gegenteil. Im Testraid prüfen.
 - **Spawnorte der KI-PMCs:** Der Raid-Würfel gibt jedem Trupp ein zufälliges Gebiet (`ZoneBag`), möglichst jedem ein eigenes. Tarkov schickt sie auf Customs, Reserve, Shoreline, Interchange, Lighthouse und Labs sonst teilweise immer an dieselben Orte. Am Server geprüft, im Spiel noch nicht.
 
+## Stand der Bot-Mods vom 02.01.2027
+
+- **SAIN:** Preset „Less Difficult“ aktiv, Combat Tactics folgen ihm („Normal“). Als leichtere Reserve liegt „Hideout leichter“ mit den umgerechneten alten Werten bereit. Der SAIN-Rückzug ist ab Werk aus, das passt zu ORBIT.
+- **ORBIT:** Preset „Hideout“, Standardwerte ohne Bezug auf die Quests der Spieler (`boost_active_player_quests` und `quest_scav_attraction` aus), weil Zufall wichtiger ist (A). Keine Obergrenze für wache Bots (A).
+- **Item Info und Item Valuation schließen sich aus:** Item Valuation trägt Item Info als unverträglich ein, mit beiden lädt SPT gar keine Mods. Item Info ist deshalb abgeschaltet.
+- **KI-PMCs je Raid**, am Server gemessen, je 25 Raids (10 % / Median / 90 %). Maßstab aus dem alten Setup über alle Karten: 12 / 22 / 40.
+
+| Aufbau | Customs | Woods |
+|---|---|---|
+| nur Raid-Würfel | 3 / 6 / 13 | 4 / 7 / 14 |
+| ABPS und Würfel, ABPS mit Standardwerten | 4 / 8 / 12 | 4 / 10 / 18 |
+| ABPS mit PMC-Wellen und Würfel | 9 / 19 / 32 | 11 / 24 / 32 |
+
+Der Würfel allein erfüllt V1 bei den PMCs also nicht, und fast alle Trupps starten sofort. **Vorschlag, noch nicht entschieden:** ABPS übernimmt Plätze, Abstände und Wellen, der Würfel nur noch Menge, Bosse und Sondergruppen. Offen dafür: die Obergrenzen gleichzeitiger Bots (ABPS setzt im Spiel eigene, der Würfel zählt spätere Wellen voll gegen die Scavs) und `FreePmcs`.
+
 ## Vorschlag für die Umsetzung
 
 Reihenfolge nach Nutzen und danach, was ohne fremde Mods geht. Punkt 1 bis 3 und 5 sind umgesetzt.
