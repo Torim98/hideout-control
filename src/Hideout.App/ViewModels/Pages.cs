@@ -316,7 +316,7 @@ public sealed partial class ModsViewModel(ShellViewModel shell) : PageViewModel(
         Own = OwnMod.Read(Shell, Shell.HostInstall, (await new RoundControl(Shell.HostInstall, Shell.Settings.Port).Load()).Settings);
         await Search();
         // Vor den Updates: Die Knöpfe sollen auch da sein, wenn deren Abfrage scheitert
-        _pages = (await Forge.ByIds(Manager.List().Select(mod => mod.ForgeId).OfType<int>(), null)).DistinctBy(mod => mod.Id).ToDictionary(mod => mod.Id, mod => mod.DetailUrl);
+        _pages = await Forge.Pages(Manager.List().Select(mod => mod.ForgeId).OfType<int>().ToList());
         Refresh([], []);
         var updates = await Manager.Updates(Spt);
         Refresh(updates, []);

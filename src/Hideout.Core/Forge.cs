@@ -13,6 +13,7 @@ public sealed record ForgeMod(int Id, string Name, string? Guid, string? Teaser,
     public ForgeVersion? Latest => Versions?.FirstOrDefault();
 }
 public sealed record ForgePage<T>(bool Success, List<T> Data);
+internal sealed record ForgeEntry<T>(T Data);
 public sealed record ForgeDependency(int Id, string Name, [property: JsonPropertyName("latest_compatible_version")] ForgeVersion? Latest, bool Conflict, List<ForgeDependency>? Dependencies);
 internal sealed record ForgeDependencies(JsonElement Data);
 public sealed record ForgeAddonVersion(int Id, string Version, string Link, [property: JsonPropertyName("content_length")] long? Size, [property: JsonPropertyName("mod_version_constraint")] string? ModConstraint,
@@ -114,6 +115,16 @@ public static class Forge
         }
         return result;
     }, archive => archive.ByIds(ids, spt), token);
+
+    /// <summary>Adressen der Mod-Seiten. Manche Mods fehlen in der Liste der Mod-Seite und sind nur einzeln abrufbar.</summary>
+    public static async Task<Dictionary<int, string?>> Pages(IReadOnlyCollection<int> ids, CancellationToken token = default)
+    {
+        var pages = (await ByIds(ids, null, token)).DistinctBy(mod => mod.Id).ToDictionary(mod => mod.Id, mod => mod.DetailUrl);
+        foreach (var id in ids.Where(id => !pages.ContainsKey(id)))
+            try { pages[id] = await Ask(async () => (await Get<ForgeEntry<ForgeMod>>($"{Base}/mod/{id}", token)).Data.DetailUrl, _ => null, token); }
+            catch (Exception ex) when (ex is HttpRequestException or JsonException or RateLimitException) { }
+        return pages;
+    }
 
     public static Task<ForgeVersion?> BestVersion(int modId, string spt, CancellationToken token = default) => Ask(async () =>
         (await Get<ForgePage<ForgeVersion>>($"{Base}/mod/{modId}/versions?per_page=1&sort=-version&{Q("filter[spt_version]")}={Q(spt)}", token)).Data.FirstOrDefault(), archive => archive.Best(modId, spt), token);

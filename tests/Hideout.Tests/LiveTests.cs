@@ -32,6 +32,14 @@ public class LiveTests(ITestOutputHelper output)
         Assert.True(ready.Playable);
     }
 
+    [Fact]
+    public async Task Auch_nicht_gelistete_Mods_haben_eine_Seite()
+    {
+        Require(Live);
+        var pages = await Forge.Pages([236, 1298, 2357]);
+        Assert.All([236, 1298, 2357], id => Assert.StartsWith("https://", pages[id]));
+    }
+
     /// <summary>SVM tauscht seine Datei öfter ohne neue Versionsnummer aus.</summary>
     [Fact]
     public async Task SVM_laesst_sich_installieren()
