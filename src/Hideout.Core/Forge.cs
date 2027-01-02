@@ -33,7 +33,8 @@ public sealed record ForgeUpdate([property: JsonPropertyName("current_version")]
 }
 public sealed record ForgeUpdateCurrent([property: JsonPropertyName("mod_id")] int ModId, string Name, string Version);
 internal sealed record ForgeUpdates(ForgeUpdateData Data);
-internal sealed record ForgeUpdateData(List<ForgeUpdate>? Updates, [property: JsonPropertyName("up_to_date")] List<ForgeUpdateCurrent>? UpToDate);
+internal sealed record ForgeUpdateData(List<ForgeUpdate>? Updates, [property: JsonPropertyName("up_to_date")] List<ForgeUpdateCurrent>? UpToDate,
+    [property: JsonPropertyName("incompatible_with_spt")] List<ForgeUpdateCurrent>? Incompatible = null);
 /// <summary>Was hinter einem Download-Link gerade wirklich liegt.</summary>
 internal sealed record RemoteFile(long? Size, DateTimeOffset? Modified);
 
@@ -87,7 +88,10 @@ public static class Forge
     {
         var filter = spt is null ? "" : $"&{Q("filter[spt_version]")}={Q(spt)}";
         var query = string.IsNullOrWhiteSpace(text) ? "&sort=-downloads" : $"&query={Q(text)}";
-        return (await Get<ForgePage<ForgeMod>>($"{Base}/mods?per_page=30&include=versions{filter}{query}", token)).Data;
+        var found = (await Get<ForgePage<ForgeMod>>($"{Base}/mods?per_page=30&include=versions{filter}{query}", token)).Data;
+        if (spt is null || string.IsNullOrWhiteSpace(text)) return found;
+        var all = (await Get<ForgePage<ForgeMod>>($"{Base}/mods?per_page=30&include=versions{query}", token)).Data;
+        return [.. found, .. all.Where(mod => ModArchive.Fit(mod, spt) is not null && !found.Exists(known => known.Id == mod.Id))];
     }, archive => archive.Search(text, spt), token);
 
     /// <summary>Alle Mods für eine SPT-Version, die beliebtesten zuerst.</summary>
@@ -113,12 +117,22 @@ public static class Forge
             var filter = spt is null ? "" : $"&{Q("filter[spt_version]")}={Q(spt)}";
             result.AddRange((await Get<ForgePage<ForgeMod>>($"{Base}/mods?per_page=50&include=versions&{Q("filter[id]")}={string.Join(',', chunk)}{filter}", token)).Data);
         }
+        if (spt is not null) result.AddRange(await Inexact(ids.Except(result.Select(mod => mod.Id)), spt, token));
         // Ausgeblendete Mods wie Fikas Server-Teil fehlen in der Liste. Was wir davon haben, steht im Archiv, sonst gibt es wenigstens die Seite selbst
         int[] Missing() => [.. ids.Distinct().Except(result.Select(mod => mod.Id))];
         if (Missing() is { Length: > 0 } hidden && ModArchive.Current is { HasCatalog: true } own) result.AddRange(own.ByIds(hidden, spt));
         if (spt is null) foreach (var id in Missing()) if (await Single(id, token) is { } mod) result.Add(mod);
         return result;
     }, archive => archive.ByIds(ids, spt), token);
+
+    /// <summary>Manche Autoren tragen nur „5“ ein. Der Versionsfilter der Mod-Seite übergeht solche Mods, deshalb ohne ihn fragen und selbst prüfen.</summary>
+    private static async Task<List<ForgeMod>> Inexact(IEnumerable<int> ids, string spt, CancellationToken token)
+    {
+        var result = new List<ForgeMod>();
+        foreach (var chunk in ids.Distinct().Chunk(40))
+            result.AddRange((await Get<ForgePage<ForgeMod>>($"{Base}/mods?per_page=50&include=versions&{Q("filter[id]")}={string.Join(',', chunk)}", token)).Data.Where(mod => ModArchive.Fit(mod, spt) is not null));
+        return result;
+    }
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, DateTime> Gone = new();
     private static async Task<ForgeMod?> Single(int id, CancellationToken token)
@@ -133,7 +147,8 @@ public static class Forge
         (await ByIds(ids, null, token)).DistinctBy(mod => mod.Id).ToDictionary(mod => mod.Id, mod => mod.DetailUrl);
 
     public static Task<ForgeVersion?> BestVersion(int modId, string spt, CancellationToken token = default) => Ask(async () =>
-        (await Get<ForgePage<ForgeVersion>>($"{Base}/mod/{modId}/versions?per_page=1&sort=-version&{Q("filter[spt_version]")}={Q(spt)}", token)).Data.FirstOrDefault(), archive => archive.Best(modId, spt), token);
+        (await Get<ForgePage<ForgeVersion>>($"{Base}/mod/{modId}/versions?per_page=1&sort=-version&{Q("filter[spt_version]")}={Q(spt)}", token)).Data.FirstOrDefault()
+        ?? (await Inexact([modId], spt, token)).Select(mod => ModArchive.Fit(mod, spt)).FirstOrDefault(), archive => archive.Best(modId, spt), token);
 
     /// <summary>Alle Abhängigkeiten je Mod, auch mittelbare. Gemeinsam abgefragt, damit die Mod-Seite Konflikte untereinander erkennt.</summary>
     public static Task<Dictionary<int, List<ForgeDependency>>> Dependencies(IEnumerable<(int Id, string Version)> mods, string spt, CancellationToken token = default) => Ask(async () =>
@@ -194,6 +209,9 @@ public static class Forge
             var data = (await Get<ForgeUpdates>($"{Base}/mods/updates?mods={list}&spt_version={Q(spt)}", token)).Data;
             updates.AddRange(data.Updates ?? []);
             current.AddRange(data.UpToDate ?? []);
+            foreach (var mod in data.Incompatible ?? [])
+                if ((await Inexact([mod.ModId], spt, token)).Select(known => ModArchive.Fit(known, spt)).FirstOrDefault() is { } best)
+                    if (GitHubMods.Compare(best.Version, mod.Version) > 0) updates.Add(new ForgeUpdate(mod, best)); else current.Add(mod);
         }
         return (updates, current);
     }, archive => (archive.Updates(mods, spt), new List<ForgeUpdateCurrent>()), token);

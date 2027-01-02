@@ -149,7 +149,9 @@ public sealed class ModArchive(IReadOnlyList<string> roots)
             if (mods.Count == 0 && saved is not null) return saved;
             // Was über archivierte Mods schon bekannt ist, bleibt erhalten
             var old = Stored().Find(known => known.Spt == spt);
-            var catalog = new ArchiveCatalog(spt, DateTimeOffset.Now, WithVanished(mods, old?.Mods ?? [], Index())) { Needs = old?.Needs ?? [], Addons = old?.Addons ?? [] };
+            // Mods mit ungenauer Angabe wie „5“ fehlen in der Liste, stehen aber in der einer anderen SPT-Version
+            var others = Stored().Where(known => known.Spt != spt).SelectMany(known => known.Mods).Where(mod => Fit(mod, spt) is not null).DistinctBy(mod => mod.Id).ToList();
+            var catalog = new ArchiveCatalog(spt, DateTimeOffset.Now, WithVanished(WithVanished(mods, others, Index()), old?.Mods ?? [], Index())) { Needs = old?.Needs ?? [], Addons = old?.Addons ?? [] };
             CoreJson.Save(Path.Combine(Target, "Verzeichnis", $"mods-{spt}.json"), catalog);
             return Saved(spt) ?? catalog;
         }

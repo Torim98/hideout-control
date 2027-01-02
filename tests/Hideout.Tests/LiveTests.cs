@@ -40,6 +40,22 @@ public class LiveTests(ITestOutputHelper output)
         Assert.All([236, 1298, 2357], id => Assert.StartsWith("https://", pages[id]));
     }
 
+    /// <summary>HollywoodFX nennt als SPT-Version nur „5“, der Filter der Mod-Seite findet es damit nicht.</summary>
+    [Fact]
+    public async Task Ungenaue_SPT_Angaben_zaehlen_auch()
+    {
+        Require(Live);
+        var best = await Forge.BestVersion(2003, "5.0.1");
+        Assert.NotNull(best); Assert.StartsWith("3.", best.Version);
+        Assert.Contains(await Forge.ByIds([2003, 236], "5.0.1"), mod => mod.Id == 2003);
+        Assert.DoesNotContain(await Forge.ByIds([701], "5.0.1"), mod => mod.Id == 701);
+        Assert.Contains(await Forge.Search("HollywoodFX", "5.0.1"), mod => mod.Id == 2003);
+        Assert.Equal(best.Version, Assert.Single((await Forge.Updates([(2003, "3.0.0")], "5.0.1")).Updates).Recommended.Version);
+        var (updates, current) = await Forge.Updates([(2003, best.Version), (902, "2.0.0")], "5.0.1");
+        Assert.DoesNotContain(updates, update => update.Current.ModId == 2003); Assert.Contains(current, mod => mod.ModId == 2003);
+        Assert.Equal(ReadyState.Ready, (await ReadinessService.Check("5.0.1")).Items.Single(item => item.Mod.ForgeId == 2003).State);
+    }
+
     /// <summary>SVM tauscht seine Datei öfter ohne neue Versionsnummer aus.</summary>
     [Fact]
     public async Task SVM_laesst_sich_installieren()
