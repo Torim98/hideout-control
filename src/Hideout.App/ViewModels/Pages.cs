@@ -263,8 +263,12 @@ public sealed record AddonOffer(AddonState State)
     public string Info => $"Addon · {State.Fit!.Version}";
 }
 
-public sealed partial class ModRow(InstalledMod mod, string? update, List<AddonOffer> offers) : ObservableObject
+public sealed partial class ModRow(InstalledMod mod, string? update, List<AddonOffer> offers, string? page = null, ForgeVersion? next = null) : ObservableObject
 {
+    public string? Page { get; } = page;
+    public bool HasPage => Page?.StartsWith("https://") == true;
+    /// <summary>Die Version hinter dem Update-Knopf, bei Addons null.</summary>
+    public ForgeVersion? Next { get; } = next;
     // Manche Mods haben Dutzende Addons. Offen liegen nur die für Fika, denn die braucht hier jeder.
     [ObservableProperty, NotifyPropertyChangedFor(nameof(Offers), nameof(MoreText))] public partial bool ShowAll { get; set; }
     public List<AddonOffer> Offers => offers.Where(offer => ShowAll || offer.ForFika).ToList();
@@ -311,6 +315,9 @@ public sealed partial class ModsViewModel(ShellViewModel shell) : PageViewModel(
         Refresh([], []);
         Own = OwnMod.Read(Shell, Shell.HostInstall, (await new RoundControl(Shell.HostInstall, Shell.Settings.Port).Load()).Settings);
         await Search();
+        // Vor den Updates: Die Knöpfe sollen auch da sein, wenn deren Abfrage scheitert
+        _pages = (await Forge.ByIds(Manager.List().Select(mod => mod.ForgeId).OfType<int>(), null)).DistinctBy(mod => mod.Id).ToDictionary(mod => mod.Id, mod => mod.DetailUrl);
+        Refresh([], []);
         var updates = await Manager.Updates(Spt);
         Refresh(updates, []);
         Refresh(updates, await Manager.Addons());
@@ -319,14 +326,17 @@ public sealed partial class ModsViewModel(ShellViewModel shell) : PageViewModel(
 
     internal static string UpdateText(string version, bool hotfix) => hotfix ? "Hotfix laden" : $"Auf {version}";
 
+    private Dictionary<int, string?> _pages = [];
+
     private void Refresh(List<ForgeUpdate> updates, List<AddonState> addons)
     {
         Installed.Clear();
         var mods = Manager.List();
         foreach (var mod in mods.Where(mod => mod.ParentId is null))
         {
-            Installed.Add(new ModRow(mod, updates.Find(update => update.Current.ModId == mod.ForgeId) is { } next ? UpdateText(next.Recommended.Version, next.Hotfix) : null, addons.Where(state => state.CanInstall && mod.Enabled && state.Parent.Key == mod.Key).Select(state => new AddonOffer(state)).ToList()));
-            if (mod.ForgeId is { } id) foreach (var addon in mods.Where(other => other.ParentId == id)) Installed.Add(new ModRow(addon, addons.Find(state => state.Addon.Id == addon.AddonId && state.HasUpdate) is { } later ? UpdateText(later.Fit!.Version, later.Hotfix) : null, []));
+            var next = updates.Find(update => update.Current.ModId == mod.ForgeId);
+            Installed.Add(new ModRow(mod, next is null ? null : UpdateText(next.Recommended.Version, next.Hotfix), addons.Where(state => state.CanInstall && mod.Enabled && state.Parent.Key == mod.Key).Select(state => new AddonOffer(state)).ToList(), _pages.GetValueOrDefault(mod.ForgeId ?? 0), next?.Recommended));
+            if (mod.ForgeId is { } id) foreach (var addon in mods.Where(other => other.ParentId == id)) Installed.Add(new ModRow(addon, addons.Find(state => state.Addon.Id == addon.AddonId && state.HasUpdate) is { } later ? UpdateText(later.Fit!.Version, later.Hotfix) : null, [], addons.Find(state => state.Addon.Id == addon.AddonId)?.Addon.DetailUrl));
         }
         HasUpdates = Installed.Any(row => row.HasUpdate);
         Unmanaged = Manager.Unmanaged() is { Count: > 0 } names ? "Von Hand kopiert, ohne Updates: " + string.Join(", ", names) : null;
@@ -351,7 +361,7 @@ public sealed partial class ModsViewModel(ShellViewModel shell) : PageViewModel(
         Report(fika is null ? result : result with { Notes = [.. result.Notes, $"Für Fika gibt es dazu das Addon „{fika.Addon.Name.Trim()}“, du findest es oben unter der Mod"] });
     });
     [RelayCommand] private Task InstallAddon(AddonOffer offer) => Change($"{offer.Name} installieren", async (progress, token) => Report(await Manager.InstallAddon(offer.State.Addon.Id, progress, token)));
-    [RelayCommand] private Task Upgrade(ModRow row) => Change($"{row.Mod.Name} aktualisieren", async (progress, token) => Report(row.Mod.AddonId is { } addon ? await Manager.InstallAddon(addon, progress, token) : await Manager.InstallFromForge(row.Mod.ForgeId!.Value, Spt, progress, token)));
+    [RelayCommand] private Task Upgrade(ModRow row) => Change($"{row.Mod.Name} aktualisieren", async (progress, token) => Report(row.Mod.AddonId is { } addon ? await Manager.InstallAddon(addon, progress, token) : await Manager.InstallFromForge(row.Mod.ForgeId!.Value, Spt, progress, token, wanted: row.Next)));
     [RelayCommand] private Task UpgradeAll() => Change("Alle Mods aktualisieren", async (progress, token) =>
     {
         await HostViewModel.Backups(Shell).Create("Mod-Update", token);
@@ -422,6 +432,7 @@ public sealed record ReadinessRow(ReadinessItem Item, ReadinessViewModel Owner)
     public bool CanInstall { get; init; }
     public bool Installed { get; init; }
     public string? Update { get; init; }
+    public ForgeVersion? Next { get; init; }
     public bool HasUpdate => Update is not null;
     public bool UpToDate => Installed && !HasUpdate;
     public bool HasPage => Item.Url?.StartsWith("https://") == true;
@@ -491,13 +502,13 @@ public sealed partial class ReadinessViewModel(ShellViewModel shell) : PageViewM
         {
             var has = item.InstallId is { } id && installed?.Contains(id) == true;
             var update = has ? updates.Find(update => update.Current.ModId == item.InstallId) : null;
-            Rows.Add(new ReadinessRow(item, this) { CanInstall = installed is not null && item.InstallId is not null && !has, Installed = has, Update = update is null ? null : ModsViewModel.UpdateText(update.Recommended.Version, update.Hotfix) });
+            Rows.Add(new ReadinessRow(item, this) { CanInstall = installed is not null && item.InstallId is not null && !has, Installed = has, Update = update is null ? null : ModsViewModel.UpdateText(update.Recommended.Version, update.Hotfix), Next = update?.Recommended });
         }
     }
 
     [RelayCommand] private void Details(ReadinessRow row) { if (row.HasPage) Shell.Desktop.Open(row.Item.Url!); }
     [RelayCommand] private Task Install(ReadinessRow row) => InstallMods([row.Item.InstallId!.Value], $"{row.Item.InstallName} installieren");
-    [RelayCommand] private Task Upgrade(ReadinessRow row) => InstallMods([row.Item.InstallId!.Value], $"{row.Item.InstallName} aktualisieren");
+    [RelayCommand] private Task Upgrade(ReadinessRow row) => InstallMods([row.Item.InstallId!.Value], $"{row.Item.InstallName} aktualisieren", row.Next);
     [RelayCommand] private Task Search() => Shell.Guard(async () =>
     {
         // Ohne Versionsfilter: Auf der Liste sollen auch Mods stehen, auf die ihr noch wartet
@@ -515,11 +526,11 @@ public sealed partial class ReadinessViewModel(ShellViewModel shell) : PageViewM
 
     [RelayCommand] private Task InstallAll() => InstallMods(Rows.Where(row => row.CanInstall).Select(row => row.Item.InstallId!.Value).Distinct().ToList(), "Verfügbare Mods installieren");
 
-    private async Task InstallMods(List<int> ids, string label)
+    private async Task InstallMods(List<int> ids, string label, ForgeVersion? wanted = null)
     {
         if (Selected?.Version is not { } spt) return;
         if (Shell.Server is { IsRunning: true }) { Shell.Show("Bitte erst den Server beenden", true); return; }
-        await Shell.Run(label, async (progress, token) => { foreach (var id in ids) await new ModManager(Shell.HostInstall!).InstallFromForge(id, spt, progress, token); });
+        await Shell.Run(label, async (progress, token) => { foreach (var id in ids) await new ModManager(Shell.HostInstall!).InstallFromForge(id, spt, progress, token, wanted: wanted); });
         await Shell.Guard(Check);
     }
 }

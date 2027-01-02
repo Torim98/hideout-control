@@ -85,6 +85,10 @@ internal static class GitHubMods
     public static ForgeVersion? Next(string installed, ForgeVersion? official, ModPreview? preview) =>
         Choose(official, preview) is { } best && Compare(best.Version, installed) > 0 ? best : null;
 
+    /// <summary>Die neuere von beiden, bei Gleichstand die erste.</summary>
+    internal static ForgeVersion? Newer(ForgeVersion? first, ForgeVersion? second) =>
+        first is null || (second is not null && Compare(second.Version, first.Version) > 0) ? second : first;
+
     /// <summary>Vergleicht auch Vorabversionen: rc5 vor rc5.2 vor rc10 vor der fertigen Version.</summary>
     internal static int Compare(string a, string b)
     {

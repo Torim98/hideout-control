@@ -104,7 +104,7 @@ Mod-Ampel vom 28.12.2026 für SPT 5.0.1: 9 von 38 Mods bereit, 4 mit Ersatz. Daz
 | Anforderung | Weg | Stand |
 |---|---|---|
 | R1 | Hideout Control: Runde, Teams, Wertung | vorhanden |
-| K1 | SAIN, altes Preset übertragen | Vorabversion 5.0.0-rc5.2 für SPT 5.0 von GitHub liegt im Archiv, startet im Server, im Raid nicht getestet. Alle Presets sind neu abgestimmt, deshalb erst „Less Difficult“ oder „Default“ probieren, dann die alten Werte |
+| K1 | SAIN, altes Preset übertragen | Vorabversion 5.0.0-rc5.2 für SPT 5.0 von GitHub liegt im Archiv, startet im Server, im Raid nicht getestet. Alle Presets sind neu abgestimmt, deshalb erst „Less Difficult“ oder „Default“ probieren, dann die alten Werte. **Nicht 1:1 übernehmen:** „Vision Speed“ und „Precision Speed“ zählen in SAIN 5 umgekehrt (höher = schwerer). Die alten Werte entsprechen heute etwa Sichtweite 0,8, Erkennen 0,67, Streuung 2,25, Hören 0,8, Precision Speed 0,53, Accuracy Speed 1,9 und liegen damit zwischen „Less Difficult“ und „Baby Bots“, näher an „Less Difficult“ |
 | K2 | ORBIT (Ziele, Looten, Hinterhalte, Rückzug) oder wie früher Questing Bots mit Looting Bots und Waypoints. Beides zusammen verträgt sich nicht | ORBIT 4.0.0-rc3 für SPT 5.0 von GitHub liegt im Archiv samt BigBrain und Pathing Fixes, startet im Server, im Raid nicht getestet. Mit SAIN dort „SAIN Extract Behavior“ ausschalten (F6, Global Settings, General, Extract) |
 | K3 | APBS als Ersatz für Algorithmic Level Progression | installiert, PMC-Waffen 75 bis 100 % und PMC-Rüstung 80 bis 100 % Zustand, sonst Standardwerte |
 | V1, V2 | Eigener Raid-Würfel (`RaidDice`, `RaidDiceService`), einstellbar unter „Regeln“ | **gebaut**, am Server geprüft, im Spiel noch nicht |

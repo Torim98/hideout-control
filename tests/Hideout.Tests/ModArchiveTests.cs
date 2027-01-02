@@ -151,6 +151,28 @@ public class ModArchiveTests
     }
 
     [Fact]
+    public async Task Update_installiert_die_angezeigte_Version_trotz_veralteter_Liste()
+    {
+        using var temp = new TempFolder();
+        var manager = new ModManager(new SptInstall(Path.Combine(temp.Path, "spt")));
+        var root = Path.Combine(temp.Path, "archiv");
+        Directory.CreateDirectory(Path.Combine(root, "Mods"));
+        foreach (var version in new[] { "2.1.0", "2.1.1" }) File.Copy(temp.Zip($"{version}.zip", ("user/mods/Probe/probe.dll", version)), Path.Combine(root, "Mods", $"990003-Probe-{version}.zip"));
+        // Die Liste im Archiv kennt das Update noch nicht
+        CoreJson.Save(Path.Combine(root, "Verzeichnis", "mods-5.0.1.json"), new ArchiveCatalog("5.0.1", DateTimeOffset.Now, [new(990003, "Probe", null, null, 1, null, null, [V("2.1.0", "~5.0.0")])]));
+        ModArchive.Current = new ModArchive([root]);
+        try
+        {
+            Assert.Equal("2.1.0", (await Forge.FromArchive(() => manager.InstallFromForge(990003, "5.0.1"))).Mod.Version);
+            Assert.Equal("2.1.1", (await Forge.FromArchive(() => manager.InstallFromForge(990003, "5.0.1", wanted: V("2.1.1", "~5.0.0")))).Mod.Version);
+            Assert.Equal("2.1.1", Assert.Single(manager.List()).Version);
+            // Eine ältere Anzeige stuft nicht zurück
+            Assert.Equal("2.1.0", GitHubMods.Newer(V("2.1.0", null!), V("2.0.0", null!))!.Version);
+        }
+        finally { ModArchive.Current = null; }
+    }
+
+    [Fact]
     public void Alte_Fassungen_zaehlen_nur_ohne_neue()
     {
         ForgeMod M(int id, params ForgeVersion[] versions) => new(id, "M" + id, null, null, 1, null, null, [.. versions]);

@@ -73,10 +73,11 @@ public sealed class ModManager(SptInstall install)
 
     /// <summary>Installiert oder aktualisiert eine Mod samt Abhängigkeiten. Ihre Addons ziehen auf die passende Version mit.</summary>
     /// <param name="planned">Versionen, die im selben Durchgang noch kommen. Sonst meldet die Mod-Seite Konflikte mit dem alten Stand.</param>
-    public async Task<ModInstallResult> InstallFromForge(int modId, string spt, IProgress<StepProgress>? progress = null, CancellationToken token = default, IReadOnlyDictionary<int, string>? planned = null)
+    /// <param name="wanted">Das angezeigte Update. Nennt die zweite Abfrage oder das Archiv nur eine ältere Version, gilt trotzdem diese.</param>
+    public async Task<ModInstallResult> InstallFromForge(int modId, string spt, IProgress<StepProgress>? progress = null, CancellationToken token = default, IReadOnlyDictionary<int, string>? planned = null, ForgeVersion? wanted = null)
     {
         var preview = ModArchive.Current?.Preview(modId, spt);
-        var version = GitHubMods.Choose(await Forge.BestVersion(modId, spt, token), preview) ?? throw new HideoutException($"Für SPT {spt} gibt es davon noch keine Version");
+        var version = GitHubMods.Newer(GitHubMods.Choose(await Forge.BestVersion(modId, spt, token), preview), wanted) ?? throw new HideoutException($"Für SPT {spt} gibt es davon noch keine Version");
         var mod = (await Forge.ByIds([modId], null, token)).FirstOrDefault() ?? throw new HideoutException("Mod nicht gefunden");
         var others = List().Where(known => known.Enabled && known.ForgeId is { } id && id != modId).ToList();
         // Vorabversionen von GitHub kennt die Mod-Seite nicht, ihre Abhängigkeiten stehen bei uns
@@ -177,7 +178,7 @@ public sealed class ModManager(SptInstall install)
         var updates = await Updates(spt, token);
         var planned = updates.ToDictionary(update => update.Current.ModId, update => update.Recommended.Version);
         var notes = new List<string>();
-        foreach (var update in updates) notes.AddRange((await InstallFromForge(update.Current.ModId, spt, progress, token, planned)).Notes);
+        foreach (var update in updates) notes.AddRange((await InstallFromForge(update.Current.ModId, spt, progress, token, planned, update.Recommended)).Notes);
         foreach (var state in await Addons(token)) if (state.HasUpdate) await InstallAddonVersion(state.Addon, state.Fit!, true, progress, token);
         return notes;
     }

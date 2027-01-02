@@ -47,7 +47,7 @@ public static class Effects
     ];
     private static readonly (int Id, string Name, string Does)[] BotBrains =
     [
-        (791, "SAIN", "Kampfverhalten"), (1109, "Questing Bots", "eigene Ziele"), (812, "Looting Bots", "Looten"), (827, "Waypoints", "Wege"), (1055, "That's Lit", "Sicht bei Dunkelheit"), (3450, "That's Lit", "Sicht bei Dunkelheit"),
+        (791, "SAIN", "Kampfverhalten"), (2706, "ORBIT", "eigene Ziele, Looten und Rückzug"), (1109, "Questing Bots", "eigene Ziele"), (812, "Looting Bots", "Looten"), (827, "Waypoints", "Wege"), (1055, "That's Lit", "Sicht bei Dunkelheit"), (3450, "That's Lit", "Sicht bei Dunkelheit"),
     ];
 
     public static async Task<EffectReport> Read(SptInstall install, RoundControl control)
