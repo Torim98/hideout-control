@@ -219,7 +219,9 @@ public sealed class ModArchive(IReadOnlyList<string> roots)
 
     /// <summary>Neueste Version für diese SPT-Version. Null, wenn die Liste sie nicht nennt, sie enthält je Mod nur die letzten zehn.</summary>
     public static ForgeVersion? Fit(ForgeMod mod, string spt) => mod.Versions?.Find(version => Suits(version, spt));
-    private static bool Suits(ForgeVersion version, string spt) => !string.IsNullOrWhiteSpace(version.SptConstraint) && VersionRange.Matches(spt, version.SptConstraint);
+    private static bool Suits(ForgeVersion version, string spt) => !string.IsNullOrWhiteSpace(version.SptConstraint) && VersionRange.Matches(spt, Loose(version.SptConstraint));
+    /// <summary>Manche Autoren schreiben „5“, „5.0“ oder „5.0.X“ und meinen die ganze Linie. Streng gelesen passte das zu keiner SPT-Version.</summary>
+    private static string Loose(string constraint) => Regex.Replace(constraint.ToLowerInvariant(), @"(?<![\d.<>=!~^])(\d+(?:\.\d+)?)(?![\d.])", "$1.x");
 
     private static string Safe(string version) => Regex.Replace(version, "[^0-9A-Za-z.+-]", "_");
     internal static string FileStem(string key, string name, string version)

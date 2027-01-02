@@ -16,6 +16,22 @@ public class ModArchiveTests
         Assert.Null(ModArchive.Fit(mod, "3.9.8"));
     }
 
+    [Theory]
+    [InlineData("5", true, false)]
+    [InlineData("5.0", true, false)]
+    [InlineData("5.0.X || 4.1.X", true, true)]
+    [InlineData("~5.0.0", true, false)]
+    [InlineData("~4.1", false, true)]
+    [InlineData("4.1.x", false, true)]
+    [InlineData("~4.0 <4.1.0", false, false)]
+    [InlineData(">=4.1.0 <5.0.0", false, true)]
+    [InlineData("4.1.6", false, false)]
+    public void Versteht_auch_ungenaue_Versionsangaben(string constraint, bool newest, bool older)
+    {
+        var mod = new ForgeMod(1, "M", null, null, 1, null, null, [V("1.0.0", constraint)]);
+        Assert.Equal((newest, older), (ModArchive.Fit(mod, "5.0.1") is not null, ModArchive.Fit(mod, "4.1.7") is not null));
+    }
+
     [Fact]
     public void Erkennt_vorhandene_Mods_am_Dateinamen()
     {
